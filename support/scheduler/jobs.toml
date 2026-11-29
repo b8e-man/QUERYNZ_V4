@@ -137,6 +137,7 @@ priority = 11
 command = ["python", "-m", "checks.board"]
 at_utc = "18:30"
 nice = 10
+boxes = ["node2"]   # 30 November 2026: from node1 the beehive, ministers_diaries and hansard checks did not answer in 900 s (node2's disk over NFS); on node2 6 to 12 s. Every run since 22 November was on node1 and timed out five module checks
 
 [jobs.qv4-checks-heartbeat]
 description = "The checks board heartbeat: alarms if the board has not run in 26 hours. Twice daily, 09:00 and 21:00 NZDT."
