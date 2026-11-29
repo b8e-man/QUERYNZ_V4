@@ -110,3 +110,18 @@ docs/research/curation-plan.md. One line a close, the time first.
   most 80 characters and 8 words, an organisation's 200); the full tier's live board test (node2's firewall takes
   nothing on the board's port from node1: the page is fetched on node2 over ssh). Standing reds left: the board's
   module checks, the site build's candidate-money comparison, the site compare (daily red since at least 21 Nov).
+- 29 Nov afternoon. The pull red again at 13:06 on parliament-diaries: the provider acted on
+  estate-diaries-day-month@2026-11-29 without replying, re-reading the releases (352 new entries, the days 13-31 it
+  had lost; their `rowid` is text) and flagging 218 entries `_correction`. The shape takes both; ministers diaries keep
+  the flag as provider_corrected (read 4, attendees 4, profile v4). Pull green at 16:03, 19:06, 01:20 (d3b425d).
+- 30 Nov. The standby: streaming since 26 Nov 17:30; its check red only on the WAL budget (86-188 GB a day against 64).
+  I told Arthur it was broken from the job's light, and he ran the rebuild script for nothing ("already a streaming
+  standby"). The earlier WAL work (24 Nov settings restored on node1, links.rows changed rows only; 26 Nov 17 links
+  tables unlogged) had held; the light went green on 27-28 Nov only because the pull was failing and queued no lane
+  loads. Fixed at the cause (426173c): a lane's load follows a pull only when that pull moved a corpus it reads
+  (jobs.toml then_needs), or when the load has gone 18 hours without an ok. To measure: a day's WAL after release.
+- 30 Nov. grants check red daily since 26 Nov (ValueError on '2023/24'): the national comparison counts calendar-year
+  periods only (243df3b; grants read 5, society 5). Runs green on live data.
+- 30 Nov. news-offices-o3 from Arthur's o2 notes (98b85c6): 72 cards, one claim each, only "is any part of this claim
+  wrong?" asked; 71 show the supporting sentence, 1 marked unsupported. o2 kept (3 of 19 answered). Open for Arthur:
+  start and end dates of an office (needs a prompt change, o4); carry o2's junk answers into o3.
