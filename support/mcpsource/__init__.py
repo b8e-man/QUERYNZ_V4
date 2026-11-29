@@ -876,6 +876,32 @@ def summary(res: dict) -> str:
     return "; ".join(parts)
 
 
+def moved(res: dict) -> list:
+    """The corpora this pull moved: at least one record landed or caught, a
+    change landed, or a file landed (`caught` already counts the change
+    feed's and the files' catches). A corpus that failed is left out; a
+    failed pull queues no follower anyway. The worker reads the list from
+    QV4_MOVED (support/scheduler/jobs.toml `then_needs`: a lane's load is
+    queued only when a corpus it reads moved, or once a day)."""
+    out = []
+    for name, r in sorted(res.items()):
+        if "error" in r:
+            continue
+        if r.get("landed") or r.get("caught") or (r.get("changes") or {}).get("changed") or (r.get("files") or {}).get("landed"):
+            out.append(name)
+    return out
+
+
+def write_moved(path, corpora: list) -> None:
+    """{"moved": [corpora]} at `path` (the worker's QV4_MOVED), whole or not at all."""
+    if not path:
+        return
+    tmp = f"{path}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"moved": list(corpora)}, f)
+    os.replace(tmp, path)
+
+
 def outcome(res: dict) -> bool:
     """Green when every corpus answered and reached the MCP's cursor with
     nothing caught (a record or a file) and no field new to us. Files left

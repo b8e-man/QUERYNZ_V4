@@ -1469,6 +1469,24 @@ then = ["qv4-courts-read", "qv4-courts-load", "qv4-council-minutes-load", "qv4-c
 every_s = 21600   # every six hours from 31 October (Arthur: the MCP is gathered continuously); was nightly 02:30 NZDT
 nice = 10
 
+# 30 November 2026 (node1's WAL 120-150 GB a day against a 64 GB budget, checks/standby.py): each load wipes and refills
+# its tables, about 24 GB a round, and every pull queued every load whether or not it brought anything (row 8391, 29
+# November: "courts: 101887→101887 ... nothing new", qv4-courts-load queued). A load named here follows a pull only when
+# that pull landed, caught or changed a record or file in a corpus it reads (the pull writes the corpora it moved to
+# QV4_MOVED), or when the load has not finished ok for 18 hours (queue.THEN_AT_LEAST_S), so it still runs once a day;
+# the line is "then: qv4-courts-load not queued: nothing new in courts". The corpora are each lane's own (its
+# capture.CORPUS / CORPORA / MCP_CORPORA). Not named, so queued after every pull as before: qv4-courts-read (it reads
+# what is waiting, nothing when nothing is) and qv4-news-load (it also takes the old estate's news copy, which no pull sees)
+[jobs.qv4-mcp-pull.then_needs]
+qv4-courts-load = ["courts"]
+qv4-council-minutes-load = ["estate-council_minutes"]
+qv4-councillor-interests-load = ["estate-councillor_interests"]
+qv4-beehive-load = ["beehive"]
+qv4-hansard-load = ["parliament-hansard-index", "parliament-hansard-debates"]
+qv4-parliament-load = ["parliament-written-questions", "parliament-bills", "parliament-bills-historical",
+                       "parliament-sc-submissions", "parliament-sc-reports", "parliament-sops", "parliament-wayback",
+                       "parliament-papers", "parliament-sc-evidence"]
+
 [jobs.qv4-mcp-rewalk]
 description = "Weekly: walk every corpus again from 0 to its cursor, landing records the MCP changed in place with their stamp unmoved (its change feed cannot show them). Resumes where the last stopped; also the fix when the pull reports the MCP counting fewer records than taken (ruling 96). The catalogue has no weekday, so every seven days from its first run."
 needs = "processor"

@@ -212,6 +212,7 @@ class FakeQueue:
             r = self.rows[qid]
             r["state"] = "done" if outcome == "ok" else "failed"
             r["outcome"] = outcome
+            r["finished_at"] = now or rq.utcnow()
             r["detail"] = " | ".join(x for x in (r["detail"], detail) if x)
             r["token"] = None
             return True
@@ -272,7 +273,7 @@ class FakeQueue:
     def set_in_flight(self, conn, schema, qid, n):
         self.rows[qid]["in_flight"] = n
 
-    def then_rows(self, conn, schema, qid, jt, *, registry=None, now=None, created_by=""):
+    def then_rows(self, conn, schema, qid, jt, *, registry=None, now=None, created_by="", moved=None):
         if not jt.then:
             return []
         lines = []
@@ -280,6 +281,13 @@ class FakeQueue:
             if name not in registry:
                 lines.append(f"then: {name} is not in the catalogue; not queued")
                 continue
+            note = ""
+            if moved is not None and jt.needs_of(name):
+                oks = [r["finished_at"] for r in self.rows.values() if r["job"] == name and r["state"] == "done"]
+                held, note = rq.then_held(jt, name, moved, max(oks) if oks else None, now or rq.utcnow())
+                if held:
+                    lines.append(note)
+                    continue
             have = [r for r in self.rows.values() if r["job"] == name and r["state"] in ("queued", "leased")]
             if have:
                 h = min(have, key=lambda r: r["id"])
@@ -291,7 +299,7 @@ class FakeQueue:
             except ValueError as exc:
                 lines.append(f"then: {name} not queued: {exc}")
                 continue
-            lines.append(f"then: queued row {new}" if len(jt.then) == 1 else f"then: {name} queued as row {new}")
+            lines.append((f"then: queued row {new}" if len(jt.then) == 1 else f"then: {name} queued as row {new}") + note)
         if lines:
             r = self.rows[qid]
             r["detail"] = " | ".join(x for x in (r["detail"], " | ".join(lines)) if x)

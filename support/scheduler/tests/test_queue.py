@@ -463,3 +463,32 @@ def test_the_check_refuses_until_empty_without_a_pieces_command_or_beside_a_cloc
     assert any("qv4-news-read: until_empty needs a pieced job with a pieces_command" in p for p in reg.problems(jp, here / "profiles.toml"))
     jp.write_text(jobs.replace("until_empty = true", "until_empty = true\nevery_s = 3600"))
     assert any("qv4-news-read: until_empty and a clock" in p for p in reg.problems(jp, here / "profiles.toml"))
+
+
+def test_then_needs_holds_back_a_follower_whose_keys_did_not_move_against_the_tables(conn, s, cat):
+    """30 November 2026 (node1's WAL): `moved` from the finished run holds back
+    a follower `then_needs` names when none of its keys moved and it finished
+    ok within THEN_AT_LEAST_S; past that it is queued as its daily run; a
+    follower not named, and moved None, are queued as before."""
+    import dataclasses
+    cat["cpu"] = dataclasses.replace(cat["cpu"], then=("doc", "emb"), then_needs=(("emb", ("c1",)),))
+    emb0 = q.enqueue(conn, s, "emb", registry=cat, now=secs(0))
+    c = q.claim(conn, s, "w1", ["emb"], lease_s=60, now=secs(1))
+    q.complete(conn, s, emb0, c["token"], outcome="ok", now=secs(2))
+    load = q.enqueue(conn, s, "cpu", registry=cat, now=secs(3))
+    c = q.claim(conn, s, "w1", ["cpu"], lease_s=60, now=secs(4))
+    q.complete(conn, s, load, c["token"], outcome="ok", now=secs(5))
+    assert q.then_rows(conn, s, load, cat["cpu"], registry=cat, now=secs(6), moved=["c2"]) == [
+        f"then: doc queued as row {load + 1}", "then: emb not queued: nothing new in c1"]
+    assert conn.execute(f"SELECT detail FROM {s}.queue WHERE id = %s", (load,)).fetchone()[0].endswith(
+        "then: emb not queued: nothing new in c1")
+    later = secs(2 + q.THEN_AT_LEAST_S)
+    assert q.then_rows(conn, s, load, cat["cpu"], registry=cat, now=later, moved=[]) == [
+        f"then: doc already queued as row {load + 1}",
+        f"then: emb queued as row {load + 2} (nothing new in c1; its daily run, last ok 18 h ago)"]
+    conn.execute(f"UPDATE {s}.queue SET state = 'cancelled' WHERE id IN (%s, %s)", (load + 1, load + 2))
+    assert q.then_rows(conn, s, load, cat["cpu"], registry=cat, now=secs(7), moved=["c1"]) == [
+        f"then: doc queued as row {load + 3}", f"then: emb queued as row {load + 4}"]
+    conn.execute(f"UPDATE {s}.queue SET state = 'cancelled' WHERE id IN (%s, %s)", (load + 3, load + 4))
+    assert q.then_rows(conn, s, load, cat["cpu"], registry=cat, now=secs(8)) == [
+        f"then: doc queued as row {load + 5}", f"then: emb queued as row {load + 6}"], "nothing reported: as before"

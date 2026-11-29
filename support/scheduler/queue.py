@@ -437,7 +437,29 @@ def pieces_running(conn, schema: str, qid: int) -> list[dict]:
     return [dict(zip(("piece", "key", "worker", "started_at"), r)) for r in rows]
 
 
-def then_rows(conn, schema: str, qid: int, jt, *, registry: dict = None, now=None, created_by: str = "") -> list[str]:
+#: a follower `then_needs` holds back (nothing it reads moved) is queued all the same once it has not finished ok for
+#: this long, so it still runs once a day: the pull comes every six hours, so the gap is at most 18 + 6 = 24 hours
+THEN_AT_LEAST_S = 18 * 3600
+
+
+def then_held(jt, name: str, moved, last_ok, now) -> tuple[bool, str]:
+    """Whether `then_needs` holds follower `name` back, and the note.
+    moved: the keys the finished run reported moved (None: it reported
+    nothing, so every follower is queued as before); last_ok: when a row of
+    `name` last finished ok (None: never). (True, line) means not queued;
+    (False, suffix) means queued, the suffix added to the queued line."""
+    needs = jt.needs_of(name)
+    if moved is None or not needs or set(needs) & set(moved):
+        return False, ""
+    what = ", ".join(needs)
+    if last_ok is None or (now - last_ok).total_seconds() >= THEN_AT_LEAST_S:
+        since = "never" if last_ok is None else f"{(now - last_ok).total_seconds() / 3600:.0f} h ago"
+        return False, f" (nothing new in {what}; its daily run, last ok {since})"
+    return True, f"then: {name} not queued: nothing new in {what}"
+
+
+def then_rows(conn, schema: str, qid: int, jt, *, registry: dict = None, now=None, created_by: str = "",
+              moved=None) -> list[str]:
     """A row of `jt` has finished: queue one row of each job its `then`
     names, class whenever and no pieces (the job's pieces_command lists them
     at the claim), unless a row of that job is queued or leased already (one
@@ -448,7 +470,11 @@ def then_rows(conn, schema: str, qid: int, jt, *, registry: dict = None, now=Non
 
     A job marked `until_empty` names itself too, when the finished row did
     at least one piece: the next row follows at once and lists what is left;
-    a row that did nothing ends the chain (no loop of empty rows)."""
+    a row that did nothing ends the chain (no loop of empty rows).
+
+    `moved`, the keys the finished run reported moved (worker: the file at
+    QV4_MOVED), holds back a follower the job's `then_needs` names when none
+    of its keys moved (`then_held`); None queues every follower as before."""
     names = list(jt.then)
     if getattr(jt, "until_empty", False):
         done = pieces_left(conn, schema, qid)["done"]
@@ -466,6 +492,14 @@ def then_rows(conn, schema: str, qid: int, jt, *, registry: dict = None, now=Non
             if name not in registry:
                 lines.append(f"then: {name} is not in the catalogue; not queued")
                 continue
+            note = ""
+            if moved is not None and jt.needs_of(name):
+                last_ok = conn.execute(f"SELECT max(finished_at) FROM {schema}.queue WHERE job = %s AND state = 'done'",
+                                       (name,)).fetchone()[0]
+                held, note = then_held(jt, name, moved, last_ok, _now(now))
+                if held:
+                    lines.append(note)
+                    continue
             have = conn.execute(f"SELECT id, state FROM {schema}.queue WHERE job = %s AND state IN ('queued', 'leased') "
                                 f"ORDER BY id LIMIT 1", (name,)).fetchone()
             if have:
@@ -477,7 +511,7 @@ def then_rows(conn, schema: str, qid: int, jt, *, registry: dict = None, now=Non
             except ValueError as exc:
                 lines.append(f"then: {name} not queued: {exc}")
                 continue
-            lines.append(f"then: queued row {new}" if len(names) == 1 else f"then: {name} queued as row {new}")
+            lines.append((f"then: queued row {new}" if len(names) == 1 else f"then: {name} queued as row {new}") + note)
         if lines:
             conn.execute(f"UPDATE {schema}.queue SET detail = concat_ws(' | ', NULLIF(detail, ''), %s::text) WHERE id = %s",
                          (" | ".join(lines)[:2000], qid))

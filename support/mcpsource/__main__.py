@@ -10,6 +10,10 @@
     python -m support.mcpsource --adopt SCHEMA          the integrator, once: a session's pull carried live
                                                         (resumable: a rerun after a kill finishes the rest)
 
+With QV4_MOVED set (the worker sets it for a job with `then_needs`), the
+corpora the pull moved are written there as {"moved": [...]}: a lane's load
+is queued only when one it reads moved (support/scheduler/jobs.toml).
+
 Each reading of `corpora` is kept, a row per corpus, with the `pipeline`
 lane that fills it (mcpsource.freshness, ruling 159: freshness.py).
 
@@ -20,6 +24,7 @@ record or a file was caught, or a field is new to us; for --adopt, a count
 of the source and the live record that differs.
 """
 import argparse
+import os
 import sys
 import time
 
@@ -73,6 +78,7 @@ def main(argv=None) -> int:
         if not t.try_lock():
             if not a.rewalk:
                 print(f"{M.SOURCE}: another pull holds {a.schema}; this one asks for nothing")
+                M.write_moved(os.environ.get("QV4_MOVED"), [])      # it moved nothing: that pull queues its own
                 return 0
             # the weekly rewalk waits its turn (25 November 2026: it started in the same minute as a pull every week,
             # found the lock held, and exited 0, so it landed nothing on 5, 12 and 19 November while reporting ok;
@@ -111,6 +117,8 @@ def main(argv=None) -> int:
         finally:
             t.unlock()
     ok = M.outcome(res)
+    # what moved, for the worker: a lane's load follows only a pull that moved a corpus it reads (jobs.toml then_needs)
+    M.write_moved(os.environ.get("QV4_MOVED"), M.moved(res))
     detail = M.summary(res) + f"; {client.calls} calls, into {a.database}.{a.schema}"
     print(f"{M.SOURCE}: {'ok' if ok else 'RED'}: {detail}")
     figures = {f"{k}_{f}": v.get(f) for k, v in res.items() for f in ("landed", "held", "caught", "drift", "to")

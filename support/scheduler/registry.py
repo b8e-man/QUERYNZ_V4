@@ -160,10 +160,20 @@ class JobType:
     # a pieced job with a pieces_command queues its next row the moment a row finishes having done at least one
     # piece; a row that lists nothing, or does nothing, ends the chain until something queues the job again.
     until_empty: bool = False
+    # `then_needs` (30 November 2026: node1 wrote 120-150 GB of WAL a day against 64, the pull queueing every lane
+    # load each round with nothing new): {follower: (keys, ...)}, each key a thing the job reports as moved (the pull:
+    # a corpus it landed, caught or changed a record or file in). A follower named here is queued only when the
+    # finished run reported one of its keys moved, or when it has not finished ok for THEN_AT_LEAST_S (queue.py), so
+    # it still runs once a day; a run that reported nothing (no file) queues it as before. A job not cut into pieces.
+    then_needs: tuple[tuple[str, tuple[str, ...]], ...] = ()     # ((follower, keys), ...): frozen, so hashable
 
     @property
     def name(self) -> str:
         return self.needs.name
+
+    def needs_of(self, follower: str) -> tuple[str, ...] | None:
+        """The keys `follower` waits on (then_needs), or None when it follows every finished row."""
+        return dict(self.then_needs).get(follower)
 
     @property
     def profile(self) -> str | None:
@@ -293,7 +303,8 @@ def load(path: pathlib.Path | None = None) -> dict[str, JobType]:
             pieces_command=tuple([pcmd] if isinstance(pcmd, str) else pcmd),
             then=tuple([then] if isinstance(then, str) else then), threads=int(b.get("threads", 1)),
             memory_counts=_memory_counts(name, b.get("memory_counts", "pss")),
-            boxes=tuple(b.get("boxes") or ()), until_empty=bool(b.get("until_empty", False)))
+            boxes=tuple(b.get("boxes") or ()), until_empty=bool(b.get("until_empty", False)),
+            then_needs=tuple((str(k), tuple([v] if isinstance(v, str) else v)) for k, v in (b.get("then_needs") or {}).items()))
     return out
 
 
@@ -410,6 +421,13 @@ def problems(path: pathlib.Path | None = None, profiles_path: pathlib.Path | Non
                            f"no pieces would be refused")
             elif jts[t].wanted or jts[t].every_s or jts[t].at_utc:
                 out.append(f"{jt.name}: then names {t!r}, which has a clock or a wanted count of its own")
+        for t, keys in jt.then_needs:
+            if t not in jt.then:
+                out.append(f"{jt.name}: then_needs names {t!r}, which its then does not")
+            if not keys or not all(isinstance(k, str) and k for k in keys):
+                out.append(f"{jt.name}: then_needs for {t!r} names no key (a list of what must have moved)")
+        if jt.then_needs and jt.pieces:
+            out.append(f"{jt.name}: then_needs on a job cut into pieces: only a job run once reports what moved")
     prios = [jt.priority for jt in jts.values()]
     if len(set(prios)) != len(prios):
         dupes = sorted({p for p in prios if prios.count(p) > 1})

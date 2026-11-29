@@ -58,6 +58,7 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -170,6 +171,8 @@ class Running:
         self.pieced = False                       # its pieces are counted on their cards (Worker.card_pieces)
         self.cap: int | None = None               # the runner's N, as last worked out and written to the row
         self.lost = False                         # the lease was lost: every child's tick says stop
+        self.moved_path: str | None = None        # QV4_MOVED: where a job with then_needs writes what moved
+        self.moved: list | None = None            # what it wrote (read_moved); None = nothing, every then queued
 
 
 class Worker:
@@ -516,6 +519,10 @@ class Worker:
         if piece:
             env["QV4_PIECE"] = str(piece["piece"])
             env["QV4_PIECE_KEY"] = piece["key"]
+        elif r.jt.then_needs:
+            # the job writes {"moved": [keys]} here; its then_needs hold back the followers whose keys did not move
+            r.moved_path = os.path.join(tempfile.gettempdir(), f"qv4-moved-{run_id}.json")
+            env["QV4_MOVED"] = r.moved_path
         if r.jt.profile:
             card = card or self.pick_card(r)
             if card:
@@ -801,7 +808,7 @@ class Worker:
 
     def _then(self, conn, r: Running) -> None:
         """A row has finished: queue its type's `then` jobs (one in flight each)."""
-        for line in q.then_rows(conn, self.schema, r.claim["id"], r.jt, registry=self.registry):
+        for line in q.then_rows(conn, self.schema, r.claim["id"], r.jt, registry=self.registry, moved=r.moved):
             self.log(f"row {r.claim['id']} ({r.jt.name}) {line}")
 
     def _run_job(self, r: Running) -> None:
@@ -837,6 +844,7 @@ class Worker:
                 res = self._run_one(conn, r, None)
                 with self.lock:
                     r.in_flight = 0
+                r.moved = read_moved(r.moved_path, log=self.log)    # read (and removed) whatever the run's end
                 if res.stopped_for == "lease":
                     q.requeue(conn, self.schema, claim["id"], claim["token"], detail="worker stopping or lease lost")
                     r.outcome = "given back"
@@ -866,6 +874,31 @@ class Worker:
                     conn.close()
             except Exception:  # noqa: BLE001
                 pass
+
+
+def read_moved(path: str | None, log=print) -> list | None:
+    """The keys a finished run wrote to its QV4_MOVED file ({"moved": [...]}), the file removed; None when there is
+    no file or it is not that shape, and then every `then` follower is queued as before."""
+    if not path:
+        return None
+    try:
+        with open(path, encoding="utf-8") as f:
+            body = json.load(f)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as exc:
+        log(f"moved file {path} unreadable ({exc}); every then follower queued")
+        body = None
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+    moved = body.get("moved") if isinstance(body, dict) else None
+    if not isinstance(moved, list) or not all(isinstance(k, str) for k in moved):
+        if body is not None:
+            log(f"moved file {path} is not {{\"moved\": [keys]}}; every then follower queued")
+        return None
+    return moved
 
 
 def report(conn, schema: str = SCHEMA, path: str = None, registry: dict = None) -> str:
