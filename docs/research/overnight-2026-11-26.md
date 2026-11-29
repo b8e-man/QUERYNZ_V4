@@ -125,3 +125,14 @@ docs/research/curation-plan.md. One line a close, the time first.
 - 30 Nov. news-offices-o3 from Arthur's o2 notes (98b85c6): 72 cards, one claim each, only "is any part of this claim
   wrong?" asked; 71 show the supporting sentence, 1 marked unsupported. o2 kept (3 of 19 answered). Open for Arthur:
   start and end dates of an office (needs a prompt change, o4); carry o2's junk answers into o3.
+- 30 Nov night. news-offices-o4 (commit after 9aa5ee5): an office's time read with its words, one observation per
+  person, office and article in live/news-trial/offices-o4/observations.jsonl (never rewritten), the term derived
+  across articles (terms.json): stated start/end, or "by"/"not before" bounds with article counts. 227 cards from 39
+  articles; 65 claims with time evidence, 23 stated starts, 24 stated ends; every date phrase shown on its card (47
+  of 47). o2's 6 farmersweekly answers carried into o3 ("right and complete"); o3's 7 answers carried into o4 where the
+  claim's time fields are unchanged. The trial ran on node1's qwen38-27b through an ssh tunnel (node2's :8060 holds
+  flash-next at night), outside the scheduler; the profile already loaded, no swap. Open for Arthur: split a term at a
+  break (Hipango-Brownlie 2017-2020 and 2021-2023; Laws former on 9 Nov, new MP on 28 Nov); attach a claim missing a
+  field to the one fuller identity that fits ("NZ First" / "New Zealand First"); show other articles' view on a card.
+- 30 Nov night. checks board pinned to node2: from node1 the beehive, ministers_diaries and hansard checks did not
+  answer in 900 s (node2's disk over NFS), on node2 6-12 s. Every board run since 22 Nov was on node1.
