@@ -136,3 +136,7 @@ docs/research/curation-plan.md. One line a close, the time first.
   field to the one fuller identity that fits ("NZ First" / "New Zealand First"); show other articles' view on a card.
 - 30 Nov night. checks board pinned to node2: from node1 the beehive, ministers_diaries and hansard checks did not
   answer in 900 s (node2's disk over NFS), on node2 6-12 s. Every board run since 22 Nov was on node1.
+- 30 Nov morning. The 07:00 pull (row 8692) still queued every load: both workers had run 26 Nov code, the release
+  says `worker_restart: owed` and I had sent its result nowhere. node2's worker restarted 08:11, node1's 09:13 (after
+  courts-load and links-build finished). The full tier red at 04:30 on the import rule (o3's carry wrote the board from
+  a lane; the corpus map test sat in support): fixed in 256d149. The next pull is the first under then_needs.
