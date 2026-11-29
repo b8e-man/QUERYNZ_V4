@@ -307,14 +307,14 @@ def societies(conn, schema, docs, national: bool) -> tuple:
         nat = conn.execute(f"SELECT period, count(*), coalesce(sum(amount_nzd), 0) FROM {T('grants')} "
                            "WHERE publisher_key = 'dia' AND grantor_key = %s AND status IN ('Accepted', 'Declined') "
                            "GROUP BY 1", (soc,)).fetchall()
-        both = sorted(years & {int(p) for p, _, _ in nat})
+        both = sorted(years & {int(p) for p, _, _ in nat if p.isdigit()})   # the national file by calendar year; the Department's own funds' records (bb70594) are by financial year, "2023/24", and are not compared
         if not both:
             continue
         statuses = {st for p, st, *_ in got if "/" in p and int(p[:4]) in both} or {"Accepted", "Declined"}
         nat = conn.execute(f"SELECT period, count(*), coalesce(sum(amount_nzd), 0) FROM {T('grants')} "
                            "WHERE publisher_key = 'dia' AND grantor_key = %s AND status = ANY(%s) GROUP BY 1",
                            (soc, sorted(statuses))).fetchall()     # a list of approvals only: approvals only
-        theirs = [sum(n for p, n, _ in nat if int(p) in both), sum(float(m) for p, _, m in nat if int(p) in both)]
+        theirs = [sum(n for p, n, _ in nat if p.isdigit() and int(p) in both), sum(float(m) for p, _, m in nat if p.isdigit() and int(p) in both)]
         ours = [0, 0.0]
         for period, status, n, money in got:
             if "/" in period and int(period[:4]) in both and period[:4] == period[11:15] and status in statuses:
