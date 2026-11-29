@@ -44,7 +44,9 @@ from registers.news import subjects as S
 #: does changed, so an 8 reading reads as a 6 does
 #: 9 (30 November 2026): the offices module's o3 review (one claim a card) and its sample folding macrons; nothing the
 #: read does changed, so a 9 reading reads as a 6 does
-READER = "registers.news.read 9"   # 6 (27 November 2026): the subjects pass, a fourth
+#: 10 (30 November 2026): the offices module's o4 trial (each office's start and end words, its observations and
+#: term); nothing the read does changed, so a 10 reading reads as a 6 does
+READER = "registers.news.read 10"   # 6 (27 November 2026): the subjects pass, a fourth
 LANE = "news"
 PROFILE = "news-article"
 #: the document profile's version from the ledger (support/profiles/profiles.jsonl), registered 26 November 2026; it was

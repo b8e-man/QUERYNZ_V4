@@ -8,6 +8,9 @@ be independent").
     python -m registers.news.offices trial [--run o1] [--workers 4]   the office-rule-1 set's articles, into live/news-trial/offices-<run>
     python -m registers.news.offices review [--run o1]                that run as the review set news-offices-<run>
     python -m registers.news.offices claims --run o2 --as o3          that run one claim a card, as news-offices-o3
+    python -m registers.news.offices trial --run o4 --prompt o4 [--more keys.json]   with each office's time evidence
+    python -m registers.news.offices observe --run o4                  its observations stored, its terms derived
+    python -m registers.news.offices claims --run o4 --as o4 --carry news-offices-o3   cards, o3's answers carried
 
 A pass of its own after the read, like the subjects pass: it is given the article, the read's people and the roles the
 read bound, and names each office as data (office, portfolio, body, electorate, list, qualifier, party). The read's own
@@ -25,7 +28,9 @@ from pathlib import Path
 
 OUT = Path("/home/user/querynzv4-work/live/news-trial")
 REVIEW = Path("/home/user/querynzv4-work/live/review")
-GATE = "registers.news.offices 1"
+#: 2 (30 November 2026, o4): an office's start and end words must be in the text too, else the time is dropped and the
+#: office kept
+GATE = "registers.news.offices 2"
 OFFICES = ("member of parliament", "minister", "associate minister", "prime minister", "deputy prime minister",
            "party leader", "party co-leader", "party deputy leader", "party president", "spokesperson", "whip", "speaker",
            "mayor", "deputy mayor", "councillor", "candidate", "other")
@@ -61,7 +66,22 @@ PROMPT_O2 = PROMPT.replace(
     'One entry per office:',
     'Only a position a person holds or held, never a thing they did: "co-chaired negotiations" or "led the delegation" is no office. A person the article names by a surname alone ("Jones") gets no entry.\n'
     'One entry per office:')
-PROMPTS = {"o1": PROMPT, "o2": PROMPT_O2}
+#: o4 (Arthur, 30 November 2026, on o2: "\"former\" indicates that this was in the past and is no longer, so the
+#: timeframe field needs to be able to record and represent this along side other key information like start date but
+#: in the absence of all required information, like true end date"; asked whether to read start and end dates: "yes.
+#: but this is a field that may require updating over time as the information will mostly come in piecemeal"): the
+#: article's own time evidence for each office, its words copied; the dates are worked out from the words by `resolve`,
+#: never taken from the model
+PROMPT_O4 = PROMPT_O2.replace(
+    'One entry per office:',
+    'For each office, the time the article itself gives for it, for this person, and nothing else:\n'
+    '- "start": the words that say when the person took this office, copied character for character ("appointed in March 2023", "since 2017", "newly appointed", "elected in 2020", "between 2006 and 2010"), else null.\n'
+    '- "start_date": that start only as precisely as the words give it: "2023-03", "2017", "2020-10-17"; a relative phrase ("last year", "in March") counted from the PUBLISHED date; null when the words give no date ("newly appointed").\n'
+    '- "end": the words that say when the person left or will leave this office ("between 2006 and 2010", "resigned last year", "until 2020", "lost the seat in 2023"), else null. "former" or "ex-" alone is not an end: it is the qualifier.\n'
+    '- "end_date": that end as precisely as the words give it, else null.\n'
+    'A date the article gives for something else (an event, a vote, a speech) is not the office\'s start or end.\n'
+    'One entry per office:')
+PROMPTS = {"o1": PROMPT, "o2": PROMPT_O2, "o4": PROMPT_O4}
 
 SN = {"type": ["string", "null"]}
 SCHEMA = {"type": "object", "properties": {"offices": {"type": "array", "items": {"type": "object", "properties": {
@@ -70,6 +90,11 @@ SCHEMA = {"type": "object", "properties": {"offices": {"type": "array", "items":
     "qualifier": {"type": "string", "enum": list(QUALIFIERS)}},
     "required": ["who", "office", "title", "words", "portfolio", "body", "party", "electorate", "list", "qualifier"]}}},
     "required": ["offices"]}
+TIME = ("start", "start_date", "end", "end_date")
+_item = SCHEMA["properties"]["offices"]["items"]
+SCHEMA_O4 = {**SCHEMA, "properties": {"offices": {"type": "array", "items": {
+    **_item, "properties": {**_item["properties"], **{f: SN for f in TIME}}, "required": _item["required"] + list(TIME)}}}}
+SCHEMAS = {"o4": SCHEMA_O4}
 
 
 def _fold(s: str) -> str:
@@ -100,43 +125,71 @@ def gate(offices: list, text: str, people: set) -> tuple[list, list]:
     return kept, dropped
 
 
-def user_text(text: str, people: dict, roles: list) -> str:
+def gate_time(offices: list, text: str) -> list:
+    """o4: an office's start or end whose words are not in the text loses that time (words and date both), with the
+    rule beside it as `time_dropped`; the office itself is kept, for its own gate has passed it."""
+    t = _fold(text)
+    out = []
+    for o in offices:
+        o = dict(o)
+        for side in ("start", "end"):
+            w = o.get(side)
+            if w and _fold(w) not in t:
+                o.setdefault("time_dropped", []).append({side: w, f"{side}_date": o.get(f"{side}_date"),
+                                                         "rule": f"{side} words not in the text"})
+                o[side], o[f"{side}_date"] = None, None
+        out.append(o)
+    return out
+
+
+def user_text(text: str, people: dict, roles: list, published: str = None) -> str:
     ps = "\n".join(f"{k}: {v.get('name')}" for k, v in people.items())
     rs = "\n".join(f"{r.get('who')}: {r.get('role')}" + (f" (of {r.get('of')})" if r.get("of") else "") for r in roles)
-    return f"PEOPLE:\n{ps or '(none)'}\n\nROLES FOUND:\n{rs or '(none)'}\n\nARTICLE:\n{text}"
+    pub = f"PUBLISHED: {published}\n\n" if published else ""
+    return f"{pub}PEOPLE:\n{ps or '(none)'}\n\nROLES FOUND:\n{rs or '(none)'}\n\nARTICLE:\n{text}"
 
 
-def one(text: str, got: dict, url: str, model: str, lane: str = "news-trial", prompt: str = None) -> dict:
+def one(text: str, got: dict, url: str, model: str, lane: str = "news-trial", prompt: str = None,
+        schema: dict = None, published: str = None) -> dict:
     from registers.news.gold import trial as T
     t0 = time.monotonic()
     ents = got.get("entities") if isinstance(got.get("entities"), dict) else {}
     people = {k: v for k, v in ents.items() if isinstance(v, dict) and v.get("kind") == "person"}
     roles = [r for r in got.get("roles") or [] if isinstance(r, dict) and r.get("who") in people]
-    out, raw = T._call(url, model, prompt or PROMPT, user_text(text, people, roles), SCHEMA, "offices", lane)
+    out, raw = T._call(url, model, prompt or PROMPT, user_text(text, people, roles, published), schema or SCHEMA,
+                       "offices", lane)
     kept, dropped = gate((T._parse(raw) or {}).get("offices") or [], text, set(people))
+    if schema is SCHEMA_O4:
+        kept = gate_time(kept, text)
     return {"offices": kept, "dropped": dropped, "people": {k: v.get("name") for k, v in people.items()},
-            "gate": GATE, "model": model, "seconds": round(time.monotonic() - t0, 1)}
+            "gate": GATE, "model": out.get("model") or model, "seconds": round(time.monotonic() - t0, 1)}
 
 
-def _articles() -> list[dict]:
-    """The office-rule-1 set's articles: each with its text and its stored reading."""
+def _article_id(k: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", k.lower())[:60]
+
+
+def _articles(more: list = None) -> list[dict]:
+    """The office-rule-1 set's articles, then `more` (url keys): each with its text, its publication date and its
+    stored reading."""
     from support import db
     from support import reader as rd
     src = REVIEW / "office-rule-1.json"
     d = json.loads((src if src.exists() else REVIEW / "done" / "office-rule-1.json").read_text())
-    keys = list(dict.fromkeys(q["article"] for q in d["questions"]))
+    keys = list(dict.fromkeys([q["article"] for q in d["questions"]] + list(more or [])))
     out = []
     with db.connect(db.READ_KEY, "querynz_v4") as c:
         for k in keys:
-            r = c.execute("SELECT r.reading_key, r.title, t.text FROM pub.news_read r JOIN pub.news_read_text t USING (url_key) "
-                          "WHERE r.url_key = %s", (k,)).fetchone()
+            r = c.execute("SELECT r.reading_key, r.title, t.text, r.published_at::date FROM pub.news_read r "
+                          "JOIN pub.news_read_text t USING (url_key) WHERE r.url_key = %s", (k,)).fetchone()
             if r:
-                out.append({"id": re.sub(r"[^a-z0-9]+", "-", k.lower())[:60], "url_key": k, "title": r[1], "text": r[2],
+                out.append({"id": _article_id(k), "url_key": k, "title": r[1], "text": r[2],
+                            "published": r[3].isoformat() if r[3] else None,
                             "got": json.loads(rd.Store().get(r[0]).text or "{}")})
     return out
 
 
-def trial(run: str, url: str, model: str, workers: int, prompt: str = "o1") -> Path:
+def trial(run: str, url: str, model: str, workers: int, prompt: str = "o1", more: list = None) -> Path:
     out = OUT / f"offices-{run}"
     out.mkdir(parents=True, exist_ok=True)
 
@@ -145,16 +198,323 @@ def trial(run: str, url: str, model: str, workers: int, prompt: str = "o1") -> P
         if p.exists():
             return a["id"], "kept"
         try:
-            got = one(a["text"], a["got"], url, model, prompt=PROMPTS[prompt])
+            got = one(a["text"], a["got"], url, model, prompt=PROMPTS[prompt], schema=SCHEMAS.get(prompt),
+                      published=a["published"] if prompt in SCHEMAS else None)
         except Exception as e:
             return a["id"], f"failed: {type(e).__name__}: {str(e)[:200]}"
-        p.write_text(json.dumps({**got, "id": a["id"], "url_key": a["url_key"], "title": a["title"], "text": a["text"]},
+        p.write_text(json.dumps({**got, "id": a["id"], "url_key": a["url_key"], "title": a["title"],
+                                 "published": a["published"], "prompt": prompt, "text": a["text"]},
                                 ensure_ascii=False, indent=1))
         return a["id"], f"{len(got['offices'])} kept, {len(got['dropped'])} dropped, {got['seconds']} s"
     with cf.ThreadPoolExecutor(workers) as ex:
-        for aid, how in ex.map(go, _articles()):
+        for aid, how in ex.map(go, _articles(more)):
             print(aid, how, flush=True)
+    if prompt in SCHEMAS:
+        print(observe(run))
     return out
+
+
+# ── an office's time (o4; Arthur, 30 November 2026: "yes. but this is a field that may require updating over time as
+# the information will mostly come in piecemeal"). Each article's time evidence for one office of one person is an
+# observation, kept as read and never rewritten; the office's term is worked out from all of them by `term`. ──
+
+MONTHS = {m: i + 1 for i, m in enumerate(("january", "february", "march", "april", "may", "june", "july", "august",
+                                         "september", "october", "november", "december"))}
+MONTHS.update({m[:3]: i for m, i in list(MONTHS.items())}, sept=9)
+_MON = r"(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)(?![a-z])\.?"
+_NUM = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+_TOKEN = re.compile(
+    r"(?P<dmy>\b(?P<d1>[0-3]?\d)(?:st|nd|rd|th)? (?:of )?" + _MON.replace("(", "(?P<m1>", 1) + r",? (?P<y1>(?:19|20)\d\d)\b)"
+    r"|(?P<mdy>\b" + _MON.replace("(", "(?P<m2>", 1) + r" (?P<d2>[0-3]?\d)(?:st|nd|rd|th)?,? (?P<y2>(?:19|20)\d\d)\b)"
+    r"|(?P<my>\b" + _MON.replace("(", "(?P<m3>", 1) + r",? (?P<y3>(?:19|20)\d\d)\b)"
+    r"|(?P<y>\b(?P<y4>(?:19|20)\d\d)\b(?:\s?[-–/]\s?(?P<y5>(?:19|20)?\d\d)\b)?)"
+    r"|(?P<rel>\b(?:last|this|next|earlier this|later this) (?:year|month)\b)"
+    r"|(?P<ago>\b(?P<n>\d+|one|two|three|four|five|six|seven|eight|nine|ten) years? ago\b)"
+    r"|(?P<day>\b(?:yesterday|today)\b)"
+    r"|(?P<inm>\b(?:in|since|until|from|by|last) " + _MON.replace("(", "(?P<m4>", 1) + r"(?! ?[0-3]?\d\b)(?!,? (?:19|20)\d\d))",
+    re.I)
+
+
+def _ymd(y: int, m: int = None, d: int = None) -> dict:
+    if d:
+        return {"date": f"{y:04d}-{m:02d}-{d:02d}", "precision": "day"}
+    if m:
+        return {"date": f"{y:04d}-{m:02d}", "precision": "month"}
+    return {"date": f"{y:04d}", "precision": "year"}
+
+
+def dates_in(words: str, published: str = None) -> list:
+    """Every date the words give, in their order, each only as precise as the words: {"date", "precision"}. A relative
+    phrase ("last year", "in March", "two years ago", "yesterday") is counted from `published` (YYYY-MM-DD) and is
+    nothing without it. A weekday, "last week", "recently" and "newly" give no date."""
+    import datetime as dt
+    pub = dt.date.fromisoformat(published[:10]) if published else None
+    out = []
+    for m in _TOKEN.finditer(words or ""):
+        g = m.groupdict()
+        try:
+            if g["dmy"]:
+                out.append(_ymd(int(g["y1"]), MONTHS[g["m1"].lower()], int(g["d1"])))
+            elif g["mdy"]:
+                out.append(_ymd(int(g["y2"]), MONTHS[g["m2"].lower()], int(g["d2"])))
+            elif g["my"]:
+                out.append(_ymd(int(g["y3"]), MONTHS[g["m3"].lower()]))
+            elif g["y"]:
+                out.append(_ymd(int(g["y4"])))
+                if g["y5"]:                                   # "2006-10", "2006–2010": a range of years
+                    y5 = int(g["y5"]) if len(g["y5"]) == 4 else int(g["y4"][:2] + g["y5"])
+                    if y5 > int(g["y4"]):
+                        out.append(_ymd(y5))
+            elif not pub:
+                continue
+            elif g["rel"]:
+                r = g["rel"].lower()
+                if r.endswith("year"):
+                    out.append(_ymd(pub.year + (-1 if r.startswith("last") else 1 if r.startswith("next") else 0)))
+                else:
+                    k = pub.year * 12 + pub.month - 1 + (-1 if r.startswith("last") else 1 if r.startswith("next") else 0)
+                    out.append(_ymd(k // 12, k % 12 + 1))
+            elif g["ago"]:
+                n = g["n"].lower()
+                out.append(_ymd(pub.year - (int(n) if n.isdigit() else _NUM[n])))
+            elif g["day"]:
+                out.append(_ymd(*(pub - dt.timedelta(days=1 if g["day"].lower() == "yesterday" else 0)).timetuple()[:3]))
+            elif g["inm"]:                                    # "in March": the last March on or before publication
+                mo = MONTHS[g["m4"].lower()]
+                out.append(_ymd(pub.year if mo <= pub.month else pub.year - 1, mo))
+        except (ValueError, KeyError):
+            continue
+    return out
+
+
+def resolve(words: str, published: str = None, side: str = "start") -> dict:
+    """The date `words` give for one side of an office: the first date for a start, the last for an end ("between
+    2006 and 2010"), with the precision the words have; {"date": None} when they give none ("newly appointed")."""
+    got = dates_in(words, published)
+    if not got:
+        return {"date": None, "precision": None}
+    return got[0] if side == "start" else got[-1]
+
+
+def identity(o: dict, who: str) -> dict:
+    """What makes two articles' claims the same office of the same person: the holder by name, the office, its
+    modifier, its portfolio, who or what it is of, and the party where the party is what the office is of (a party's
+    leader, whip or spokesperson); a minister's or an MP's party is about the person, not the office."""
+    s = shape(o)
+    off = s["office"]
+    party_office = off.startswith("party ") or off in ("whip", "spokesperson")
+    key = {"who": who, "office": off, "modifier": s.get("modifier"), "portfolio": s.get("portfolio"),
+           "of": o.get("body") if off not in ("member of parliament", "candidate") else s.get("electorate"),
+           "party": o.get("party") if party_office else None,
+           "title": s.get("title") if off == "other" else None}
+    return {k: v for k, v in key.items() if v}
+
+
+def identity_key(ident: dict) -> str:
+    return json.dumps({k: _fold(v) if isinstance(v, str) else v for k, v in ident.items()}, sort_keys=True)
+
+
+def observation(o: dict, who: str, article: str, published: str, run: str) -> dict:
+    """One article's time evidence for one office claim: the status as of the article's date (current, former,
+    incoming, outgoing, designate) with its words, and the start and end the article states, each with its words,
+    its date worked out from the words and the model's own date beside it (never used)."""
+    import hashlib
+    s = shape(o)
+    side = lambda k: ({"words": o[k], **resolve(o[k], published, k), "model_date": o.get(f"{k}_date")}
+                      if o.get(k) else None)
+    ob = {"article": article, "published": published, "identity": identity(o, who), "status": s["when"],
+          "status_words": o.get("words"), "start": side("start"), "end": side("end"), "run": run, "reader": GATE}
+    ob["id"] = "ob-" + hashlib.sha256(json.dumps([article, identity_key(ob["identity"]), ob["status"], ob["start"],
+                                                  ob["end"]], sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+    return ob
+
+
+def store(path: Path, obs: list) -> int:
+    """Observations added to the JSON-lines file at `path`, never rewritten: one already held (by id) is left as it
+    is. Returns how many were added."""
+    held = set()
+    if path.exists():
+        held = {json.loads(line)["id"] for line in path.read_text().splitlines() if line.strip()}
+    new = [o for o in obs if o["id"] not in held and not held.add(o["id"])]
+    with path.open("a") as f:
+        for o in new:
+            f.write(json.dumps(o, ensure_ascii=False, sort_keys=True) + "\n")
+    return len(new)
+
+
+def _span(date: str) -> tuple:
+    """The first and last day a date of any precision covers, as ISO strings."""
+    import calendar
+    p = date.split("-")
+    if len(p) == 3:
+        return date, date
+    if len(p) == 2:
+        return f"{date}-01", f"{date}-{calendar.monthrange(int(p[0]), int(p[1]))[1]:02d}"
+    return f"{date}-01-01", f"{date}-12-31"
+
+
+def _agree(a: str, b: str) -> bool:
+    """Two stated dates agree when one lies within the other ("2023" and "2023-03"); "2023-03" and "2023-05" do not."""
+    (a0, a1), (b0, b1) = _span(a), _span(b)
+    return (a0 <= b0 and b1 <= a1) or (b0 <= a0 and a1 <= b1)
+
+
+def _stated(obs: list, side: str) -> list:
+    """The stated dates for one side, grouped where they agree: each group its most precise date, the words and the
+    articles behind it; the group most articles state first. A stated side with no date ("newly appointed") is a
+    group of its own with date None."""
+    groups = []
+    for ob in obs:
+        x = ob.get(side)
+        if not x:
+            continue
+        g = next((g for g in groups if (g["date"] is None) == (x["date"] is None)
+                  and (x["date"] is None or _agree(g["date"], x["date"]))), None)
+        if g is None:
+            g = {"date": x["date"], "precision": x["precision"], "words": [], "articles": set()}
+            groups.append(g)
+        elif x["date"] and len(x["date"]) > len(g["date"]):
+            g["date"], g["precision"] = x["date"], x["precision"]
+        if x["words"] not in g["words"]:
+            g["words"].append(x["words"])
+        g["articles"].add(ob["article"])
+    for g in groups:
+        g["articles"] = len(g["articles"])
+    return sorted(groups, key=lambda g: (g["date"] is None, -g["articles"], g["date"] or ""))
+
+
+def term(obs: list) -> dict:
+    """An office's term from all its observations, across articles (a pure function).
+
+    status: what the latest article says (current, former ...); both, when articles of that one date differ.
+    start: the stated start (agreeing statements one; disagreeing ones all kept, the first the best supported, the rest
+      `conflicts`); with no dated start stated, "by" the earliest date the office was held (an article calling it
+      current, or a stated end).
+    end: the stated end likewise; with none, "not before" the latest date it was held and, once an article calls it
+      former, "by" the date of the first such article on or after that.
+    Each carries the words behind it and how many articles support it."""
+    held = {}                                        # date -> {article: words} the office was held on that date
+    for ob in obs:
+        if ob["status"] in ("current", "outgoing") and ob.get("published"):
+            held.setdefault(ob["published"], {})[ob["article"]] = ob.get("status_words")
+    formers = sorted((ob["published"], ob["article"], ob.get("status_words")) for ob in obs
+                     if ob["status"] == "former" and ob.get("published"))
+
+    def bound(date, arts, words, how):
+        prec = {3: "day", 2: "month", 1: "year"}[len(date.split("-"))]
+        return {"kind": how, "date": date, "precision": prec, "articles": len(set(arts)), "words": list(dict.fromkeys(words))}
+
+    out = {"identity": obs[0]["identity"] if obs else {}, "observations": len(obs),
+           "articles": len({ob["article"] for ob in obs})}
+    dated = sorted((ob for ob in obs if ob.get("published")), key=lambda ob: ob["published"])
+    if dated:
+        last = dated[-1]["published"]
+        said = sorted({ob["status"] for ob in dated if ob["published"] == last})
+        out["status"] = said[0] if len(said) == 1 else " and ".join(said)
+        out["status_as_of"] = last
+    starts = _stated(obs, "start")
+    sd = [g for g in starts if g["date"]]
+    if sd:
+        out["start"] = {"kind": "stated", **sd[0]}
+        if len(sd) > 1:
+            out["start"]["conflicts"] = sd[1:]
+    else:
+        ends_at = [(ob["end"]["date"], ob["article"], ob["end"]["words"]) for ob in obs if ob.get("end") and ob["end"]["date"]]
+        cands = [(d, a, w) for d, arts in held.items() for a, w in arts.items()] + ends_at
+        if cands:                                    # the earliest, a stated end's date kept as precise as it was
+            first = min((c[0] for c in cands), key=lambda d: _span(d)[0])
+            got = [c for c in cands if c[0] == first]
+            out["start"] = bound(first, [c[1] for c in got], [c[2] for c in got if c[2]], "by")
+    if starts and not sd or (sd and any(g["date"] is None for g in starts)):
+        out.setdefault("start", {"kind": "stated"})["undated"] = [w for g in starts if g["date"] is None for w in g["words"]]
+    ends = [g for g in _stated(obs, "end") if g["date"]]
+    if ends:
+        out["end"] = {"kind": "stated", **ends[0]}
+        if len(ends) > 1:
+            out["end"]["conflicts"] = ends[1:]
+    else:
+        e = {}
+        hd = dict(held)
+        for ob in obs:                               # a stated start is a date it was held
+            if ob.get("start") and ob["start"]["date"]:
+                hd.setdefault(ob["start"]["date"], {})[ob["article"]] = ob["start"]["words"]
+        latest = max(hd, key=lambda d: _span(d)[1]) if hd else None
+        if hd:
+            e["not_before"] = bound(latest, list(hd[latest]), [w for w in hd[latest].values() if w], "not before")
+        after = [f for f in formers if not hd or f[0] >= _span(latest)[0]]
+        if after:
+            d = after[0][0]
+            got = [f for f in after if f[0] == d]
+            e["by"] = bound(d, [f[1] for f in got], [f[2] for f in got if f[2]], "by")
+        before = [f for f in formers if hd and f[0] < _span(latest)[0]]
+        if before:                                    # called former, then held again later: kept and shown
+            e["former_before_held"] = [{"date": f[0], "words": f[2]} for f in before]
+        undated = [w for g in _stated(obs, "end") if g["date"] is None for w in g["words"]]
+        if undated:
+            e["undated"] = undated
+        if e:
+            out["end"] = {"kind": "bounds", **e}
+    return out
+
+
+def terms(obs: list) -> list:
+    """Every office's term, the observations grouped by identity."""
+    by = {}
+    for ob in obs:
+        by.setdefault(identity_key(ob["identity"]), []).append(ob)
+    return [term(v) for v in by.values()]
+
+
+def _q(ws) -> str:
+    return ", ".join(f"“{w}”" for w in ws if w)
+
+
+def show_side(t: dict, side: str) -> str:
+    """One side of a term in words: "2023-03, stated: “appointed in March 2023” (1 article)", "by 2026-11-25 (held
+    then: “Health Minister Simeon Brown”; 1 article)", "not before 2026-11-25 ... · by 2026-11-28: “former”"."""
+    x = t.get(side)
+    if not x:
+        return "nothing in the article"
+    n = lambda k: f"{k} article{'s' if k != 1 else ''}"
+    if x["kind"] == "stated" and x.get("date"):
+        s = f"{x['date']} ({x['precision']}), stated: {_q(x['words'])} ({n(x['articles'])})"
+        for c in x.get("conflicts", []):
+            s += f"; but {c['date']} stated: {_q(c['words'])} ({n(c['articles'])})"
+        return s + (f"; also {_q(x['undated'])}, no date" if x.get("undated") else "")
+    if x["kind"] == "by":
+        return (f"not stated; held by {x['date']} (" + (f"{_q(x['words'])}; " if x["words"] else "") + f"{n(x['articles'])})"
+                + (f"; stated with no date: {_q(x['undated'])}" if x.get("undated") else ""))
+    if x["kind"] == "stated":
+        return f"stated with no date: {_q(x.get('undated') or [])}"
+    bits = []
+    if x.get("not_before"):
+        b = x["not_before"]
+        bits.append(f"not before {b['date']} (held then" + (f": {_q(b['words'])}" if b["words"] else "") + f"; {n(b['articles'])})")
+    if x.get("by"):
+        b = x["by"]
+        bits.append(f"by {b['date']} (called former" + (f": {_q(b['words'])}" if b["words"] else "") + f"; {n(b['articles'])})")
+    for f in x.get("former_before_held", []):
+        bits.append(f"called former on {f['date']} yet held later")
+    if x.get("undated"):
+        bits.append(f"stated with no date: {_q(x['undated'])}")
+    return "not stated; " + " · ".join(bits)
+
+
+def observe(run: str) -> Path:
+    """The run's observations added to offices-<run>/observations.jsonl (never rewritten) and every office's term
+    written beside them (terms.json, regenerable)."""
+    d = OUT / f"offices-{run}"
+    obs = []
+    for p in sorted(d.glob("*.json")):
+        if p.name == "terms.json":
+            continue
+        r = json.loads(p.read_text())
+        for o in r["offices"]:
+            obs.append(observation(o, r["people"].get(o["who"], o["who"]), r["id"], r.get("published"), run))
+    store(d / "observations.jsonl", obs)
+    held = [json.loads(x) for x in (d / "observations.jsonl").read_text().splitlines() if x.strip()]
+    (d / "terms.json").write_text(json.dumps(terms(held), ensure_ascii=False, indent=1, default=list))
+    return d / "observations.jsonl"
 
 
 def describe(o: dict, people: dict) -> str:
@@ -307,13 +667,25 @@ def shape(o: dict) -> dict:
             **{f: out[f] for f in keep}}
 
 
-def claim_lines(o: dict, who: str) -> list:
+def claim_lines(o: dict, who: str, when: dict = None) -> list:
     """The claim as the card's runs: the holder, the office, then each of its fields, a field the article did not
-    give shown as not given."""
+    give shown as not given. `when` (o4 on): this article's term of the office, {"own": term, "across": term or
+    None}, shown as its status, start and end, each with its words."""
     s = shape(o)
     runs = [{"text": who, "mark": "who"}, {"text": " · "}, {"text": s["office"], "mark": "role"}, {"text": "\n"}]
     for f, v in s.items():
         if f == "office":
+            continue
+        if f == "when" and when:
+            t = when["own"]
+            runs += [{"text": "  when: "}, {"text": f"{t.get('status', v)}", "mark": "org"},
+                     {"text": f" as of the article's date, {t['status_as_of']}\n" if t.get("status_as_of") else "\n"},
+                     {"text": "  start: "}, {"text": show_side(t, "start")}, {"text": "\n"},
+                     {"text": "  end: "}, {"text": show_side(t, "end")}, {"text": "\n"}]
+            a = when.get("across")
+            if a and a["articles"] > 1:
+                runs += [{"text": f"  across {a['articles']} articles of the trial: start {show_side(a, 'start')}; "
+                                  f"end {show_side(a, 'end')}\n"}]
             continue
         if f == "when":
             v = v + ("; start and end dates not read" if v == "former" else "")
@@ -504,34 +876,118 @@ def claim_id(article: str, o: dict, who: str) -> str:
     return "c-" + hashlib.sha256(key.encode()).hexdigest()[:12]
 
 
-def review_claims(run: str, name: str) -> Path:
+def _mark_runs(runs: list, words: str, mark: str) -> tuple:
+    """`runs` with the first unmarked place of `words` marked; (runs, True) when found, else (runs, False)."""
+    for k, r in enumerate(runs):
+        if r.get("mark"):
+            continue
+        got = _find(r["text"], words)
+        if got:
+            i, j = got
+            t = r["text"]
+            return runs[:k] + [x for x in ({"text": t[:i]}, {"text": t[i:j], "mark": mark}, {"text": t[j:]}) if x["text"]] \
+                + runs[k + 1:], True
+    return runs, False
+
+
+def shows(runs: list, words: str) -> bool:
+    """Whether the displayed runs hold `words` (matched folded): the check that a card shows its date's sentence."""
+    return bool(words) and _find("".join(r.get("text") or "" for r in runs), words) is not None
+
+
+def time_evidence(text: str, o: dict, who: str, runs: list, title: str = None) -> list:
+    """The card's sentences with the sentence that gives each stated start and end added (its words marked "quote"):
+    marked where the sentences shown already hold them, else the article's sentence holding them, the one that names
+    the holder first, after "When: "."""
+    body = text.partition("\n\n")[2] if text.startswith("HEADLINE:") else text
+    spans = sentences(body)
+    for side in ("start", "end"):
+        w = (o.get(side) or "").strip()
+        if not w:
+            continue
+        runs, found = _mark_runs(runs, w, "quote")
+        if found or shows(runs, w):
+            continue
+        hits = [(a, b) for a, b in spans if _find(body[a:b], w)]
+        if not hits:
+            t = (title or "").strip()
+            got = _find(t, w) if t else None
+            runs += ([{"text": "When (headline): " + t[:got[0]]}, {"text": t[got[0]:got[1]], "mark": "quote"},
+                      {"text": t[got[1]:] + "\n"}] if got else [{"text": f"(not in the text: “{w}”)\n"}])
+            continue
+        a, b = next(((a, b) for a, b in hits if any(_all(body[a:b], n, whole=True) for n in _names(who))), hits[0])
+        i, j = _find(body[a:b], w)
+        runs += [{"text": "When: " + body[a:a + i]}, {"text": body[a + i:a + j], "mark": "quote"}, {"text": body[a + j:b] + "\n"}]
+    return [r for r in runs if r["text"]]
+
+
+def review_claims(run: str, name: str, carried: dict = None) -> Path:
     """The run as a set of one claim a card (o3 on): the claim in its office's fields, the sentences that support it,
-    and one question, is it wrong."""
+    and one question, is it wrong. A run read with its times (o4 on) shows each claim's status, start and end from
+    its own article, the trial's other articles beside them, and the sentence each stated date stands in.
+    `carried`: {question id: answer} from an earlier set, recorded on the card it carries to (`carry` adds them)."""
     arts, qs = {}, []
-    for p in sorted((OUT / f"offices-{run}").glob("*.json")):
+    d = OUT / f"offices-{run}"
+    obs_path = d / "observations.jsonl"
+    held = [json.loads(x) for x in obs_path.read_text().splitlines() if x.strip()] if obs_path.exists() else []
+    across = {identity_key(t["identity"]): t for t in terms(held)}
+    for p in sorted(d.glob("*.json")):
+        if p.name == "terms.json":
+            continue
         r = json.loads(p.read_text())
-        arts[r["id"]] = {"title": r["title"], "site": "", "date": "", "body": r["text"], "tags": []}
+        timed = r.get("prompt") in SCHEMAS
+        arts[r["id"]] = {"title": r["title"], "site": "", "date": r.get("published") or "", "body": r["text"], "tags": []}
         for o in r["offices"]:
             who = r["people"].get(o["who"], o["who"])
             ev = evidence(r["text"], o, who, r.get("title"))
-            ask = claim_lines(o, who)
+            when, runs = None, ev["runs"]
+            if timed:
+                ob = observation(o, who, r["id"], r.get("published"), run)
+                when = {"own": term([ob]), "across": across.get(identity_key(ob["identity"]))}
+                runs = time_evidence(r["text"], o, who, list(runs), r.get("title"))
+            ask = claim_lines(o, who, when)
             if ev["how"] == "none":
                 ask.append({"text": "No sentence in the article supports this.\n"})
             ask.append({"text": "Is any part of this claim wrong?"})
-            qs.append({"id": claim_id(r["id"], o, who), "kind": "office", "label": "Office claims", "article": r["id"],
-                       "ask": ask, "context": ev["runs"], "evidence": ev["how"], "claim": {**o, "who": who},
-                       "choices": [{"key": "right", "label": "Not wrong"},
-                                   {"key": "wrong", "label": "Wrong (note which part)"},
-                                   {"key": "unsure", "label": "Can't tell from the article"}],
-                       "sides": {"model": "right"}})
+            qid = claim_id(r["id"], o, who)
+            q = {"id": qid, "kind": "office", "label": "Office claims", "article": r["id"],
+                 "ask": ask, "context": runs, "evidence": ev["how"], "claim": {**o, "who": who},
+                 "choices": [{"key": "right", "label": "Not wrong"},
+                             {"key": "wrong", "label": "Wrong (note which part)"},
+                             {"key": "unsure", "label": "Can't tell from the article"}],
+                 "sides": {"model": "right"}}
+            if when:
+                q["term"] = when["own"]
+            # an earlier answer holds only for the same claim whose times are as they were then (o3 read none)
+            if carried and qid in carried and not (o.get("start") or o.get("end")):
+                q["carried"] = carried[qid]
+            qs.append(q)
     p = REVIEW / f"{name}.json"
     p.write_text(json.dumps({"set": name, "title": f"News offices, trial {run}, one claim a card",
                              "about": "Each card is one office the trial reader claimed for one person, in the fields of "
                                       "its office, with the article's sentences that support it. Only whether it is "
-                                      "wrong is asked.",
+                                      "wrong is asked." + (" Each office's time: current or former as of the article's "
+                                      "date, and its start and end, stated by the article or bounded by its date, each "
+                                      "with its words." if held else ""),
                              "made_by": "registers.news.offices", "run": run, "skipped": {},
-                             "articles": arts, "questions": qs}, ensure_ascii=False, indent=1))
+                             "articles": arts, "questions": qs}, ensure_ascii=False, indent=1, default=str))
     return p
+
+
+def carry(name: str, earlier: str) -> int:
+    """Each card of set `name` that carries an answer from set `earlier` answered so in `name`, added (board.answers is
+    only ever added to), the note saying where it came from; a card already answered in `name` is left as it is."""
+    from products.board import state
+    d = json.loads((REVIEW / f"{name}.json").read_text())
+    now = state.answers(name)
+    n = 0
+    for q in d["questions"]:
+        a = q.get("carried")
+        if a and q["id"] not in now:
+            state.answer(name, q["id"], a["choice"], f"carried from {earlier} ({str(a.get('made_at'))[:16]})"
+                         + (f": {a['note']}" if a.get("note") else ""))
+            n += 1
+    return n
 
 
 def review(run: str) -> Path:
@@ -574,11 +1030,22 @@ def main(argv=None) -> int:
     from registers.news.gold import trial as T
     run = opt("--run", "o1")
     if argv[:1] == ["trial"]:
-        print(trial(run, opt("--url", T.URL), opt("--model", T.MODEL), int(opt("--workers", "4")), opt("--prompt", "o1")))
+        more = json.loads(Path(opt("--more", "")).read_text()) if "--more" in argv else []
+        print(trial(run, opt("--url", T.URL), opt("--model", T.MODEL), int(opt("--workers", "4")), opt("--prompt", "o1"),
+                    [m["url_key"] if isinstance(m, dict) else m for m in more]))
     elif argv[:1] == ["review"]:
         print(review(run))
     elif argv[:1] == ["claims"]:
-        print(review_claims(run, f"news-offices-{opt('--as', run)}"))
+        name, earlier = f"news-offices-{opt('--as', run)}", opt("--carry", None)
+        got = None
+        if earlier:
+            from products.board import state
+            got = {k: {**v, "made_at": str(v["made_at"])} for k, v in state.answers(earlier).items()}
+        print(review_claims(run, name, got))
+        if earlier:
+            print(f"{carry(name, earlier)} answers carried from {earlier}")
+    elif argv[:1] == ["observe"]:
+        print(observe(run))
     else:
         print(__doc__)
         return 2

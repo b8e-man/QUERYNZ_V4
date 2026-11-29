@@ -284,10 +284,12 @@ def review(run: str) -> Path:
 #: headline; the pass and its prompts unchanged
 #: 4 (30 November 2026): the offices module took the o3 review (one claim a card, its evidence sentences) and folds
 #: macrons in the sample's match; the pass and its prompts unchanged
-READER = "registers.news.subjects 4"
+#: 5 (30 November 2026): the offices module took the o4 trial (each office's time read, observed and derived); the
+#: pass and its prompts unchanged
+READER = "registers.news.subjects 5"
 #: the news readers whose reading has the subjects pass in it (6 added it); an article they read needs no pass of its own
 WITH_SUBJECTS = ("registers.news.read 6", "registers.news.read 7", "registers.news.read 8",
-                 "registers.news.read 9")
+                 "registers.news.read 9", "registers.news.read 10")
 SETTINGS = {"temperature": 0.0, "max_tokens": 12000, "thinking": False, "passes": ["subjects"],
             "prompt": __import__("hashlib").sha256(PROMPT.encode()).hexdigest()[:16], "gate": GATE}
 LIMIT = 8000
