@@ -10,7 +10,7 @@ be independent").
     python -m registers.news.offices claims --run o2 --as o3          that run one claim a card, as news-offices-o3
     python -m registers.news.offices trial --run o4 --prompt o4 [--more keys.json]   with each office's time evidence
     python -m registers.news.offices observe --run o4                  its observations stored, its terms derived
-    python -m registers.news.offices claims --run o4 --as o4 --carry news-offices-o3   cards, o3's answers carried
+    python -m registers.news.offices claims --run o4 --as o4 --carry news-offices-o3   cards, o3's exported answers recorded on them
 
 A pass of its own after the read, like the subjects pass: it is given the article, the read's people and the roles the
 read bound, and names each office as data (office, portfolio, body, electorate, list, qualifier, party). The read's own
@@ -974,22 +974,6 @@ def review_claims(run: str, name: str, carried: dict = None) -> Path:
     return p
 
 
-def carry(name: str, earlier: str) -> int:
-    """Each card of set `name` that carries an answer from set `earlier` answered so in `name`, added (board.answers is
-    only ever added to), the note saying where it came from; a card already answered in `name` is left as it is."""
-    from products.board import state
-    d = json.loads((REVIEW / f"{name}.json").read_text())
-    now = state.answers(name)
-    n = 0
-    for q in d["questions"]:
-        a = q.get("carried")
-        if a and q["id"] not in now:
-            state.answer(name, q["id"], a["choice"], f"carried from {earlier} ({str(a.get('made_at'))[:16]})"
-                         + (f": {a['note']}" if a.get("note") else ""))
-            n += 1
-    return n
-
-
 def review(run: str) -> Path:
     arts, qs = {}, []
     for p in sorted((OUT / f"offices-{run}").glob("*.json")):
@@ -1039,11 +1023,12 @@ def main(argv=None) -> int:
         name, earlier = f"news-offices-{opt('--as', run)}", opt("--carry", None)
         got = None
         if earlier:
-            from products.board import state
-            got = {k: {**v, "made_at": str(v["made_at"])} for k, v in state.answers(earlier).items()}
+            # the earlier set's answers as the board exports them (python -m products.board.review --export SET):
+            # a lane never reads board.answers (tests/test_imports_one_way.py)
+            got = json.loads((REVIEW / "answers" / f"{earlier}.json").read_text())
         print(review_claims(run, name, got))
         if earlier:
-            print(f"{carry(name, earlier)} answers carried from {earlier}")
+            print(f"cards carrying an answer recorded; the board adds them: python -m products.board.review --carry {name} {earlier}")
     elif argv[:1] == ["observe"]:
         print(observe(run))
     else:

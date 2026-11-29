@@ -331,11 +331,29 @@ def export(names: list, out: Path = None) -> list:
     return paths
 
 
+def carry(name: str, earlier: str) -> int:
+    """Each card of set `name` that a lane marked `carried` (an answer of set `earlier`, as exported) answered so in
+    `name`, added (board.answers is only ever added to), the note saying where it came from; a card already answered
+    in `name` is left as it is."""
+    d = load(name)
+    now = state.answers(name)
+    n = 0
+    for q in d["questions"]:
+        a = q.get("carried")
+        if a and q["id"] not in now:
+            state.answer(name, q["id"], a["choice"], f"carried from {earlier}" + (f": {a['note']}" if a.get("note") else ""))
+            n += 1
+    return n
+
+
 if __name__ == "__main__":
     import sys
     args = sys.argv[1:]
+    if args[:1] == ["--carry"] and len(args) == 3:
+        print(f"{carry(args[1], args[2])} answers carried from {args[2]}")
+        raise SystemExit(0)
     if args[:1] != ["--export"] or len(args) < 2:
-        print("usage: python -m products.board.review --export SET [SET ...]")
+        print("usage: python -m products.board.review --export SET [SET ...] | --carry SET FROM")
         raise SystemExit(2)
     for p in export(args[1:]):
         print(p)
