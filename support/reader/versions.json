@@ -180,8 +180,8 @@
    "registers/grants/read.py",
    "registers/grants/society.py"
   ],
-  "reader": "registers.grants.read 4",
-  "sha256": "2f749047cf0ed68523ddd41c6c27e9581dedf806be69e29d76c2fa6099a6ab7e"
+  "reader": "registers.grants.read 5",
+  "sha256": "c2d281acbdc8e6b244d51720aef1d0a94ec3ccff7305ca9c9891d465c99d18aa"
  },
  "registers/grants/society.py": {
   "files": [
@@ -190,8 +190,8 @@
    "registers/grants/read.py",
    "registers/grants/society.py"
   ],
-  "reader": "registers.grants.society 4",
-  "sha256": "0e42d14f25433b5ab96eafaaa85589642498c235eded574dcf59b3ebe9546013"
+  "reader": "registers.grants.society 5",
+  "sha256": "8bbc9a8c198d2e88f08eb70cc415de1872140d173cf8e2ef10b6dd076731e245"
  },
  "registers/hansard/model_read.py": {
   "files": [
@@ -308,8 +308,8 @@
    "registers/news/read.py",
    "registers/news/subjects.py"
   ],
-  "reader": "registers.news.read 8",
-  "sha256": "e6251da17e31160ae2c713c8570924c9723106850787192e0a2937101946dd81"
+  "reader": "registers.news.read 9",
+  "sha256": "a1704dadfad20ca3aa2c211782d76e2e1562749a9fccf5ff4bb8c90f7d3e2ef1"
  },
  "registers/news/subjects.py": {
   "files": [
@@ -318,8 +318,8 @@
    "registers/news/read.py",
    "registers/news/subjects.py"
   ],
-  "reader": "registers.news.subjects 3",
-  "sha256": "9a8d3e30878db8c7814067f8bf1ad79fd180ffb722a4380c25b093aea204472e"
+  "reader": "registers.news.subjects 4",
+  "sha256": "d7b181cfa8c21f9d7c494774e5074073b52096629b2c1b170605f24f1339b04a"
  },
  "registers/openlaw/read.py": {
   "files": [

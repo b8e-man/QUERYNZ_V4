@@ -7,6 +7,7 @@ be independent").
 
     python -m registers.news.offices trial [--run o1] [--workers 4]   the office-rule-1 set's articles, into live/news-trial/offices-<run>
     python -m registers.news.offices review [--run o1]                that run as the review set news-offices-<run>
+    python -m registers.news.offices claims --run o2 --as o3          that run one claim a card, as news-offices-o3
 
 A pass of its own after the read, like the subjects pass: it is given the article, the read's people and the roles the
 read bound, and names each office as data (office, portfolio, body, electorate, list, qualifier, party). The read's own
@@ -179,9 +180,10 @@ _FOLD = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "–": "-
 def _folded(s: str) -> tuple:
     """`s` lowercased, curly quotes and dashes made plain and each run of space one space, with the place in `s` of
     each folded character, so a match in the folded text maps back to the article's own characters."""
+    import unicodedata
     out, at, space = [], [], False
     for i, ch in enumerate(s):
-        ch = ch.translate(_FOLD).lower()
+        ch = (unicodedata.normalize("NFKD", ch.translate(_FOLD))[:1] or ch).lower()     # "ā" is "a", one for one
         if ch.isspace():
             if space:
                 continue
@@ -263,6 +265,275 @@ def context_runs(text: str, offices: list, people: dict = None, title: str = Non
     return [r for r in runs if r["text"]] or [{"text": "(no office in the text)"}]
 
 
+#: o3 (Arthur, 30 November 2026, on o2: "I am only looking for the wrong ones. often there are too many to review in a
+#: single review card ... we need to reduce the number in a review card and also try harder to ensure that the evidence
+#: for the claim of office in in the sample text displayed"): one claim a card, asked only whether it is wrong, and the
+#: claim in the fields of its office (on o2: "\"Minister\": portfolio, party, time frame"; "we have a new modifier:
+#: associate"; "\"minister (Trade Minister)\" just minister. that is the office")
+MODIFIERS = ("associate", "acting", "caretaker", "interim")
+FIELDS = {"minister": ("modifier", "portfolio", "party", "when"),
+          "prime minister": ("modifier", "party", "when"), "deputy prime minister": ("modifier", "party", "when"),
+          "party leader": ("party", "when"), "party co-leader": ("party", "when"), "party deputy leader": ("party", "when"),
+          "party president": ("party", "when"),
+          "member of parliament": ("party", "electorate", "list", "when"), "candidate": ("party", "electorate", "when"),
+          "spokesperson": ("portfolio", "for", "party", "when"), "whip": ("party", "when"), "speaker": ("party", "when"),
+          "mayor": ("council", "when"), "deputy mayor": ("council", "when"), "councillor": ("council", "when"),
+          "other": ("title", "of", "party", "when")}
+_PLAIN = {"of", "for", "the", "and", "minister", "mp", "member", "parliament", "leader", "co", "deputy", "spokesperson",
+          "mayor", "councillor", "prime", "party", "list", "ex", "s", "new", "zealand"}
+
+
+def shape(o: dict) -> dict:
+    """A claim in its office's fields: "associate minister" is the office minister with the modifier associate, the
+    qualifier split into a modifier (acting, caretaker, interim) and a time (current, former, incoming, outgoing,
+    designate), a portfolio the title alone carries ("sport minister") taken from it, and the title kept only where it
+    says more than the office and its fields."""
+    office, q = o.get("office") or "other", o.get("qualifier") or "current"
+    mod = "associate" if office == "associate minister" else None
+    office = "minister" if office == "associate minister" else office
+    if q in MODIFIERS:
+        mod = ", ".join(x for x in (mod, q) if x)
+    when = q if q not in MODIFIERS else "current"
+    port, body, title = o.get("portfolio"), o.get("body"), (o.get("title") or "").strip()
+    known = set(_fold(" ".join(str(v) for v in (office, mod, port, body, o.get("party"), o.get("electorate"), q) if v)).split())
+    rest = [w for w in _fold(title).split() if w not in _PLAIN and w not in known and w not in MODIFIERS]
+    if not port and office in ("minister", "spokesperson") and rest:
+        port, rest = " ".join(w for w in title.split() if _fold(w) in rest), []
+    out = {"office": office, "modifier": mod, "portfolio": port, "party": o.get("party"),
+           "electorate": o.get("electorate"), "list": o.get("list"), "when": when,
+           "for": body, "council": body, "of": body, "title": title if (rest or office == "other") else None}
+    keep = FIELDS.get(office, FIELDS["other"])
+    return {"office": office, **({"title": out["title"]} if out["title"] and "title" not in keep else {}),
+            **{f: out[f] for f in keep}}
+
+
+def claim_lines(o: dict, who: str) -> list:
+    """The claim as the card's runs: the holder, the office, then each of its fields, a field the article did not
+    give shown as not given."""
+    s = shape(o)
+    runs = [{"text": who, "mark": "who"}, {"text": " · "}, {"text": s["office"], "mark": "role"}, {"text": "\n"}]
+    for f, v in s.items():
+        if f == "office":
+            continue
+        if f == "when":
+            v = v + ("; start and end dates not read" if v == "former" else "")
+        elif f == "list":
+            f, v = "seat", {True: "list MP", False: "electorate MP"}.get(v)
+        runs += [{"text": f"  {f}: "}, {"text": v, "mark": "org"} if v else {"text": "not given"}, {"text": "\n"}]
+    return runs + [{"text": "  from the words: "}, {"text": o.get("words") or "", "mark": "role"}, {"text": "\n"}]
+
+
+_ABBR = {"mr", "mrs", "ms", "dr", "st", "hon", "rt", "prof", "sr", "jr", "no", "gen", "lt", "col", "capt", "sgt", "inc",
+         "ltd", "co", "vs", "eg", "ie", "mt", "ft", "sen", "rev", "gov", "corp", "dept", "est", "approx", "jan", "feb",
+         "aug", "sept", "oct", "nov", "dec"}
+
+
+def sentences(body: str) -> list:
+    """(start, end) of each sentence: a break at a newline, or at . ! ? (and a closing quote) before a space and a
+    capital, a quote or a digit, never after an abbreviation ("Dr.", "Hon.") or an initial ("J. Smith")."""
+    out, a = [], 0
+    for m in re.finditer(r"\n+|[.!?]+[\"'”’)\]]*(?=\s+[\"'“‘(\[]*[A-Z0-9ĀĒĪŌŪ]|[“‘][A-ZĀĒĪŌŪ])", body):
+        if m.group(0)[0] != "\n":
+            w = re.search(r"(\w+)$", body[a:m.start()])
+            if w and (w.group(1).lower() in _ABBR or (len(w.group(1)) == 1 and w.group(1).isupper())):
+                continue
+        b = m.end() if m.group(0)[0] != "\n" else m.start()
+        if body[a:b].strip():
+            out.append((a + len(body[a:b]) - len(body[a:b].lstrip()), b))
+        a = m.end()
+    if body[a:].strip():
+        out.append((a + len(body[a:]) - len(body[a:].lstrip()), len(body.rstrip())))
+    return out
+
+
+def _all(s: str, words: str, whole: bool = False) -> list:
+    """Every (start, end) of `words` in `s`, matched folded; `whole`: at word edges only (a name)."""
+    f, at = _folded(s)
+    w = _folded((words or "").strip())[0]
+    if not w:
+        return []
+    rx = (r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])") if whole else re.escape(w)
+    return [(at[m.start()], at[m.end() - 1] + 1) for m in re.finditer(rx, f)]
+
+
+def _names(who: str) -> list:
+    """The holder's full name, then the surname (a hyphened or Māori surname whole), longest first."""
+    parts = [p for p in re.split(r"\s+", (who or "").strip()) if p]
+    return list(dict.fromkeys([" ".join(parts)] + ([parts[-1]] if len(parts) > 1 and len(parts[-1]) > 2 else [])))
+
+
+def _aliases(o: dict) -> list:
+    """Other ways the article may print the office, for a sentence that names the holder but not the claim's words:
+    the title, and for a minister or spokesperson the portfolio either side of the office ("finance minister",
+    "Minister of Finance")."""
+    s, out = shape(o), [o.get("words"), o.get("title")]
+    port, off = s.get("portfolio"), s["office"]
+    if port and off in ("minister", "spokesperson"):
+        out += [f"{port} {off}", f"{off} of {port}", f"{off} for {port}", f"{port} portfolio"]
+    out += {"member of parliament": ["MP", "member of parliament"], "prime minister": ["prime minister", "PM"],
+            "deputy prime minister": ["deputy prime minister"], "party co-leader": ["co-leader"],
+            "party leader": ["leader"], "mayor": ["mayor"], "candidate": ["candidate", "standing"]}.get(off, [])
+    return [a for a in dict.fromkeys(x.strip() for x in out if x and x.strip())]
+
+
+def evidence(text: str, o: dict, who: str, title: str = None) -> dict:
+    """The sentences of the article that support one claim: the office (its words, or a way the article prints it)
+    with the holder named in the same sentence, else in the sentence before or after (a pronoun or a title alone:
+    "The minister said"), each printed field beside them if a sentence naming the holder holds it. `how` says which:
+    "same sentence", "headline", "next sentence", "none" (no sentence names the holder with the office: said plainly
+    on the card, kept, for that is itself a sign the claim is wrong). Returns {"how", "runs", "missing"}."""
+    if text.startswith("HEADLINE:"):
+        head, _, body = text.partition("\n\n")
+        title = head.split("\n")[0].removeprefix("HEADLINE: ").strip()
+    else:
+        body, title = text, (title or "").strip()
+    spans = sentences(body)
+    names = _names(who)
+    words = (o.get("words") or "").strip()
+
+    def named(s):                                 # (start, end) of the holder's name in body[s], or None
+        for n in names:
+            got = _all(body[s[0]:s[1]], n, whole=True)
+            if got:
+                return s[0] + got[0][0], s[0] + got[0][1]
+        return None
+
+    def office_in(s, forms):
+        for f in forms:
+            got = _all(body[s[0]:s[1]], f, whole=True) or (_all(body[s[0]:s[1]], f) if f == words else [])
+            if got:
+                return s[0] + got[0][0], s[0] + got[0][1]
+        return None
+    how, picked, marks = "none", [], []
+    # the claim's own words first, at every place they stand, then the other forms of the office
+    for forms in ([words], [a for a in _aliases(o) if a != words]):
+        if how != "none" or not forms:
+            break
+        hits = [(i, office_in(s, forms)) for i, s in enumerate(spans)]
+        hits = [(i, h) for i, h in hits if h]
+        for i, h in hits:
+            n = named(spans[i])
+            if n:
+                how, picked, marks = "same sentence", [i], [(h, "role"), (n, "who")]
+                break
+        if how == "none" and forms == [words]:
+            for i, h in hits:
+                for j in (i - 1, i + 1):
+                    n = named(spans[j]) if 0 <= j < len(spans) else None
+                    if n:
+                        how, picked, marks = "next sentence", sorted([i, j]), [(h, "role"), (n, "who")]
+                        break
+                if how != "none":
+                    break
+    head_marks = []
+    if how == "none" and title:
+        h = next((x for f in [words] + _aliases(o) for x in _all(title, f, whole=f != words)[:1]), None)
+        n = next((x for nm in names for x in _all(title, nm, whole=True)[:1]), None)
+        if h and (n or (spans and named(spans[0]))):
+            how = "headline"
+            head_marks = [(h, "role")] + ([(n, "who")] if n else [])
+            if not n:
+                picked, marks = [0], [(named(spans[0]), "who")]
+    if how == "none":                             # the claim's words where they stand, and the holder nowhere beside them
+        hits = [i for i, s in enumerate(spans) if office_in(s, [words])]
+        if hits:
+            picked, marks = [hits[0]], [(office_in(spans[hits[0]], [words]), "role")]
+    # each printed field: in the sentences shown, else in a sentence that names the holder (the nearest)
+    missing = []
+    for f in ("portfolio", "body", "party", "electorate"):
+        v = o.get(f)
+        if not v or (f == "party" and _fold(v) == "independent") or (f == "body" and v == o.get("party")):
+            continue
+        ab = re.match(r"^(.+?)\s*\(([^)]+)\)$", v)         # "name (ABBREVIATION)": either stands for it
+        forms = [v] + ([ab.group(1), ab.group(2)] if ab else [])
+        at = lambda i: next((x for fm in forms for x in _all(body[spans[i][0]:spans[i][1]], fm, whole=True)[:1]), None)
+        mark = lambda i: [((spans[i][0] + at(i)[0], spans[i][0] + at(i)[1]), "org")] if at(i) else []
+        if any(at(i) for i in picked) or (head_marks and any(_all(title, fm, whole=True) for fm in forms)):
+            for i in picked:
+                marks += mark(i)
+            continue
+        dist = lambda k: min(abs(k - p) for p in picked) if picked else k
+        near = [i for i, s in enumerate(spans) if named(s) and at(i)]
+        close = [i for i, s in enumerate(spans) if at(i) and dist(i) <= 3]
+        if (near or close) and how != "none":
+            i = min(near, key=dist) if near else min(close, key=dist)
+            picked = sorted(set(picked) | {i})
+            marks += ([(named(spans[i]), "who")] if near else []) + mark(i)
+            if not near:
+                missing.append(f"{f} “{v}”")
+        else:
+            missing.append(f"{f} “{v}”")
+    if how == "none" and picked:                  # the nearest sentence that names the holder, if close, to judge by
+        close = [i for i, s in enumerate(spans) if named(s) and abs(i - picked[0]) <= 3]
+        if close:
+            i = min(close, key=lambda k: abs(k - picked[0]))
+            picked = sorted(set(picked) | {i})
+            marks.append((named(spans[i]), "who"))
+    runs = []
+    if how == "none":
+        runs.append({"text": f"No sentence in the article supports this: none names {who} with “{words}”.\n"})
+    if head_marks:
+        pos = 0
+        runs.append({"text": "Headline: "})
+        for (i, j), m in sorted(head_marks):
+            if i >= pos:
+                runs += [{"text": title[pos:i]}, {"text": title[i:j], "mark": m}]
+                pos = j
+        runs.append({"text": title[pos:] + "\n"})
+    for k, i in enumerate(picked):
+        a, b = spans[i]
+        if k and i != picked[k - 1] + 1:
+            runs.append({"text": "…\n"})
+        pos = a
+        for (x, y), m in sorted({mk for mk in marks if mk[0] and a <= mk[0][0] < b}):
+            if x >= pos:
+                runs += [{"text": body[pos:x]}, {"text": body[x:y], "mark": m}]
+                pos = y
+        runs.append({"text": body[pos:b] + "\n"})
+    for f in missing:
+        runs.append({"text": f"(the {f} is not in a sentence that names {who})\n"})
+    return {"how": how, "runs": [r for r in runs if r["text"]], "missing": missing}
+
+
+def claim_id(article: str, o: dict, who: str) -> str:
+    """A card's id: the article and the claim (holder by name, not the reading's entity id), so an answer stays with
+    its claim across rebuilds and a changed claim is a new card."""
+    import hashlib
+    key = json.dumps([article, who, {k: o.get(k) for k in ("office", "title", "words", "portfolio", "body", "party",
+                                                            "electorate", "list", "qualifier")}], ensure_ascii=False, sort_keys=True)
+    return "c-" + hashlib.sha256(key.encode()).hexdigest()[:12]
+
+
+def review_claims(run: str, name: str) -> Path:
+    """The run as a set of one claim a card (o3 on): the claim in its office's fields, the sentences that support it,
+    and one question, is it wrong."""
+    arts, qs = {}, []
+    for p in sorted((OUT / f"offices-{run}").glob("*.json")):
+        r = json.loads(p.read_text())
+        arts[r["id"]] = {"title": r["title"], "site": "", "date": "", "body": r["text"], "tags": []}
+        for o in r["offices"]:
+            who = r["people"].get(o["who"], o["who"])
+            ev = evidence(r["text"], o, who, r.get("title"))
+            ask = claim_lines(o, who)
+            if ev["how"] == "none":
+                ask.append({"text": "No sentence in the article supports this.\n"})
+            ask.append({"text": "Is any part of this claim wrong?"})
+            qs.append({"id": claim_id(r["id"], o, who), "kind": "office", "label": "Office claims", "article": r["id"],
+                       "ask": ask, "context": ev["runs"], "evidence": ev["how"], "claim": {**o, "who": who},
+                       "choices": [{"key": "right", "label": "Not wrong"},
+                                   {"key": "wrong", "label": "Wrong (note which part)"},
+                                   {"key": "unsure", "label": "Can't tell from the article"}],
+                       "sides": {"model": "right"}})
+    p = REVIEW / f"{name}.json"
+    p.write_text(json.dumps({"set": name, "title": f"News offices, trial {run}, one claim a card",
+                             "about": "Each card is one office the trial reader claimed for one person, in the fields of "
+                                      "its office, with the article's sentences that support it. Only whether it is "
+                                      "wrong is asked.",
+                             "made_by": "registers.news.offices", "run": run, "skipped": {},
+                             "articles": arts, "questions": qs}, ensure_ascii=False, indent=1))
+    return p
+
+
 def review(run: str) -> Path:
     arts, qs = {}, []
     for p in sorted((OUT / f"offices-{run}").glob("*.json")):
@@ -306,6 +577,8 @@ def main(argv=None) -> int:
         print(trial(run, opt("--url", T.URL), opt("--model", T.MODEL), int(opt("--workers", "4")), opt("--prompt", "o1")))
     elif argv[:1] == ["review"]:
         print(review(run))
+    elif argv[:1] == ["claims"]:
+        print(review_claims(run, f"news-offices-{opt('--as', run)}"))
     else:
         print(__doc__)
         return 2

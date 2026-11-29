@@ -52,7 +52,7 @@ from support import profiles
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROPOSED = os.path.join(HERE, "profiles-proposed.jsonl")
-READER = "registers.grants.read 4"   # 4: the Department's own funds' records of grants (25 Nov 2026); 3: six society layouts
+READER = "registers.grants.read 5"   # 5: check.py changed beside it (30 Nov 2026); 4: the Department's own funds' records of grants (25 Nov 2026); 3: six society layouts
 #   3 (25 November): society.py's READER moved (its check.py dependency); no reading changed
 DIA_CSV = "dia-class4-grants-csv"
 LOTTERY_PAGE = "lottery-record-of-grants-page"

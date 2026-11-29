@@ -52,3 +52,51 @@ def test_the_read_s_text_has_no_headline_line_so_its_first_paragraph_is_the_arti
     runs = O.context_runs(text, [{"words": "Minister for Women"}, {"words": "Grigg reveals"}], title="Grigg reveals diagnosis")
     out = "".join(r["text"] for r in runs)
     assert "Minister for Women Nicola Grigg is taking leave." in out and out.startswith("Headline: ")
+
+
+def test_a_claim_is_shown_in_its_office_s_fields():
+    # Arthur, 30 November 2026, on o2: "we have minister. we have a portfolio, but we have a new modifier: associate";
+    # "\"minister (Trade Minister)\" just minister"; "\"Minister\": portfolio, party, time frame"
+    base = {"who": "e1", "body": None, "party": None, "electorate": None, "list": None, "qualifier": "current"}
+    assoc = {**base, "office": "associate minister", "title": "Associate Minister of Finance", "portfolio": "Finance"}
+    assert O.shape(assoc) == {"office": "minister", "modifier": "associate", "portfolio": "Finance", "party": None, "when": "current"}
+    trade = {**base, "office": "minister", "title": "Trade Minister", "portfolio": "Trade"}
+    assert "title" not in O.shape(trade)
+    sport = {**base, "office": "minister", "title": "sport minister", "portfolio": None, "party": "Labour", "qualifier": "former"}
+    assert O.shape(sport) == {"office": "minister", "modifier": None, "portfolio": "sport", "party": "Labour", "when": "former"}
+    care = {**trade, "qualifier": "caretaker"}
+    assert O.shape(care)["modifier"] == "caretaker" and O.shape(care)["when"] == "current"
+    leader = {**base, "office": "party leader", "title": "Opposition leader", "qualifier": "former"}
+    assert O.shape(leader) == {"office": "party leader", "title": "Opposition leader", "party": None, "when": "former"}
+    out = "".join(r["text"] for r in O.claim_lines(sport, "Grant Robertson"))
+    assert "party: Labour" in out and "start and end dates not read" in out
+
+
+def test_sentences_break_at_ends_not_at_titles_or_initials():
+    b = "In Parliament.“Kāwanatanga was never,” said Dr. J. Smith at 1.5 p.m. today. “[MBIE] cannot.” Next!"
+    assert [b[a:c] for a, c in O.sentences(b)] == ["In Parliament.", "“Kāwanatanga was never,” said Dr. J. Smith at 1.5 p.m. today.",
+                                                  "“[MBIE] cannot.”", "Next!"]
+
+
+def test_the_evidence_is_the_sentence_that_names_the_holder_with_the_office():
+    text = ("HEADLINE: H\n\nThe National MP spoke first. National MP Penny Simmonds said no. "
+            "Labour's Ruth Ngā Āhua is the finance minister. She said yes. Nothing. Nothing. Nothing. Nothing. Kiri Tane spoke.")
+    o = lambda **k: {"who": "e1", "office": "member of parliament", "title": "MP", "words": "National MP", "portfolio": None,
+                     "body": None, "party": "National", "electorate": None, "list": None, "qualifier": "current", **k}
+    ev = O.evidence(text, o(), "Penny Simmonds")             # the words' second place, the one beside the holder
+    assert ev["how"] == "same sentence" and "".join(r["text"] for r in ev["runs"]).startswith("National MP Penny Simmonds said no.")
+    fin = o(office="minister", title="Minister of Finance", words="Minister of Finance", portfolio="Finance", party="Labour")
+    ev = O.evidence(text.replace("finance minister", "Minister of Finance"), fin, "Ruth Nga Ahua")      # folded: macrons
+    assert ev["how"] == "same sentence"
+    ev = O.evidence(text + " The Minister of Finance left.", {**fin, "words": "The Minister of Finance"}, "Ruth Ngā Āhua")
+    assert ev["how"] == "same sentence"                         # another form of the office, in the holder's sentence
+    ev = O.evidence(text, o(words="Kiri Tane spoke", party=None), "Kiri Tane")
+    assert ev["how"] == "same sentence"
+    ev = O.evidence(text + " The MP was absent.", o(words="The MP was absent", party=None), "Mere Tui")
+    assert ev["how"] == "none" and ev["runs"][0]["text"].startswith("No sentence in the article supports this")
+
+
+def test_a_card_id_is_its_article_and_claim():
+    o = {"who": "e1", "office": "mayor", "title": "Mayor", "words": "Mayor X", "portfolio": None, "body": "Nelson",
+         "party": None, "electorate": None, "list": None, "qualifier": "current"}
+    assert O.claim_id("a", o, "X") == O.claim_id("a", {**o, "who": "e7"}, "X") != O.claim_id("a", {**o, "body": "Tasman"}, "X")
