@@ -897,7 +897,8 @@
     "str"
    ],
    "rowid": [
-    "int"
+    "int",
+    "str"
    ],
    "seq": [
     "int"
@@ -922,6 +923,9 @@
    ],
    "pdf_fetched_at": [
     "str"
+   ],
+   "_correction": [
+    "bool"
    ]
   },
   "items": {

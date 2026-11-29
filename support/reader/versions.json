@@ -282,16 +282,16 @@
    "registers/ministers_diaries/attendees.py",
    "registers/ministers_diaries/read.py"
   ],
-  "reader": "registers.ministers_diaries.attendees 3",
-  "sha256": "3b5a2b3c08627163c6923716e5769653d15af2ce7a28107e5d150032fab04403"
+  "reader": "registers.ministers_diaries.attendees 4",
+  "sha256": "44450c944d8225f3565465f4cd023056b49048ea5d6d3fe15675b306dcca44ed"
  },
  "registers/ministers_diaries/read.py": {
   "files": [
    "registers/ministers_diaries/attendees.py",
    "registers/ministers_diaries/read.py"
   ],
-  "reader": "registers.ministers_diaries.read 3",
-  "sha256": "3b5a2b3c08627163c6923716e5769653d15af2ce7a28107e5d150032fab04403"
+  "reader": "registers.ministers_diaries.read 4",
+  "sha256": "44450c944d8225f3565465f4cd023056b49048ea5d6d3fe15675b306dcca44ed"
  },
  "registers/mp_interests/read.py": {
   "files": [

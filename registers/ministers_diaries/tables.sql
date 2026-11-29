@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS ministers_diaries.entries (
     provider_path    text,                                  -- the provider's `path`: the same, relative to its store
     provider_file_uri text,                                 -- the provider's `file_uri`: the MCP's resource address of the release PDF (5 November 2026)
     capture_path     text,                                  -- the capture block's `path`, as served
+    provider_corrected boolean NOT NULL DEFAULT false,      -- the provider's `_correction`: it re-read this entry (29 Nov 2026)
     text_words       integer NOT NULL DEFAULT 0,            -- words in the record's `text` (what the MCP's `measure` counts)
     fields_unread    text[] NOT NULL DEFAULT '{}',          -- any field of the record this lane has no column for
     versions         integer NOT NULL DEFAULT 1,            -- documents held for this record

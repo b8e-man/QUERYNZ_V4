@@ -43,16 +43,16 @@ from dataclasses import dataclass, field
 
 #: 3 (29 November 2026): a release's dates the provider read month for day are put right (`unswapped`); the date as
 #: served stays in `date_as_released`
-READER = "registers.ministers_diaries.read 3"
+READER = "registers.ministers_diaries.read 4"
 PROFILE = "mcp-diary-entry"
-PROFILE_VERSION = 3       # v3, 24 November 2026: the provider's `sha256` and `pdf_fetched_at` (v2, 4 November: `file`, `path`, `capture.path`)
+PROFILE_VERSION = 4       # v4, 29 November 2026: the provider's `_correction` (its re-read of the day/month releases, estate-diaries-day-month@2026-11-29); v3, 24 November 2026: the provider's `sha256` and `pdf_fetched_at` (v2, 4 November: `file`, `path`, `capture.path`)
 SOURCE_NOTE = ("one meeting of a minister's monthly diary release (a Beehive proactive release), read from the "
                "release PDF by Arthur's provider off-estate and served by the query-nz ingest MCP (ruling 78); the "
                "estate never fetched the PDF")
 PDF_HOST = "https://www.beehive.govt.nz/"
 KNOWN = ("id", "rowid", "minister", "portfolio", "date", "year", "time", "meeting", "location", "attendees",
          "source_url", "_collected", "updated_at", "capture", "text", "file", "path", "file_uri",
-         "sha256", "pdf_fetched_at")      # the release PDF's hash and fetch time (provenance, asked 14 Nov, served 20 Nov)
+         "sha256", "pdf_fetched_at", "_correction")      # the release PDF's hash and fetch time (provenance, asked 14 Nov, served 20 Nov)
 CAPTURE = ("_collected", "source_url", "path", "sha256")
 FIELDS = ("portfolio", "time", "meeting", "location", "attendees")      # where a withholding is looked for
 FLAGS = ("location_names_home", "location_street_only", "meeting_names_address", "attendees_names_address")
@@ -206,6 +206,7 @@ def read_one(sha: str, rec: dict, seq, versions: int, out: Result, loaded_at: st
         "provider_file": _str(rec.get("file")), "provider_path": _str(rec.get("path")),
         "provider_file_uri": _str(rec.get("file_uri")),
         "capture_path": _str(cap.get("path")),
+        "provider_corrected": rec.get("_correction") is True,
         "text_words": len(rec["text"].split()) if isinstance(rec.get("text"), str) else 0,
         "fields_unread": unread(rec), "versions": versions, "seq": seq, "source_note": SOURCE_NOTE,
         **_stamp(sha, "record", loaded_at)})
