@@ -28,9 +28,9 @@ the card that would lift it is named.
 - **A practitioner who recurs across a group's failures.** The notices
   count their liquidators and receivers but the report does not reach the
   names; that check is blocked. (`insolvency-practitioners-are-not-reached-from-a-notice`)
-- **A bankruptcy.** The Gazette's bankruptcy notices are published, but no
-  link rule joins one to a person yet; the check is always blocked, never
-  clear: a blank there is not a clear. (`bankruptcies-and-appointments-are-not-in-pub-names`)
+- **A bankruptcy.** A bankruptcy row is reached by the person rules
+  (full-name confirmed, name-only near); an annulled one is withheld. The
+  check clears only when the links are built and every link was read.
 - **Sole traders, general partnerships and trusts.** Not in the companies
   file and not held; a person start has no register status, and that check
   is blocked. A limited partnership's own row (status, dates) is held; its

@@ -37,7 +37,7 @@ NO_CONFLICT = re.compile(r"\b(no conflict|conflict[- ]free|not conflicted|cleare
 GAZETTE = {"gazette_liquidations", "gazette_company_notices", "gazette_liquidators", "gazette_prohibitions", "gazette_bankruptcies"}
 HISTORY_CHECKS = ("company_status", "insolvency_notices", "repeat_insolvency", "amalgamation", "register_events")
 PEOPLE_CHECKS = ("conflict_web", "shared_boards", "repeat_insolvency", "prohibition", "practitioner_roles", "charity_officer_roles", "bankruptcy")
-ALWAYS_BLOCKED = ("client_overlap", "bankruptcy", "court_judgments", "disciplinary_findings",
+ALWAYS_BLOCKED = ("client_overlap", "court_judgments", "disciplinary_findings",
                   "securities_register")
 
 
@@ -785,3 +785,16 @@ def test_the_registers_read_since_9_november_fire_on_the_subject_amber_on_a_name
     assert rule("professional_discipline")(report(discipline=[bpb]))["status"] == "fired"
     ws = it("worksafe:worksafe/1/party/1", "worksafe_parties", title="ACME TRADING LIMITED", dates="listed 3 March 2024")
     assert rule("other_regulators")(report(regulators=[ws]))["status"] == "fired" and rule("other_regulators")(person())["status"] == "clear"
+
+
+def test_bankruptcy_clears_only_when_the_links_are_built_and_every_link_was_read():
+    r = person()
+    assert rule("bankruptcy")(dict(r, walk=dict(r["walk"], links_built=True, links_omitted=0)))["status"] == "clear"
+    assert rule("bankruptcy")(dict(r, walk=dict(r["walk"], links_built=False)))["status"] == "blocked"
+    assert rule("bankruptcy")(dict(r, walk=dict(r["walk"], links_built=True, links_omitted=3)))["status"] == "blocked"
+    near = it("gazette:gazette/2019-ba1/person/1", "gazette_bankruptcies", grade="near", title="SMITH John Alan", reason="the same name")
+    f = rule("bankruptcy")(dict(r, sections=[dict(s, items=list(s["items"]) + [near]) if i == 0 else s for i, s in enumerate(r["sections"])]))
+    assert (f["status"], f["severity"], f["scope"]) == ("fired", "amber", "near")
+    f = rule("bankruptcy")(dict(r, sections=[dict(s, items=list(s["items"]) + [dict(near, grade="confirmed")]) if i == 0 else s
+                                             for i, s in enumerate(r["sections"])]))
+    assert (f["status"], f["severity"]) == ("fired", "red")

@@ -444,7 +444,7 @@ def test_officers_of_record_from_a_company_start():
 
 
 def test_the_registers_not_held_block_and_never_clear():
-    for name in ("bankruptcy", "securities_register"):
+    for name in ("securities_register",):
         f = rule(name)(history())
         assert f["status"] == "blocked", name
     assert "Personal Property Securities Register" in rule("securities_register")(history())["text"]
@@ -552,3 +552,16 @@ def test_from_a_company_shared_boards_reads_who_sat_beside_the_officers_on_their
     assert rule("shared_boards")(of(smith[0], seat("Mere TAMA", BETA, "x")))["status"] == "clear"
     b = rule("shared_boards")(of(*smith, buckets=("officers",)))
     assert b["status"] == "blocked" and "beside reach did not run" in b["text"]
+
+
+def test_bankruptcy_clears_only_when_the_links_are_built_and_every_link_was_read():
+    r = history()
+    assert rule("bankruptcy")(dict(r, walk=dict(r["walk"], links_built=True, links_omitted=0)))["status"] == "clear"
+    assert rule("bankruptcy")(dict(r, walk=dict(r["walk"], links_built=False)))["status"] == "blocked"
+    assert rule("bankruptcy")(dict(r, walk=dict(r["walk"], links_built=True, links_omitted=3)))["status"] == "blocked"
+    near = it("gazette:gazette/2019-ba1/person/1", "gazette_bankruptcies", grade="near", title="SMITH John Alan", reason="the same name")
+    f = rule("bankruptcy")(dict(r, sections=[dict(s, items=list(s["items"]) + [near]) if i == 0 else s for i, s in enumerate(r["sections"])]))
+    assert (f["status"], f["severity"], f["scope"]) == ("fired", "amber", "near")
+    f = rule("bankruptcy")(dict(r, sections=[dict(s, items=list(s["items"]) + [dict(near, grade="confirmed")]) if i == 0 else s
+                                             for i, s in enumerate(r["sections"])]))
+    assert (f["status"], f["severity"]) == ("fired", "red")

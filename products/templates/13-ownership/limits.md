@@ -84,8 +84,9 @@ the card that would lift it is named.
   donor's name, never a number, so a donation under a company's exact name
   is listed with the namesakes, near (RANK GROUP LIMITED: 13 rows).
   `political-money` fires on them at info.
-- **A bankruptcy.** No link rule joins a Gazette bankruptcy notice to a
-  person; the check is always blocked. A blank there is not a clear.
+- **A bankruptcy.** A bankruptcy row is reached by the person rules
+  (full-name confirmed, name-only near); an annulled one is withheld. The
+  check clears only when the links are built and every link was read.
 - **Past roles.** The companies file lists current roles only, so a
   person's checks over their companies fire or block, never clear
   (`HISTORY = False`, as in templates 3 and 2).

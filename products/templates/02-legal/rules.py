@@ -23,7 +23,7 @@ held registers can support them:
                          ceasing: not insolvency
   mortgagee-possession   blocked: a mortgagee's entry into possession is published but the report cannot reach it
   prohibition            a director prohibition confirmed or near; a clear only when every link was read
-  bankruptcy             blocked until a link rule reaches a Gazette bankruptcy notice
+  bankruptcy             a Gazette bankruptcy notice confirmed or near; a clear only when every link was read
   practitioner-roles     the person named as liquidator in Gazette notices: an insolvency practitioner acts for creditors
   young-entity           registered under 24 months
   namesake-exposure      the report's own uncertainty: a conflict search on a common name meets many rows
@@ -793,8 +793,7 @@ def prohibition(report):
 
 def bankruptcy(report):
     if _company_start(report):   # the officers the walk followed (2 November 2026)
-        return _of_notice(report, "bankruptcy", ("gazette_bankruptcies",), "Gazette bankruptcy notice", "red",
-                          never_clear="no link rule confirms a Gazette bankruptcy notice to a person yet (a notice is reached by name only, near), so a bankruptcy of an officer the walk followed cannot be ruled out; the blank is not a clear")
+        return _of_notice(report, "bankruptcy", ("gazette_bankruptcies",), "Gazette bankruptcy notice", "red")
     live_c = [it for it in items(report, ("gazette_bankruptcies",), ("confirmed",)) if not it.get("suppressed")]
     live_n = [it for it in items(report, ("gazette_bankruptcies",), ("near",)) if not it.get("suppressed")]
     if live_c:
@@ -803,9 +802,21 @@ def bankruptcy(report):
     if live_n:
         return flag("bankruptcy", V, "fired", "amber", f"{len(live_n)} Gazette bankruptcy notice(s) under a name near the person's; "
                     "a namesake's until confirmed", citations=tuple(it["ref"] for it in live_n), scope="near")
-    return flag("bankruptcy", V, "blocked", "red",
-                "Gazette bankruptcy notices are published, but no link rule joins one to a person yet, so this report cannot see a bankruptcy "
-                "of the person or of a company's officers; the blank is not a clear", sources_not_held=NOT_HELD_INSOLVENCY)
+    if _other_start(report):
+        return flag("bankruptcy", V, "blocked", "red", _other_start(report), sources_not_held=NOT_HELD_INSOLVENCY)
+    w = report.get("walk") or {}
+    if not w.get("links_built"):
+        return flag("bankruptcy", V, "blocked", "red", "no links are published, so a bankruptcy notice under the person's name cannot be reached",
+                    sources_not_held=NOT_HELD_INSOLVENCY)
+    if w.get("links_omitted"):
+        return flag("bankruptcy", V, "blocked", "red",
+                    f"the walk left {w['links_omitted']:,} link(s) unread past its limit; a bankruptcy notice could be among them, so no clear is given",
+                    sources_not_held=NOT_HELD_INSOLVENCY)
+    return flag("bankruptcy", V, "clear", "red",
+                "no Gazette bankruptcy notice confirmed or near the person: the link rules join every such notice by name, and every link from "
+                "the person's rows was read; a name the Gazette later withheld (an annulment) makes no row and is never shown",
+                sources_held=("New Zealand Gazette bankruptcy notices (pub.gazette_bankruptcies), joined by name in pub.links",),
+                sources_not_held=NOT_HELD_INSOLVENCY)
 
 
 def practitioner_roles(report):

@@ -23,7 +23,7 @@ limits = [
   "The party is the row the report starts from and the rows a rule confirms are the same person. A row that only shares the name is a namesake, listed apart, and is not the party until confirmed.",
   "Two facts are shown side by side with their dates. The report never says one followed from the other.",
   "The companies file lists current roles only: a company a person left, or that was removed with them on it, is not seen, so no check over a person's companies is ever clear.",
-  "A Gazette bankruptcy notice is published but no link rule joins it to a person yet, so this report cannot see one: a blank there is not a clear.",
+  "A Gazette bankruptcy notice is reached by the person rules: confirmed on a full name, near on a name alone. An annulled one is withheld and never shown; where a link was left unread the check is blocked, and a blank there is not a clear.",
   "The other companies in an amalgamation notice, and a mortgagee's entry into possession, are published but not reachable by this report; each is named in its flag.",
   "The walk reads Gazette notices on the first twelve companies it reaches and lists up to forty; past those the checks that need them are blocked, never clear.",
   "A charity officer row is matched to the party by name only: no link joins the Charities Register's officers to any other row yet, so each is a namesake's until a rule confirms it.",
@@ -308,7 +308,7 @@ name = "gazette"
 heading = "The Gazette on the company and its people"
 views = ["gazette_liquidations", "company_insolvencies", "gazette_company_notices", "gazette_liquidators", "gazette_prohibitions", "gazette_bankruptcies", "gazette_appointments"]
 sources = ["members", "confirmed", "near", "pointing", "officers", "named"]
-text = "Liquidations, receiverships, administrations, winding-up applications, creditors' notices, deeds of company arrangement, removals, dissolutions and restorations, amalgamations, the Registrar's rectifications and transfers out, each under the company's name with its own date; then on the people, director prohibitions with their term and the person's own insolvency appointments as a practitioner. A removal from the register is not an insolvency. Bankruptcy notices are published but no link rule joins them to a person yet, and a mortgagee's entry into possession is not reachable here: neither can show. Started from a company, its people's notices are not read. Started from a company, the rows reached through each officer the walk followed one step are listed here too, near: the officer's, never the company's."
+text = "Liquidations, receiverships, administrations, winding-up applications, creditors' notices, deeds of company arrangement, removals, dissolutions and restorations, amalgamations, the Registrar's rectifications and transfers out, each under the company's name with its own date; then on the people, director prohibitions with their term and the person's own insolvency appointments as a practitioner. A removal from the register is not an insolvency. Bankruptcy notices are reached by the person rules: confirmed on a full name, near on a name alone; an annulled one is withheld. A mortgagee's entry into possession is not reachable here and cannot show. Started from a company, its people's notices are not read. Started from a company, the rows reached through each officer the walk followed one step are listed here too, near: the officer's, never the company's."
 
 [[sections]]
 name = "money"

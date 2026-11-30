@@ -51,9 +51,9 @@ that would lift it is named.
 - **A lender's entry into possession.** Published (`pub.gazette_possessions`)
   but unknown to the report's catalogue; `mortgagee-possession` is blocked.
   (`the-catalogue-does-not-know-gazette-possessions`)
-- **A bankruptcy.** No link rule joins a Gazette bankruptcy notice to a
-  person; `bankruptcy` is always blocked: a blank there is not a clear.
-  (`bankruptcies-and-appointments-are-not-in-pub-names`)
+- **A bankruptcy.** A bankruptcy row is reached by the person rules
+  (full-name confirmed, name-only near); an annulled one is withheld. The
+  check clears only when the links are built and every link was read.
 - **Which company a liquidator was appointed to.** A practitioner's own
   appointments are listed, each citing its notice, but the row does not
   name the company. (`a-liquidator-row-does-not-name-its-company`) A

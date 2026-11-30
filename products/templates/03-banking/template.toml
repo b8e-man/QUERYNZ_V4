@@ -22,7 +22,7 @@ limits = [
   "Started from a company, the report follows each current officer one step: the officer's other companies, how those ended, the notices on the officer's own record and the officer's society and charity roles are read and listed beside the officer, the officer's and never the company's. A check clears only when every officer was followed; an officer whose name is suppressed or who is past the walk's limit is not followed, and the check is blocked, saying how many. Holders of record are listed and not followed. Who sat beside the officers on their other companies is read (2 November 2026): the current directors of each company an officer's own row reaches, to 12 a company with the rest counted, each near, through the officer and then the company; a name on two of those companies is two rows that share a name, never one person.",
   "Two facts are shown side by side with their dates. The report never says one followed from the other, and a role that ended before a notice is a date beside a date.",
   "The walk reads Gazette notices on the first twelve companies it reaches and lists up to forty; past those, a company's register status is shown but its notices are not read, and the checks that need them are blocked, never clear.",
-  "A Gazette bankruptcy notice is published but no link rule joins it to a person yet, so this report cannot see one: a blank there is not a clear.",
+  "A Gazette bankruptcy notice is reached by the person rules: confirmed on a full name, near on a name alone. An annulled one is withheld and never shown; where a link was left unread the check is blocked, and a blank there is not a clear.",
   "The people the person sat beside are other rows on the same companies, near by design. A name seen on two of the person's companies is two rows with one name; no rule says they are one person.",
   "The Personal Property Securities Register (who has lent against what), the Insolvency Register, court judgments, a limited partnership's limited partners (the register publishes its general partners, which are read), financial service providers and sanctions lists are not held.",
   "A charity officer row is matched to the person by name only: no link joins the Charities Register's officers to any other row yet, so each is a namesake's until a rule confirms it, and the register's disqualified mark on one is amber at most.",
@@ -231,7 +231,7 @@ heading = "Prohibitions and bankruptcies on the person"
 views = ["gazette_prohibitions", "gazette_bankruptcies"]
 sources = ["members", "confirmed", "near", "officers"]
 not_held = ["insolvency"]
-text = "A director prohibition the link rules join to the person by name, with its term. Bankruptcy notices are published but no link rule joins them to a person yet, so this section cannot show one. Started from a company, its people's notices are not read. Started from a company, the rows reached through each officer the walk followed one step are listed here too, near: the officer's, never the company's."
+text = "A director prohibition the link rules join to the person by name, with its term. Bankruptcy notices are reached by the person rules: confirmed on a full name, near on a name alone; an annulled one is withheld. Started from a company, its people's notices are not read. Started from a company, the rows reached through each officer the walk followed one step are listed here too, near: the officer's, never the company's."
 
 [[sections]]
 name = "beside"

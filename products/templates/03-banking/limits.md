@@ -43,9 +43,9 @@ the card that would lift it is named.
   reads the notices and officers of 12; past those, a status shows and the
   rest is unread. The flag `walk-coverage` fires and the clears that need
   them block. (`the-walk-reads-twelve-companies-and-lists-forty`)
-- **A bankruptcy.** Gazette bankruptcy notices are published but no link
-  rule joins one to a person; the check is always blocked: a blank there
-  is not a clear. (`bankruptcies-and-appointments-are-not-in-pub-names`)
+- **A bankruptcy.** A bankruptcy row is reached by the person rules
+  (full-name confirmed, name-only near); an annulled one is withheld. The
+  check clears only when the links are built and every link was read.
 - **When a role ended.** No role carries a filed end date, so
   left-before-notice (a role that ends in the year before an insolvency
   notice on the same company) cannot fire on today's data; it is kept for

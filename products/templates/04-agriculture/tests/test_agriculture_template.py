@@ -331,10 +331,8 @@ def test_money_reads_only_confirmed_rows_and_names_the_namesakes():
     assert rule("political_money")(report(money=[dict(don, grade="confirmed")]))["status"] == "fired"
 
 
-def test_mpi_and_bankruptcy_are_blocked_while_not_held():
-    for name in ("mpi_coverage", "bankruptcy"):
-        assert rule(name)(person())["status"] == "blocked"
-    assert "not a clear" in rule("bankruptcy")(person())["text"]
+def test_mpi_is_blocked_while_not_held():
+    assert rule("mpi_coverage")(person())["status"] == "blocked"
 
 
 def test_identity_is_amber_on_a_contested_group():
@@ -347,3 +345,16 @@ def test_identity_is_amber_on_a_contested_group():
 def test_the_rules_file_imports_nothing_of_the_shape():
     src = inspect.getsource(R)
     assert not re.search(r"^\s*(from|import) products", src, re.M)
+
+
+def test_bankruptcy_clears_only_when_the_links_are_built_and_every_link_was_read():
+    r = person()
+    assert rule("bankruptcy")(dict(r, walk=dict(r["walk"], links_built=True, links_omitted=0)))["status"] == "clear"
+    assert rule("bankruptcy")(dict(r, walk=dict(r["walk"], links_built=False)))["status"] == "blocked"
+    assert rule("bankruptcy")(dict(r, walk=dict(r["walk"], links_built=True, links_omitted=3)))["status"] == "blocked"
+    near = it("gazette:gazette/2019-ba1/person/1", "gazette_bankruptcies", grade="near", title="SMITH John Alan", reason="the same name")
+    f = rule("bankruptcy")(dict(r, sections=[dict(s, items=list(s["items"]) + [near]) if i == 0 else s for i, s in enumerate(r["sections"])]))
+    assert (f["status"], f["severity"], f["scope"]) == ("fired", "amber", "near")
+    f = rule("bankruptcy")(dict(r, sections=[dict(s, items=list(s["items"]) + [dict(near, grade="confirmed")]) if i == 0 else s
+                                             for i, s in enumerate(r["sections"])]))
+    assert (f["status"], f["severity"]) == ("fired", "red")

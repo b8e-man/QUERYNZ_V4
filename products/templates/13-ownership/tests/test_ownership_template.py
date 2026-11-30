@@ -30,8 +30,8 @@ COMMON = ("group-standing", "hubs-met", "replaced-return")
 #: words that would join two facts as cause, or call a holder of record more than that (the shape's rules 3 and 4 hold the full list)
 CAUSE = re.compile(r"\b(because|therefore|due to|as a result|led to|linked to|connected to|associated with|controls?|controlled|behind|"
                    r"owners?|owns|owned|ownership|beneficial|beneficiary|ultimately)\b", re.I)
-NEVER_CLEAR = ("sanctions_lists", "ultimate_holders", "holder_hubs", "bankruptcy", "securities_register")
-PEOPLE_CHECKS = ("prohibition", "public_office")
+NEVER_CLEAR = ("sanctions_lists", "ultimate_holders", "holder_hubs", "securities_register")
+PEOPLE_CHECKS = ("prohibition", "bankruptcy", "public_office")
 
 
 def toml():
@@ -560,3 +560,16 @@ def test_a_partnership_up_the_chain_by_its_entity_type_lists_its_general_partner
     assert bare["status"] == "fired" and "no general partner of them is listed" in bare["text"]
     none = rule("partnership_holders")(company(holders=[JANE, HOLDCO], chain=[UP1], chain_depth=2))
     assert none["status"] == "blocked" and "not known as one" in none["text"]
+
+
+def test_bankruptcy_clears_only_when_the_links_are_built_and_every_link_was_read():
+    r = person()
+    assert rule("bankruptcy")(dict(r, walk=dict(r["walk"], links_built=True, links_omitted=0)))["status"] == "clear"
+    assert rule("bankruptcy")(dict(r, walk=dict(r["walk"], links_built=False)))["status"] == "blocked"
+    assert rule("bankruptcy")(dict(r, walk=dict(r["walk"], links_built=True, links_omitted=3)))["status"] == "blocked"
+    near = it("gazette:gazette/2019-ba1/person/1", "gazette_bankruptcies", grade="near", title="SMITH John Alan", reason="the same name")
+    f = rule("bankruptcy")(dict(r, sections=[dict(s, items=list(s["items"]) + [near]) if i == 0 else s for i, s in enumerate(r["sections"])]))
+    assert (f["status"], f["severity"], f["scope"]) == ("fired", "amber", "near")
+    f = rule("bankruptcy")(dict(r, sections=[dict(s, items=list(s["items"]) + [dict(near, grade="confirmed")]) if i == 0 else s
+                                             for i, s in enumerate(r["sections"])]))
+    assert (f["status"], f["severity"]) == ("fired", "red")
