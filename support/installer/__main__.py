@@ -8,7 +8,9 @@
   python -m support.installer release [--commit SHA] [--copy PATH]
         create or move the release copy the worker runs from (default /home/user/querynzv4-release)
         to origin/main (or SHA, which must be on origin/main) after a fetch: the integrator's step
-        after every push. Refuses a dirty copy or a branch; logs one line"""
+        after every push. Refuses a dirty copy or a branch; logs one line
+  python -m support.installer network [--place]         the twin cable's drop-in (dropin.py): whether the box carries it;
+        --place writes it (root) and reloads nothing"""
 from __future__ import annotations
 
 import argparse
@@ -16,6 +18,7 @@ import json
 import sys
 
 from support import installer as inst
+from support.installer import dropin
 from support.installer import release as rel
 from support.scheduler import registry as reg
 
@@ -23,7 +26,8 @@ from support.scheduler import registry as reg
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m support.installer", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=("plan", "apply", "check", "build", "release"))
+    ap.add_argument("cmd", choices=("plan", "apply", "check", "build", "release", "network"))
+    ap.add_argument("--place", action="store_true", help="network: write the drop-in where it is missing (root)")
     ap.add_argument("--ref", help="build: the source commit or tag (default: the old checkout's HEAD)")
     ap.add_argument("--box")
     ap.add_argument("--units", action="store_true")
@@ -40,6 +44,10 @@ def main(argv=None) -> int:
             return 1
         print(json.dumps(rec, indent=1))
         return 0
+    if a.cmd == "network":
+        rec = dropin.place() if a.place else dropin.plan()
+        print(json.dumps(rec, indent=1))
+        return 0 if rec["state"] == "present" else 1
     profiles = reg.profiles()
     if a.cmd == "build":
         rec = inst.build_model_server(ref=a.ref)

@@ -11,3 +11,6 @@ credential files box to box directly, never through the repository.
 from, `/home/user/querynzv4-release`: one pushed commit of origin/main,
 detached, never edited, with its own `.venv`; the integrator runs it after
 every push.
+`network` (dropin.py) says whether the box carries the twin cable's
+NetworkManager drop-in; `network --place` writes it as root and reloads
+nothing.

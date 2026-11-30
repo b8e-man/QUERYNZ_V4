@@ -2,7 +2,7 @@
 files and model files on every box, and copies the credential files from
 box to box directly, never through the repository.
 
-Seven steps, each a plan before it is an action:
+Eight steps, each a plan before it is an action:
 
   code          the checkout on the box is the main checkout at a commit;
                 another box pulls the same commit (git), never a copy by hand
@@ -32,6 +32,10 @@ Seven steps, each a plan before it is an action:
                 box's models folder; on a second box they are copied across
   credentials   `~/.querynz/*.env` copied box to box over ssh when a box is
                 named; never read into the repository, a log or a card
+
+  network       the twin cable's drop-in (dropin.py), so the primary keeps
+                its own database address when the cable is out; placed by
+                root on Arthur's word, reported by `check`
 
 `check` is the parity report: what differs between the repository and the
 box. node1 is out of the plan (ruling 55), so a second box is a parameter
@@ -366,8 +370,8 @@ def copy_credentials(box: str, cred_dir: str = CRED_DIR, sh=None) -> dict:
 
 def check(profiles: dict, repo: str = REPO, unit_dir: str = UNIT_DIR, box: str = None) -> dict:
     """The parity report, as plain facts."""
-    from support.installer import release
-    return {"code": plan_code(repo, box), "venv": plan_venv(repo), "release": release.state(), "units": plan_units(repo, unit_dir),
+    from support.installer import dropin, release
+    return {"network": dropin.plan(), "code": plan_code(repo, box), "venv": plan_venv(repo), "release": release.state(), "units": plan_units(repo, unit_dir),
             "model_server": plan_model_server(), "models": plan_models(profiles),
             "credentials": {"dir": cred_dir_state(), "box": box}}
 
