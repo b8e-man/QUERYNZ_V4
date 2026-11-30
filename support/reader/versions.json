@@ -150,12 +150,13 @@
  "registers/expenses/read.py": {
   "files": [
    "registers/expenses/check.py",
+   "registers/expenses/known.py",
    "registers/expenses/read.py",
    "registers/expenses/sheet.py",
    "registers/expenses/table.py"
   ],
-  "reader": "registers.expenses 1: workbook cells (stdlib)",
-  "sha256": "2f8efee1f0de3159d202c0bc6bf6b36bb76e7058a1443ecd5ec7def7d8f89f7a"
+  "reader": "registers.expenses 3: workbook cells (stdlib)",
+  "sha256": "9817ca4cc876a57f3fb47800e6a00e70e2d93cec6d2a19c4b19b99605d4b6860"
  },
  "registers/fma/read.py": {
   "files": [

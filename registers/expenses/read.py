@@ -22,14 +22,14 @@ import re
 
 from keys import names, parties
 from support import profiles
-from registers.expenses import check, sheet, table
+from registers.expenses import check, known, sheet, table
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROPOSED = os.path.join(HERE, "profile-proposed.jsonl")
 PROFILE_OF = {"mp-workbook": "parliamentary-expenses-workbook", "executive-workbook": "ministerial-expenses-workbook",
               "catalogue-listing": "data-govt-catalogue-package", "dia-listing": "dia-ministers-expense-listing"}
 PUBLISHER = {"mp-workbook": "parliamentary-service", "executive-workbook": "internal-affairs"}
-READER = "registers.expenses 1: workbook cells (stdlib)"
+READER = "registers.expenses 3: workbook cells (stdlib)"
 _MARKS = re.compile(r"\s*\(\s*[A-Za-z0-9]{1,2}\s*\)")
 _MP = re.compile(r"\s+MP$")
 
@@ -125,7 +125,7 @@ def release_rows(data: bytes, sha256: str, kind: str, meta: dict = None, loaded_
                 "label_differs": differs_from_label, "url": meta.get("url"),
                 "columns": " | ".join(f"{c.heading} [{c.role}]" for c in t.columns), **stamp})
             heading = {c.col: c for c in t.columns}
-            reversed_names = surname_first(t)
+            reversed_names = kind == "mp-workbook" and surname_first(t)    # the ministers' releases print given-first, no comma
             for ln in t.lines:
                 lkey = f"{sha256}/sheet{si}/row{ln.row}"
                 if ln.kind == "member":
@@ -136,8 +136,8 @@ def release_rows(data: bytes, sha256: str, kind: str, meta: dict = None, loaded_
                         "member": ln.name, "name": person(ln.name, reversed_names), "party_printed": ln.party_printed,
                         "party_label": ln.party, "party": party, "party_basis": pbasis,
                         "marks": " ".join(ln.marks) or None, "categories_sum": csum, "total": total, "check": chk,
-                        **stamp})
-                    if chk not in check.PUBLISHED_CHECKS:
+                        "issue": known.LINES.get(lkey) if chk not in check.PUBLISHED_CHECKS else None, **stamp})
+                    if chk not in check.PUBLISHED_CHECKS and lkey not in known.LINES:
                         cats = ", ".join(f"{heading[c].heading} {ln.figures[c][1]}" for c in sorted(ln.figures)
                                          if heading[c].role == "category")
                         out["set_aside"].append((lkey, "arithmetic",

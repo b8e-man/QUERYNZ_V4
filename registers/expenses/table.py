@@ -47,6 +47,7 @@ _TOTAL_ROW = re.compile(r"\btotals?\b", re.I)
 _NOTE_ROW = re.compile(r"^\s*(notes?\s*:?\s*$|\(?[a-z0-9]{1,2}\)\s|\*)", re.I)
 _TITLE = re.compile(r"expense", re.I)
 _MARK = re.compile(r"\(\s*([A-Za-z0-9]{1,2})\s*\)")
+_BRACKETED = re.compile(r"^\(\s*(\d[\d,]*(?:\.\d+)?)\s*\)((?:\s*\(\s*[A-Za-z]{1,2}\s*\))*)\s*$")
 _NIL = ("-", "–", "—", "nil", "")
 
 
@@ -101,6 +102,9 @@ def number(text):
     negative; a footnote marker beside the figure is kept apart ("1,391
     (D)"). Words ("Allocated Crown Owned Property", "N/A") are no figure."""
     s = fold(text)
+    if m := _BRACKETED.match(s):               # "(26) (D)" is minus 26, never a footnote marker "26" (Goldsmith, early 2018)
+        mark = _MARK.findall(m.group(2))
+        return -float(m.group(1).replace(",", "")), (mark[0] if mark else None)
     marks = _MARK.findall(s)
     core = _MARK.sub("", s).replace(",", "").replace("$", "").strip().lstrip("*").strip()
     mark = marks[0] if marks else None

@@ -161,7 +161,9 @@ VIEWS: tuple = (
     V("minister_expenses", "expenses", "figure", ("name", "category"), names=("name",), start="period_start", end="period_end", amount="figure",
       role="role", statement="{title}: {amount}, a minister's expenses as released for the period",
       note="the minister's period total as the release prints it, and money the release prints outside its total beside it, never added in; "
-           "the per-category lines are in pub.minister_expenses and not listed"),
+           "the per-category lines are in pub.minister_expenses and not listed; a line whose categories do not add to its own total is shown as "
+           "printed with what its workbook shows, and four lines are not shown (Judith Collins, January to March 2011; Nick Smith, Tim Groser "
+           "and Todd McClay, October to December 2014), as their workbooks do not show which figure is wrong"),
     # ── parties and promoters ───────────────────────────────────────────────
     V("parties", "parties", "organisation", ("name",), names=("name",), start="registered_on", end="cancelled_on",
       statement="{title}: registered political party, {status}", note="never the secretary's contact lines"),

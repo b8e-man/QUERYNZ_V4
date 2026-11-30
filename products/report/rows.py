@@ -230,6 +230,8 @@ def statement(v: cat.View, r: dict, entity_title: str = None) -> str:
     values["year"] = fmt(r.get(v.year)) if v.year else values.get("year", NOT_STATED)
     values["entity"] = entity_title or (fmt(r.get(v.entity[1])) if v.entity else NOT_STATED)
     text = v.statement.format_map(values) if v.statement else values["title"]
+    if r.get("line_issue"):                    # an expense line published as printed, with what its workbook shows
+        text += f" (as printed; the line's categories add to {fmt(r.get('line_sum'), 'figure')}: {r['line_issue']})"
     return " ".join(text.split())
 
 

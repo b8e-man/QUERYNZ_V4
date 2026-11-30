@@ -330,7 +330,7 @@ views = ["gazette_appointments", "candidates", "members", "mp_interest_returns",
 name = "expenses"
 heading = "Expenses the House and the Executive released"
 views = ["mp_expenses", "minister_expenses"]
-text = "The releases print a name only, so these rows are matched by name and are near, never confirmed. Each is the period total as printed, or money the release prints outside its total, shown beside and never added."
+text = "The releases print a name only, so these rows are matched by name and are near, never confirmed. Each is the period total as printed, or money the release prints outside its total, shown beside and never added. A line whose categories do not add to its own total is shown as printed, with what its workbook shows. Four ministers' lines are not shown, as their workbooks do not show which figure is wrong: Judith Collins, January to March 2011; Nick Smith, Tim Groser and Todd McClay, October to December 2014."
 
 [[sections]]
 name = "regulators"

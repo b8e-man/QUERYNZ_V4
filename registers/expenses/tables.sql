@@ -71,6 +71,9 @@ CREATE TABLE IF NOT EXISTS expenses.lines (
     loaded_at        timestamptz NOT NULL
 );
 
+-- a line published though its categories do not add to its own total: what the workbook shows (registers/expenses/known.py)
+ALTER TABLE expenses.lines ADD COLUMN IF NOT EXISTS issue text;
+
 -- one figure: a member's line under one column heading
 CREATE TABLE IF NOT EXISTS expenses.figures (
     key              text PRIMARY KEY,               -- <sha256>/sheet<n>/<cell>

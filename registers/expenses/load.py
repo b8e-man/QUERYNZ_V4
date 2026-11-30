@@ -28,7 +28,7 @@ COLUMNS_OF = {
     "releases": ("key", "document", "page", "place", "sheet", "publisher", "title", "period_start", "period_end",
                  "period_basis", "label", "label_start", "label_end", "label_differs", "url", "columns") + STAMP,
     "lines": ("key", "release", "document", "page", "place", "member", "name", "party_printed", "party_label", "party",
-              "party_basis", "marks", "categories_sum", "total", "check") + STAMP,
+              "party_basis", "marks", "categories_sum", "total", "check", "issue") + STAMP,
     "figures": ("key", "line", "release", "document", "page", "place", "category", "role", "figure", "printed") + STAMP,
     "totals": ("release", "line_place", "label", "scope", "heading", "total_role", "printed", "rows_sum", "equal", "widest"),
     "notes": ("key", "release", "document", "page", "place", "text"),
@@ -111,7 +111,7 @@ def build(conn, schema: str, held: list, capture_lines: list = (), shared: bool 
             c["workbooks_aside"] += 1
         c["releases"] += len(o["releases"])
         c["lines"] += len(o["lines"])
-        c["lines_published"] += sum(1 for x in o["lines"] if x["check"] in check.PUBLISHED_CHECKS)
+        c["lines_published"] += sum(1 for x in o["lines"] if x["check"] in check.PUBLISHED_CHECKS or x["issue"])
         c["lines_aside"] += sum(1 for _, s, _ in o["set_aside"] if s == "arithmetic")
         c["figures"] += len(o["figures"])
     for kind, sha, path, meta in held:

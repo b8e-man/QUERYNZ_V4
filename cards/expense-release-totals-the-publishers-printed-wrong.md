@@ -1,6 +1,7 @@
 # Expense release totals the publishers printed wrong
 kind: finding
-state: open
+state: closed
+closed: 2026-11-30
 use-case: 1
 session: interests-expenses
 opened: 2026-10-20
@@ -35,3 +36,10 @@ pub.minister_expenses. In 10 (seven releases) every category column's printed to
 columns, so the minister's own sub total is the misprint ($178,910.67). In 6 the categories tie but the grand total does not agree with the columns. In 7 a category column
 differs, so which figure is wrong is not shown. The red has one more cause: the check sums the ministers' own sub totals, misprints included, against the grand total.
 Arthur has not ruled.
+
+30 November 2026, closed on Arthur's "yes" (the note above is superseded: it split the 23 lines 10, 6 and 7, and the card's "every case is the publisher's
+arithmetic" was wrong). The workbooks were opened. One line was our reader's fault ("(26) (D)" read as 0, now minus 26). Seventeen are published as printed
+with `line_issue` and `line_sum`; Collins in early 2015 has nothing to add; four stay withheld (`known.py` WITHHELD, named in the report's expense section).
+The check passes over exactly the 17 totals of `known.py` TOTALS and goes red on anything new. Two of them, April to June 2023 ($2,049 and $920), have no cause found.
+Full lane: 6,225 lines published, 4 set aside; `pub.minister_expenses` 13,467 rows to 13,578.
+Also fixed: ministers' names had been read surname-first since 0962e57 (2,060 lines).

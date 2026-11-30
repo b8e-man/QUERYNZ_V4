@@ -10,7 +10,7 @@ import zipfile
 import pytest
 
 from support import db, lane, rowcontract, sample
-from registers.expenses import check, sheet, table
+from registers.expenses import check, known, sheet, table
 from registers.expenses.sheet import Cell, ref_of
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -47,6 +47,9 @@ def test_a_figure_cell_keeps_its_marker_apart_and_words_are_no_figure():
     assert table.number(" - ") == (0.0, None)
     assert table.number("1,391 (D)") == (1391.0, "D")
     assert table.number("(6,904) (B)") == (-6904.0, "B")
+    assert table.number("(26) (D)") == (-26.0, "D"), "minus 26 with a footnote, never a footnote 26 beside nothing"
+    assert table.number("(9)") == (-9.0, None) and table.number("(B) -4,963") == (-4963.0, "B")
+    assert table.number("(D)") == (0.0, "D")
     assert table.number("- 52") == (-52.0, None)
     assert table.number("Allocated Crown Owned Property") == (None, None)
     assert table.number("N/A") == (None, None)
@@ -222,7 +225,7 @@ def test_every_row_keeps_the_row_contract(filled):
 
 
 def test_every_line_is_published_or_a_catch_log_line_and_never_both(filled):
-    published = {x["key"] for x in filled["lines"] if x["check"] in check.PUBLISHED_CHECKS}
+    published = {x["key"] for x in filled["lines"] if x["check"] in check.PUBLISHED_CHECKS or x["issue"]}
     aside = {a["item"] for a in filled["set_aside"] if a["stage"] == "arithmetic"}
     assert published | aside == {x["key"] for x in filled["lines"]} and not (published & aside)
     assert len(filled["releases"]) == 15 and len(filled["files"]) == 13
@@ -234,9 +237,32 @@ def test_the_title_is_the_period_and_the_publisher_s_label_stays_beside_it(fille
     assert r[0]["label_differs"] and r[0]["label_start"] == dt.date(2017, 1, 1)
 
 
-def test_a_sub_total_that_is_not_its_categories_is_set_aside_and_never_published(filled):
+def test_a_known_line_is_published_as_printed_with_its_note_and_a_withheld_one_never(filled):
     joyce = [x for x in filled["lines"] if x["document"].startswith("576558dd") and x["check"] == "differs"]
     assert len(joyce) == 1 and float(joyce[0]["categories_sum"]) == 55179 and float(joyce[0]["total"]) == 27215
+    assert "Tony Ryall" in joyce[0]["issue"]
+    assert not set(known.LINES) & set(known.WITHHELD) and len(known.LINES) == 17 and len(known.WITHHELD) == 4
+
+
+def test_a_ministers_release_is_read_given_first(filled):
+    ministers = {r["key"] for r in filled["releases"] if r["publisher"] == "internal-affairs"}
+    got = {x["name"] for x in filled["lines"] if x["release"] in ministers}
+    assert "Steven Joyce" in got and not [n for n in got if n and n.split()[-1] in ("Hon", "Rt", "Mr", "Dr")]
+
+
+def test_a_total_is_known_only_at_exactly_its_recorded_figures():
+    (doc, h, p, rs) = next(iter(known.TOTALS))
+    assert known.total_cause(doc, h, p, rs) and known.total_cause(doc, h, p, rs + 0.01) is None
+    assert known.total_cause("0" * 64, h, p, rs) is None
+
+
+def test_an_all_nil_line_with_no_total_has_nothing_to_add():
+    t = table.read(cells(MP_SHEET), "ALL", 1)[0][0]
+    ln = t.members()[0]
+    ln.figures.pop(10)
+    for c in (6, 7, 8, 9):
+        ln.figures[c] = (0.0, "-", "F5")
+    assert check.row_check(ln, t)[0] == "nothing-to-add"
 
 
 def test_the_releases_own_totals_are_checked_and_the_publisher_s_slip_is_reported(filled):
@@ -279,7 +305,8 @@ def test_the_published_views_build_on_the_lane_s_tables(filled):
     views = L.sql("publish.sql", schema, shared=True).replace("pub.", f"{schema}.pub_expenses_")
     conn.execute(views)
     n = conn.execute(f"SELECT count(*) FROM {schema}.pub_expenses_mp_expenses").fetchone()[0]
-    bad = conn.execute(f"SELECT count(*) FROM {schema}.pub_expenses_minister_expenses WHERE line_check = 'differs'").fetchone()[0]
+    bad = conn.execute(f"SELECT count(*) FROM {schema}.pub_expenses_minister_expenses WHERE line_check IN ('differs', 'no-total') "
+                       f"AND line_issue IS NULL").fetchone()[0]
     assert n > 0 and bad == 0
     rows, keys = conn.execute(f"SELECT count(*), count(DISTINCT key) FROM {schema}.pub_expenses_expense_release_totals").fetchone()
     assert rows == keys > 0, "a release prints one total per column: its release alone is no key"

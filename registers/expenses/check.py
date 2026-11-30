@@ -48,7 +48,7 @@ def row_check(line, table) -> tuple:
     total = line.figures.get(tc, (None,))[0] if tc else None
     s = round(sum(vals), 2)
     if total is None:
-        return ("nothing-to-add" if not vals else "no-total"), (s if vals else None), None
+        return ("nothing-to-add" if not any(vals) else "no-total"), (s if vals else None), None
     diff = abs(sum(vals) - total)
     if diff <= CENT:
         return "adds", s, total
@@ -152,9 +152,11 @@ def main(argv=None) -> int:
     argv = argv if argv is not None else sys.argv[1:]
     schema = argv[argv.index("--schema") + 1] if "--schema" in argv else "expenses"
     database = argv[argv.index("--database") + 1] if "--database" in argv else "querynz_v4"
+    from registers.expenses import known
     from support import db
     with db.connect(db.READ_KEY if database == "querynz_v4" else db.OWNER_KEY, database) as conn:
         s = summarise(rows(conn, schema, "--shared" in argv))
+    new = 0
     for pub in ("parliamentary-service", "internal-affairs"):
         mine = [v for v in s.values() if v["publisher"] == pub]
         eq = sum(1 for v in mine if v["total_equal"])
@@ -162,8 +164,12 @@ def main(argv=None) -> int:
               f"some column differs in {sum(1 for v in mine if v['differ'])}")
         for v in sorted(mine, key=lambda v: v["period"]):
             for h, p, rs in v["differ"]:
-                print(f"  {v['period'][0]}..{v['period'][1]} {h}: printed {p:.2f}, rows {rs:.2f} ({v['document'][:12]})")
-    return 1 if any(v["total_equal"] is False for v in s.values()) else 0
+                why = known.total_cause(v["document"], h, p, rs)
+                new += 0 if why else 1
+                print(f"  {v['period'][0]}..{v['period'][1]} {h}: printed {p:.2f}, rows {rs:.2f} ({v['document'][:12]}) "
+                      f"{'known: ' + why if why else 'NEW: not in registers/expenses/known.py'}")
+    print(f"{new} difference(s) not known")
+    return 1 if new else 0
 
 
 if __name__ == "__main__":
