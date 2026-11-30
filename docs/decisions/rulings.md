@@ -1617,3 +1617,8 @@ queued its job, and its one consumer was a line in `links.measure`. Removed: the
 (the rules' error rate in `links.measure` reads them) and the model profile `review` (`qv4-questions` answers
 through it). The queue entry on the agent's pass mark is withdrawn. Hard limits 12 and 26 name the review
 agent; Arthur withdrew both the same day ("withdraw"), their numbers kept like limit 8's.
+
+181. Arthur, 30 November, put to him as two questions on the frozen site and the rebuilt one. National 2023's $23,000
+counted twice on the frozen site (leave it or an emergency fix): "i agree" (with leaving it), so no fix; the queue's
+default becomes the ruling. The 2017 election on the rebuilt site: "leave it", read as leave it out. The rebuilt site
+shows 2020, 2023 and 2026, and a person page whose candidacies are all before 2020 stays out.

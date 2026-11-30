@@ -192,3 +192,5 @@ docs/research/curation-plan.md. One line a close, the time first.
 **30 November, party returns and parties published** — the amended ALCP 2025 return is held, read and replaces the original ($366 on both); all 141 returns resolve to a party, the three labels among them. Cards `the-commission-lists-an-amended-alcp-2025-return`, `three-party-labels` closed.
 
 **30 November, charity officer checks** — a confirmed charity officer row was told as none (2 of 6 real directors, a false clear); fixed in 02, 03, 04, 07, 08 (07 by the same code, not shown on a real director); template 08's bankruptcy check as the others'. Card `a-charity-officer-check` closed.
+
+**30 November, ruling 181** — National 2023 left as it is on the frozen site; 2017 left out of the rebuilt site. Two cards closed; the queue item folded into the ruling.

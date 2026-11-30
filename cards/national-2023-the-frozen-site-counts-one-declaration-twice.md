@@ -1,6 +1,7 @@
 # National 2023: the frozen site counts one large declaration twice ($23,000)
 kind: finding
-state: open
+state: closed
+closed: 2026-11-30
 use-case: 1
 session: disclosures
 opened: 2026-10-19
@@ -35,3 +36,6 @@ $23,000, for National. The lane takes the link that carries the row's text
 Not fixed in the frozen product (hard limit 19: a wrong published figure is
 an emergency fix only on Arthur's word). Arthur's call whether $23,000 on
 National's 2023 disclosures is worth one.
+
+30 November 2026, Arthur, asked whether to leave the frozen site's figure or fix it: "i agree" (leave it). It stays $23,000 too high for National 2023
+until the rebuilt site replaces it.
