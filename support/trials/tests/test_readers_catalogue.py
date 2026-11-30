@@ -54,6 +54,28 @@ def test_the_merged_catalogue_passes():
     assert patch == "" or "+[profiles.trial-ovisocr2]" in patch
 
 
+def test_a_shipped_trial_table_that_was_edited_still_merges_clean(tmp_path, monkeypatch):
+    """Card the-trial-s-catalogue-check: matched by table name, so a figure written back to a trial profile declares nothing twice."""
+    import tomllib
+    shipped = catalogue._read(catalogue.SHIPPED_PROFILES)
+    head = "[profiles.trial-ovisocr2]\n"
+    assert shipped.count(head) == 1
+    edited = tmp_path / "profiles.toml"
+    edited.write_text(shipped.replace(head, head + "measured_for_the_test = 12.5\n"), encoding="utf-8")
+    monkeypatch.setattr(catalogue, "SHIPPED_PROFILES", str(edited))
+    merged = catalogue.merged_text(str(edited), catalogue.ADD_PROFILES)
+    assert tomllib.loads(merged)["profiles"]["trial-ovisocr2"]["measured_for_the_test"] == 12.5
+    assert merged == edited.read_text(encoding="utf-8").rstrip("\n") + "\n" and catalogue.patch() == ""
+    # a table the shipped file lacks is added, that one alone
+    names = [t for t, _ in catalogue.blocks(catalogue._read(catalogue.ADD_PROFILES))]
+    assert ("profiles", "trial-ovisocr2") in names and len(names) == len(set(names))
+    without = "".join(text for (sec, name), text in catalogue.blocks(shipped) if name != "trial-ovisocr2")
+    edited.write_text(without, encoding="utf-8")
+    again = tomllib.loads(catalogue.merged_text(str(edited), catalogue.ADD_PROFILES))
+    assert again["profiles"]["trial-ovisocr2"] == tomllib.loads(catalogue._read(catalogue.ADD_PROFILES))["profiles"]["trial-ovisocr2"]
+    assert set(again["profiles"]) == set(tomllib.loads(shipped)["profiles"]) and "+[profiles.trial-ovisocr2]" in catalogue.patch()
+
+
 def test_a_piece_stores_a_reading_by_hash_page_model_settings_and_profile(tmp_path, monkeypatch):
     from support.trials import pageset
     doc = next(d for d in pageset.load() if d["shape"] == "scan" and d["kind"] == "party-return")
