@@ -1,5 +1,5 @@
 # The courts read on the 27B wants a trial against Arthur's answers
-kind: idea
+kind: finding
 state: open
 use-case: -
 session: integrator-365efcb
