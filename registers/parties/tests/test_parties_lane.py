@@ -249,7 +249,7 @@ def test_a_renamed_party_s_old_name_is_the_same_registration_and_a_bracket_is_tr
     rows, regs = _label_rows()
     assert labels.resolve("Tauira Party", "2020", rows, regs)["party"] == "r/c"
     got = labels.resolve("The Tauira Party (Te Pati Tauira)", "2021", rows, regs)
-    assert got["party"] == "r/c" and got["basis"].startswith("before its bracket")
+    assert got["party"] == "r/c" and got["basis"] == "bracket"   # keys.parties reads it now; the lane's own rule is left the one-part case
     assert labels.resolve("Independent", "2020", rows, regs)["basis"] == "not a party"
     nothing = labels.resolve("Example Freedom", "2020", rows, regs)
     assert nothing["party"] is None and nothing["why"].startswith("no registration live then")

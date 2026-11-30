@@ -34,7 +34,7 @@ existing copy promoted.
 ## Parties (`keys/parties.py`)
 
 7. `party_name(label, registered)` → (registered name or None, basis) with
-   basis exact, variant, core, fuzzy:0.NN or unresolved; or, given the
+   basis exact, variant, core, bracket, fuzzy:0.NN or unresolved; or, given the
    parties lane's name rows and `on`, (registration key or None, basis)
    among the registrations live that day (a year: live at any point in
    it); two live registrations is unresolved. Amendment markers, months

@@ -10,6 +10,8 @@ REGISTERED party, and the basis is returned with it so a row can be tiered:
             spelling rules (SPELLINGS, and THE_X_PARTY for abbreviations)
   fuzzy     the core is close to exactly one registered core and the
             party's distinctive word is readable in it (the pixel-read arm)
+  bracket   a second name in a closing bracket: the name before it and the
+            one inside each resolve, to one party
   None      unresolved: never guessed
 
 A renamed party is the same party (the registration is the party; the name
@@ -157,11 +159,27 @@ def name_key(name: str) -> str:
     return k[:-5] if k.endswith("party") and len(k) > 8 else k
 
 
+#: "The Maori Party (Te Pati Maori)": one name, then another in the bracket that closes the label
+TWO_NAMES = re.compile(r"^\s*([^()]*[^()\s])\s*\(([^()]+)\)\s*$")
+
+
 def party_name(label: str, registered=REGISTERED, on=None):
     """(registered name | None, basis), or, given the lane's name rows,
     (registration key | None, basis). See the module's head."""
     if not label or not label.strip():
         return None, "unresolved"
+    party, basis = _whole_label(label, registered, on)
+    m = TWO_NAMES.match(label) if party is None else None
+    if m:
+        # both parts must resolve, to one party: "Independent (Labour)" and "Labour (Northland)" stay unresolved
+        before, inside = (_whole_label(m.group(i), registered, on)[0] for i in (1, 2))
+        if before is not None and before == inside:
+            return before, "bracket"
+    return party, basis
+
+
+def _whole_label(label: str, registered, on):
+    """The arms of `party_name` on the label as one name."""
     if registered and isinstance(next(iter(registered)), Mapping):
         return _by_registration(label, registered, on)
     label = without_amendment(label) or label

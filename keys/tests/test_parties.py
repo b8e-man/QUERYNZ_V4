@@ -196,3 +196,25 @@ def test_the_spelling_rules_widen_nothing_else():
 def test_the_snapshot_takes_the_spelling_rules_too():
     assert p.party_name("Animal Justice Party Aotearoa NZ Incorporated") == ("Animal Justice Party Aotearoa New Zealand", "core")
     assert p.party_name("New Zealand Outdoors and Freedom Party") == ("NZ Outdoors & Freedom Party", "core")
+
+
+def test_a_second_name_in_a_bracket_joins_only_where_both_name_one_party():
+    assert p.party_name("The Maori Party (Te Pati Maori)", ROWS, on=2021) == ("ec-party/2004-07-09/2565", "bracket")
+    assert p.party_name("The Maori Party (Te Pati Maori)") == ("Te Pāti Māori", "bracket")
+    assert p.party_name("The Maori Party", ROWS, on=2021)[0] == "ec-party/2004-07-09/2565"
+    for label in ("Independent (Labour Party)", "Labour Party (Northland)", "Labour Party (National Party)",
+                  "Maori Party (New Zealand Labour Party)", "Someone Else (Te Pati Maori)",
+                  "New Labour Party (formerly Labour Party)"):
+        assert p.party_name(label)[0] is None, label
+        assert p.party_name(label, ROWS, on=2021)[0] is None, label
+
+
+def test_namesakes_under_a_spelling_rule_are_never_guessed_between():
+    row = lambda key, name: {"party": key, "name": name, "kind": "name", "from_on": None, "to_on": None}
+    two = [row("a", "Invented Outdoors & Freedom Party NZ"), row("b", "Invented Outdoors and Freedom Party New Zealand")]
+    assert p.party_name("Invented Outdoors & Freedom Party New Zealand Incorporated", two) == (None, "unresolved")
+    assert p.party_name("Invented Outdoors & Freedom Party New Zealand Incorporated", two[:1]) == ("a", "core")
+    # a rule's word inside another party's name does not carry the label to it
+    one = [row("a", "Justice Party New Zealand")]
+    for label in ("Animal Justice Party NZ Incorporated", "Social Justice and Peace Party NZ", "NZ", "Incorporated"):
+        assert p.party_name(label, one)[0] is None, label
