@@ -26,3 +26,5 @@ party-boards-1 (2026-10-21): the declared tier is built, not deployed (`register
 
 30 November 2026, Arthur, asked whether party boards go on the rebuilt site: "yes" (ruling 182). Next: a plan of how the site shows them, put to him, then
 the build. Nothing public without his word at that time (hard limit 14).
+
+1 December 2026: the "nothing in the links" above stopped being so on 28 October (ruling 114): the links read `pub.party_board_roles`.

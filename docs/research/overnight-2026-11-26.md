@@ -194,3 +194,5 @@ docs/research/curation-plan.md. One line a close, the time first.
 **30 November, charity officer checks** — a confirmed charity officer row was told as none (2 of 6 real directors, a false clear); fixed in 02, 03, 04, 07, 08 (07 by the same code, not shown on a real director); template 08's bankruptcy check as the others'. Card `a-charity-officer-check` closed.
 
 **30 November, ruling 181** — National 2023 left as it is on the frozen site; 2017 left out of the rebuilt site. Two cards closed; the queue item folded into the ruling.
+
+**30 November to 1 December, rulings 182 and 183** — party boards on the rebuilt site (plan owed) and Labour's, ACT's and Vision NZ's boards from the held whole-site captures (e982be7, 2,876 to 3,265 rows, published); titles and a bracketed number not counted in a person's display name, a couple's unmatched halves in their donation, a member's donation to their own party confirms. Links code released on both boxes for the 07:45 build; the entities and groups change there. Group 1's rulings are 181.
