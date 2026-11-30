@@ -12,16 +12,21 @@ the same code.
 A page is recognised by the first shape whose address rule matches and
 whose opening heading is on the page (with its markup, where the shape
 names one), and whose section holds the markup the shape `requires`, where
-it names some (two themes of one site under one heading). Then the section is read in one of three forms:
+it names some (two themes of one site under one heading). Then the section is read in one of four forms:
 
   pair    a name line (by its markup) and the role lines after it, before the next name
           (several are kept in order, joined by '; ': 'Caucus Representative; Chief Whip');
           a name with no role line takes the shape's `role_default` (the role the heading
           declares for everyone listed under it) or is set aside
+  under   a role line (by its markup) and the name lines under it, before the next role line; a role with no
+          name line under it is set aside
   cells   a table row: the role in one cell, the name in another
   line    one line holds both, by the shape's pattern (`Name (Role)`, `Role: Name`,
           `Role Name` with the site's role words), or a name alone under a heading that
           declares the role (`role_default`)
+
+A shape may name the roles on its page that are not the board's (`not_role`:
+a candidate printed in the same cards as the officers): each is set aside.
 
 A shape may name a layout the profile knows and does not read (`drop`: a
 board heading whose names and roles the markup does not pair): its pages
@@ -52,7 +57,7 @@ from registers.party_boards import page
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROPOSED = os.path.join(HERE, "profile-proposed.jsonl")
 PROFILE = "party-website-board-page"
-READER = "registers.party_boards.read 1"
+READER = "registers.party_boards.read 2"
 TIER = "declared"
 
 _HONORIFIC = re.compile(r"^(?:(?:the\s+)?(?:rt\.?\s+hon\.?|right\s+honourable|hon\.?|dr\.?|sir|dame|mr\.?|mrs\.?|ms\.?|miss|"
@@ -164,6 +169,16 @@ def _pairs(sec: list, shape: dict) -> list:
     return out
 
 
+def _under(sec: list, shape: dict) -> list:
+    out = []
+    roles = [ln for ln in sec if _has(ln, shape["role"])]
+    for i, ln in enumerate(roles):
+        nxt = roles[i + 1].n if i + 1 < len(roles) else 10 ** 9
+        names = [x for x in sec if ln.n < x.n < nxt and _has(x, shape["name"]) and not _CONTACT.search(x.text)]
+        out += [(x.n, x.text, ln.text, "stated") for x in names] or [(ln.n, "", ln.text, "stated")]
+    return out
+
+
 def _cells(sec: list, shape: dict) -> list:
     rows = {}
     for ln in sec:
@@ -192,7 +207,7 @@ def _lines(sec: list, shape: dict) -> list:
     return out
 
 
-FORMS = {"pair": _pairs, "cells": _cells, "line": _lines}
+FORMS = {"pair": _pairs, "under": _under, "cells": _cells, "line": _lines}
 
 
 def shapes(prof: dict = None) -> list:
@@ -237,6 +252,12 @@ def read(data: bytes, document: str, capture, loaded_at: str = None, prof: dict 
             role, basis = shape["role_default"], "heading"
         if role is None:
             out.set_aside.append((place, "a name with no role beside it, and no role the heading declares"))
+            continue
+        if shape.get("not_role") and _rx(shape["not_role"]).search(role):
+            out.set_aside.append((place, "a role the shape says is not the board's (a candidate)"))
+            continue
+        if not name_text:
+            out.set_aside.append((place, "a role with no name under it"))
             continue
         people = [name_text]
         if shape.get("split") and re.search(shape["split"], name_text):

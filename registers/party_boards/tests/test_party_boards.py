@@ -144,6 +144,57 @@ def test_a_page_no_shape_knows_a_refused_page_and_a_dropped_layout_are_drop_note
     assert (dropped.status, dropped.shape, dropped.reason) == ("drop-note", "s", "columns that do not pair")
 
 
+def test_under_form_takes_the_name_under_its_office_never_a_contact_line_and_an_office_with_no_name_is_set_aside():
+    html = (b"<h4 class='t'>Board members</h4><p class='h6'>See all board members</p>"
+            b"<div class='c'><h4>President</h4><p>Jane Example</p><p><a><span>[email&#160;protected]</span></a></p></div>"
+            b"<div class='c'><h4>South</h4><p>Vacant</p></div><div class='c'><h4>North</h4><p>021 555 0101</p></div>"
+            b"<h6>Stay up to date</h6><div class='c'><h4>Manager</h4><p>Pat Example</p></div>")
+    shape = dict(id="u", url="example", opens="^Board members$", opens_mark=["h4.t"], closes=["^Stay up to date$"],
+                 form="under", role=["div.c", "h4"], name=["div.c", "p", "!a"])
+    got = read.read(html, "a" * 64, CAP, prof=_prof(shape))
+    assert [(r["name"], r["role"], r["role_basis"]) for r in got.rows] == [("Jane Example", "President", "stated")]
+    assert [why for _, why in got.set_aside] == ["declared vacant", "a role with no name under it"]
+    assert [t for _, t, contact in got.section if contact] and all("protected" not in repr(r) for r in got.rows)
+
+
+def test_a_role_the_shape_says_is_not_the_board_s_is_set_aside():
+    html = b"<h1>Our Board</h1><h3>Jane Example</h3><h4>Party Secretary</h4><h3>Pat Example</h3><h4>Example Town Candidate</h4>"
+    shape = dict(id="s", url="example", opens="^Our Board$", form="pair", name=["h3"], role=["h4"], not_role=r"\bCandidate$")
+    got = read.read(html, "a" * 64, CAP, prof=_prof(shape))
+    assert [r["name"] for r in got.rows] == ["Jane Example"]
+    assert [why for _, why in got.set_aside] == ["a role the shape says is not the board's (a candidate)"]
+
+
+# --- the whole-site capture (ruling 182) ------------------------------------------
+
+def _sites(tmp_path, lines):
+    import json
+    (tmp_path / "MANIFEST.jsonl").write_text("".join(json.dumps(r) + "\n" for r in lines), encoding="utf-8")
+    return str(tmp_path)
+
+
+def test_the_whole_site_capture_gives_only_the_named_addresses_and_only_files_it_holds(tmp_path):
+    url = capture.SITE_PAGES[0]
+    base = {"party": "Example Party", "kind": "page", "sha256": "1" * 64, "file": "example/1.html",
+            "fetched_at": "2026-09-04T01:06:26+00:00"}
+    folder = _sites(tmp_path, [{"party": "Example Party", "host": "example.nz"}, {**base, "url": url},
+                               {**base, "url": url + "/more"}, {**base, "url": "https://example.nz/", "found_on": url},
+                               {**base, "url": url, "sha256": None, "file": None, "status": 0}])
+    got = capture.site_pages(folder)
+    assert [(c.url, c.ts, c.kind, c.captured_on) for c in got] == [(url, "20260904010626", "current", "2026-09-04")]
+    assert got[0].path == os.path.join(folder, "example/1.html") and got[0].archive_url is None
+
+
+def test_a_whole_site_capture_fetched_since_the_load_is_counted_and_one_before_it_must_be_here():
+    def cap(ts):
+        return capture.Capture("Example Party", capture.SITE_PAGES[0], "current", ts, ts.ljust(64, "0"), "x.html", capture.SITES_FOLDER)
+    old = capture.Capture("Example Party", "https://example.nz/b", "current", "20300101000000", "9" * 64, "x.html")
+    loaded = dt.datetime(2026, 11, 30, 14, 0, tzinfo=dt.timezone(dt.timedelta(hours=13)))      # 01:00 UTC
+    manifest, since = check.due([cap("20261130005900"), cap("20261130010100"), old], loaded)
+    assert [c.ts for c in since] == ["20261130010100"] and old in manifest
+    assert len(check.against_manifest([], manifest)) == 2
+
+
 def test_requires_chooses_between_two_themes_under_one_heading():
     cards = b"<h2>Board</h2><div class='card-body'><h3>Jane Example</h3><h4>Chair</h4></div>"
     boxes = b"<h2>Board</h2><div class='box'><p>Jane Example<br><strong>Chair</strong></p></div>"
@@ -197,6 +248,10 @@ EXPECTED = {
     "4ea386174104": ("read", "national-bod-2023", 9, 0),
     "185edb0bb583": ("drop-note", None, 0, 0),
     "0a6d93afc607": ("read", "wrp-executive", 1, 0),
+    "6a46c1cbd51d": ("read", "labour-nz-council-2026", 26, 0),        # the whole-site capture: measured 30 November 2026
+    "3998e75e43e0": ("read", "act-contact-board", 10, 0),
+    "549f164275de": ("read", "act-contact-board", 9, 1),
+    "d3e3ac5bcc3f": ("read", "vision-about-officers", 3, 9),
 }
 
 
@@ -210,9 +265,9 @@ def pages():
     the document store, else the old folder; skipped where neither is here."""
     from support.docstore.landing import path_for, read_bytes
     try:
-        by = capture.by_document(capture.manifest())
+        by = capture.by_document(capture.captures())
     except OSError:
-        pytest.skip("the old capture's manifest is not on this box")
+        pytest.skip("the old captures' manifests are not on this box")
     out = {}
     for sha in _items():
         c = by[sha][0]
@@ -234,8 +289,8 @@ def readings(pages):
 
 
 def test_the_sample_names_a_page_for_every_party_in_the_capture_and_every_shape(pages, readings):
-    by = capture.by_document(capture.manifest())
-    assert {c.party for c in capture.manifest() if capture.in_window(c)} <= {by[s][0].party for s in _items()}
+    by = capture.by_document(capture.captures())
+    assert {c.party for c in capture.captures() if capture.in_window(c)} <= {by[s][0].party for s in _items()}
     assert {s["id"] for s in read.shapes()} <= {r.shape for r in readings.values()}
 
 
@@ -300,7 +355,7 @@ def filled():
 def test_every_capture_is_a_page_row_and_the_outside_check_passes_on_the_sample(filled):
     held = {p["document"] for p in filled["pages"]}
     assert held == set(_items())
-    manifest = [c for c in capture.manifest() if c.sha256 in held]
+    manifest = [c for c in capture.captures() if c.sha256 in held]
     assert len(filled["pages"]) == len(manifest) == len(_items()) + 1          # one page captured on two days
     assert check.against_manifest(filled["pages"], manifest, filled["roles"]) == []
     assert [p for p in filled["pages"] if p["status"] == "before the window, not landed"][0]["document"].startswith("d5b10d9431aa")
@@ -309,10 +364,12 @@ def test_every_capture_is_a_page_row_and_the_outside_check_passes_on_the_sample(
 def test_rows_and_the_catch_log_add_up_and_the_counts_say_so(filled):
     assert len(filled["roles"]) == sum(v[2] for v in EXPECTED.values())
     assert len(filled["aside"]) == sum(v[3] for v in EXPECTED.values())
-    assert sorted(a["reason"] for a in filled["aside"]) == ["declared vacant", "the name repeats the role line"]
+    assert sorted(a["reason"] for a in filled["aside"]) == (
+        ["a role the shape says is not the board's (a candidate)"] * 6 + ["declared vacant"] * 2
+        + ["the name repeats the role line"] + ["the same name and role again on the page"] * 3)
     c = check.counts(filled["roles"], filled["pages"])
     assert c["unrecognised"] == sum(1 for v in EXPECTED.values() if v[0] == "drop-note") + 1    # + the second capture
-    assert c["by_party"]["New Zealand Labour Party"]["rows"] == 0 and c["by_party"]["The New Zealand National Party"]["rows"] == 36
+    assert c["by_party"]["New Zealand Labour Party"]["rows"] == 26 and c["by_party"]["The New Zealand National Party"]["rows"] == 36
 
 
 def test_every_row_keeps_the_row_contract_and_cites_its_capture(filled):

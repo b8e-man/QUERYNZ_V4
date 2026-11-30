@@ -9,6 +9,10 @@ page before the window listed as not landed. A capture missing, or a page
 row the manifest does not list, fails the check; so does a page read with
 no row behind it, or a row whose page is not marked read.
 
+The whole-site capture's manifest (ruling 182) is held to the same, for the
+addresses the lane reads from it: every capture fetched before the load must
+be here; one fetched since is counted and never fails.
+
 The counts are what Arthur reads: role rows per party, the distinct roles
 and names each party declares, and pages by what became of them, with
 every drop-note reason and its count (the pages the profile's markers do
@@ -27,6 +31,7 @@ also read pages this capture does not hold.
 Read-only.
 """
 import collections
+import datetime as dt
 import glob
 import json
 import os
@@ -59,6 +64,14 @@ def counts(roles: list, pages: list) -> dict:
                                               for k, v in sorted(by_party.items())},
             "status": dict(status), "drop_reasons": dict(reasons.most_common()),
             "unrecognised": status.get("drop-note", 0)}
+
+
+def due(captures: list, loaded_at) -> tuple:
+    """([captures the load could have seen], [whole-site captures fetched since it]). The whole-site capture grows
+    every week and this lane loads on demand, so a page fetched after the load is counted, not failed."""
+    cut = loaded_at.astimezone(dt.timezone.utc).strftime("%Y%m%d%H%M%S") if loaded_at else None
+    since = [c for c in captures if c.folder == capture.SITES_FOLDER and cut and c.ts > cut]
+    return [c for c in captures if c not in since], since
 
 
 def against_manifest(pages: list, manifest: list, roles: list = None) -> list:
@@ -138,7 +151,7 @@ def main(argv=None) -> int:
     shared = schema.startswith("scratch_")
     with db.connect(db.READ_KEY if database == "querynz_v4" else db.OWNER_KEY, database) as conn:
         roles = _rows(conn, f"SELECT party, url, document, name, role FROM {table(schema, 'roles', shared)}")
-        pages = _rows(conn, f"SELECT document, ts, url, party, captured_on, capture_kind, status, reason, rows "
+        pages = _rows(conn, f"SELECT document, ts, url, party, captured_on, capture_kind, status, reason, rows, loaded_at "
                             f"FROM {table(schema, 'pages', shared)}")
     c = counts(roles, pages)
     print(f"{c['rows']} declared board role row(s)")
@@ -149,7 +162,8 @@ def main(argv=None) -> int:
     print(f"unrecognised (drop-notes): {c['unrecognised']}")
     for reason, n in c["drop_reasons"].items():
         print(f"  {n:4}  {reason}")
-    manifest = capture.manifest()
+    manifest, since = due(capture.captures(), min((p["loaded_at"] for p in pages), default=None))
+    print(f"whole-site captures fetched since the load, not read yet: {len(since)}")
     if shared:                                      # the sample holds a few pages: the manifest's lines for those
         held = {p["document"] for p in pages}
         manifest = [cp for cp in manifest if cp.sha256 in held]

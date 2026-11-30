@@ -371,8 +371,8 @@
    "registers/party_boards/page.py",
    "registers/party_boards/read.py"
   ],
-  "reader": "registers.party_boards.read 1",
-  "sha256": "4ef3e6c2910bc41716beb50c64c96245a19ed8d52bf7fe59922cf078cde9ace4"
+  "reader": "registers.party_boards.read 2",
+  "sha256": "2b11bc7a9c51986e5b126317c271db4d4799d3ed0c832ac71db4c5594208e577"
  },
  "registers/party_finance/broadcasting.py": {
   "files": [
