@@ -39,9 +39,10 @@ COLUMNS = {
     "decisions": ("key", "slug", "url", "taken_down_on", "case_numbers", "case_number", "kind", "outcome", "granted", "section",
                   "decision_maker", "decided_on", "pathway", "investment_class", "investment", "addresses_named",
                   "areas_stated", "area_ha", "consideration_heading", "consideration_stated", "consideration_nzd",
-                  "consideration_withheld", "penalty_stated", "notification_number", "parent_case",
+                  "consideration_withheld", "consideration_names_address", "penalty_stated", "notification_number", "parent_case",
                   "applicant_listed", "rationale", "rationale_names_address", "headings", "attachments") + _CITE,
     "parties": ("key", "decision_key", "ordinal", "role", "role_stated", "name", "withheld", "withheld_by", "status",
+                "status_names_address",
                 "trust", "organisation", "company_number", "ownership_lines", "origins", "shares", "ownership_scope")
                + _CITE,
     "investments": ("key", "investment_stated", "document"),
@@ -200,6 +201,8 @@ def unchanged(conn, listed: list) -> bool:
         return False
     if conn.execute("SELECT to_regclass(%s)", (f"{SCHEMA}_private.page_rows",)).fetchone()[0] is None:
         return False
+    if conn.execute(f"SELECT 1 FROM {SCHEMA}.decisions WHERE reader <> %s LIMIT 1", (read.READER,)).fetchone():
+        return False                                  # read by an earlier reading: the same listing is built again
     held = {tuple(r) for r in conn.execute(f"SELECT list, slug, case_number, document, taken_down_on FROM "
                                            f"{SCHEMA}.read_items")}
     return held == {(e[0], e[1], e[2], e[4], e[6] if len(e) > 6 else None) for e in listed}

@@ -113,6 +113,7 @@ CREATE TABLE IF NOT EXISTS overseas_investment.decisions (
     consideration_stated    text,
     consideration_nzd       numeric,                 -- only where one dollar figure is stated and nothing withheld
     consideration_withheld  boolean NOT NULL,
+    consideration_names_address boolean NOT NULL,    -- its shape names a street address (ruling 102)
     penalty_stated          text,
     notification_number     text,
     parent_case             text,
@@ -141,6 +142,7 @@ CREATE TABLE IF NOT EXISTS overseas_investment.parties (
     withheld         boolean NOT NULL,
     withheld_by      text,
     status           text,                           -- printed beside the name: '(in receivership)'
+    status_names_address boolean NOT NULL,           -- its shape names a street address (ruling 102)
     trust            text,                           -- the trust a trustee acts for, as named
     organisation     boolean NOT NULL,               -- carries an organisation word; false is "not shown to be", never "a person"
     company_number   text,                           -- only where printed beside the name

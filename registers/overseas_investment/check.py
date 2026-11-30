@@ -13,10 +13,11 @@ rows for that year. Exit 1 on any of:
   4. the reading does not reconcile (a listed row with no ledger line, a
      decision with no ledger line, a party with no decision, a private row
      with no decision, more private rows than decisions), or a view shows a withheld name, carries an
-     address column, or a text value shaped like a street address outside
-     the land statement and the rationale; or the land statement or the
-     rationale names an address its flag does not count (ruling 143: kept
-     whole and published, flagged; reported by key, never by value)
+     address column, or a text value shaped like a street address with no
+     flag beside it; or the land statement, the rationale, a consideration
+     or a party's printed status names an address its flag does not count
+     (rulings 102, 143: kept whole and published, flagged; reported by key,
+     never by value)
 
 Every line printed is a count. Run bare it connects with the session reader,
 which has no grant on `overseas_investment_private` (by design): the private
@@ -39,18 +40,17 @@ VIEWS = ("overseas_investment_decisions", "overseas_investment_parties")
 #: columns read for a house number before a street: the land's statement and the rationale (never a party's name,
 #: where "VP 568 Limited" is a company)
 HOUSE_COLUMNS = ("investment", "rationale")
-#: the land statement and the rationale are published whole (ruling 143), each with its flag: a value the flag counts
+#: the land statement and the rationale are published whole (ruling 143), and so are a consideration and a party's
+#: printed status (ruling 102: a text column whole, with a flag beside it), each with its flag: a value the flag counts
 #: is kept on purpose; one shaped like an address that the flag misses is red
-FLAGGED = {"investment": "addresses_named > 0", "rationale": "rationale_names_address"}
-FLAGS = ("addresses_named", "rationale_names_address")
+FLAGGED = {("overseas_investment_decisions", "investment"): "addresses_named > 0",
+           ("overseas_investment_decisions", "rationale"): "rationale_names_address",
+           ("overseas_investment_decisions", "consideration_stated"): "consideration_names_address",
+           ("overseas_investment_parties", "status"): "status_names_address"}
+FLAGS = ("addresses_named", "rationale_names_address", "consideration_names_address", "status_names_address")
 SKIP = ("key", "decision_key", "document", "reader", "profile", "place", "url", "attribution")
-_NUM = r"\d{1,4}[A-Za-z]?(?:\s*[-/]\s*\d{1,4}[A-Za-z]?)?"
-_STREET = (r"(?:Street|St|Road|Rd|Avenue|Ave|Drive|Dr|Place|Pl|Crescent|Cres|Terrace|Tce|Lane|Way|Parade|Highway|Hwy|"
-           r"Grove|Close|Court|Ct|Rise|Quay|Square|Boulevard|Esplanade|Mews|Heights|Glade|Row|Promenade|Strand|Mall)")
-_NOT_A_HOUSE = "".join(f"(?<!{re.escape(w)} )" for w in ("Highway", "Hwy", "SH", "No", "No.", "Act", "Regulations",
-                                                         "Section", "Schedule", "Part", "Clause", "s", "ss", "RD"))
-STREET = re.compile(rf"(?<![\w/.-]){_NOT_A_HOUSE}{_NUM},?\s+(?:[A-Z][\w'’.-]*\s+){{1,4}}{_STREET}\b"
-                    rf"(?!\s+(?:Limited|Ltd|Incorporated|Inc)\b)")
+#: the shape is the reading's, so the flags count every value this check would find
+STREET = read.HOUSE
 
 
 def reading(conn, schema: str = SCHEMA, private: bool = True) -> list:
@@ -132,7 +132,7 @@ def views(conn, prefix: str = "pub.") -> list:
                 continue
             expr = f"array_to_string({c}, ' ; ')" if typ == "ARRAY" else c
             keys = []
-            flag = FLAGGED.get(c) if v == "overseas_investment_decisions" else None
+            flag = FLAGGED.get((v, c))
             for k, val, flagged in conn.execute(f"SELECT key, {expr}, {flag or 'false'} FROM {schema}.{name}"):
                 if not val or flagged:
                     continue

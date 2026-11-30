@@ -332,8 +332,8 @@
   "files": [
    "registers/overseas_investment/read.py"
   ],
-  "reader": "registers.overseas_investment.read 4",
-  "sha256": "837e6e0821856316b4d7b2e188dfe647d7f37e67efedb71312687daa01932ff7"
+  "reader": "registers.overseas_investment.read 5",
+  "sha256": "7f08825e65e44078e41aaa6e5d4e98950e739a0a0b8159f6c43d52f27fa163f7"
  },
  "registers/papers_past/read.py": {
   "files": [

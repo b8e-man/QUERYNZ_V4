@@ -28,6 +28,9 @@ and the listing lists it once per number):
               addresses and legal descriptions its shape names, the flag a
               product applies hard limit 15 by; the areas as stated, and in
               hectares
+              the consideration as stated carries its own flag
+              (`consideration_names_address`), and a party's printed status
+              (`status_names_address`)
   rationale   the Background's own list items and its sentences naming a
               test or criterion, as stated, whole, with
               `rationale_names_address` where one names an address
@@ -64,7 +67,7 @@ NOTIFICATION_PROFILE = "oio-standing-consent-notification"
 #: each profile's own version (25 November 2026: the older bold-cell layout; the notification had been cited as 2 while
 #: profiles.jsonl held only its version 1)
 PROFILE_VERSION = {DECISION_PROFILE: 3, NOTIFICATION_PROFILE: 2}
-READER = "registers.overseas_investment.read 4"   # 4: each profile cited at its own version (25 Nov 2026)
+READER = "registers.overseas_investment.read 5"   # 5: the flags count every street the check finds; the consideration and a party's status flagged (30 Nov 2026); 4: each profile cited at its own version (25 Nov 2026)
 KEY_PREFIX = "overseas_investment/decision"
 BASE = "https://www.linz.govt.nz"
 PATH = "/our-work/overseas-investment-regulation/decisions"
@@ -132,6 +135,15 @@ _LEGAL_ONE = (r"(?:Part\s+|Pt\s+)?(?:Lots?|Sections?|Secs?|Allotments?|DPs?|SOs?
               r"(?=[\w/]*\d|[IVXL]+\b)[\w/]+(?:\s*(?:,|and|&)\s*(?=[\w/]*\d|[IVXL]+\b)[\w/]+)*")
 LEGAL = re.compile(rf"\b{_LEGAL_ONE}(?:,?\s+(?:and\s+|on\s+|of\s+|in\s+)?{_LEGAL_ONE})*")
 
+# a house number before a street word: the shape check.py looks for, which the withholding's two miss in places
+_HOUSE_NUM = r"\d{1,4}[A-Za-z]?(?:\s*[-/]\s*\d{1,4}[A-Za-z]?)?"
+_STREET_WORD = (r"(?:Street|St|Road|Rd|Avenue|Ave|Drive|Dr|Place|Pl|Crescent|Cres|Terrace|Tce|Lane|Way|Parade|Highway|Hwy|"
+                r"Grove|Close|Court|Ct|Rise|Quay|Square|Boulevard|Esplanade|Mews|Heights|Glade|Row|Promenade|Strand|Mall)")
+_NOT_A_HOUSE = "".join(f"(?<!{re.escape(w)} )" for w in ("Highway", "Hwy", "SH", "No", "No.", "Act", "Regulations",
+                                                         "Section", "Schedule", "Part", "Clause", "s", "ss", "RD"))
+HOUSE = re.compile(rf"(?<![\w/.-]){_NOT_A_HOUSE}{_HOUSE_NUM},?\s+(?:[A-Z][\w'’.-]*\s+){{1,4}}{_STREET_WORD}\b"
+                    rf"(?!\s+(?:Limited|Ltd|Incorporated|Inc)\b)")
+
 
 def clean(s: str) -> str:
     return _SPACE.sub(" ", html.unescape(_TAG.sub(" ", s or ""))).replace(" ,", ",").replace(" .", ".").strip()
@@ -170,6 +182,15 @@ def withhold_addresses(text: str):
     out = LEGAL.sub(legal, text)
     out = STREET.sub(street, out)
     return out, n
+
+
+def addresses_named(text: str) -> int:
+    """How many street addresses and legal descriptions the text's shape names: those `withhold_addresses` finds, and
+    in what it leaves every one of the shape the check looks for. 0 only where none of the three shapes is there."""
+    if not text:
+        return 0
+    out, n = withhold_addresses(text)
+    return n + sum(1 for _ in HOUSE.finditer(out))
 
 
 # ── the listing ───────────────────────────────────────────────────────────────
@@ -329,7 +350,8 @@ def read_parties(cell: str, role: str, role_stated: str) -> list:
                 ("company_number", number.group(1) if number else None)] if withheld else []
         out.append({"kept": [(f, v) for f, v in kept if v],"role": role, "role_stated": role_stated, "name": None if withheld else name,
                     "withheld": withheld, "withheld_by": "the office withholds the name" if withheld else None,
-                    "status": None if withheld else p["status"], "trust": None if withheld or not trust else trust.group(1),
+                    "status": None if withheld else p["status"],
+                    "status_names_address": not withheld and bool(HOUSE.search(p["status"] or "")), "trust": None if withheld or not trust else trust.group(1),
                     "organisation": (not withheld) and is_organisation(name),
                     "company_number": None if withheld or not number else number.group(1),
                     "ownership_lines": len(lines_), "origins": origins, "shares": shares,
@@ -413,10 +435,10 @@ def read_summary(body: bytes, sha: str, slug: str, url: str = None) -> dict:
     if cons_head and not PRICE_HEADINGS.match(cons_head):
         nzd = None
     inv_stated = statement(next((v for h, v in rows if h.lower().startswith("investment")), "")) or None
-    _, n_addr = withhold_addresses(inv_stated)
+    n_addr = addresses_named(inv_stated)
     area_stated, area_ha = areas(inv_stated)
     why_ = rationale(by.get("background", ""))
-    why_addresses = sum(withhold_addresses(item)[1] for item in why_)
+    why_addresses = sum(addresses_named(item) for item in why_)
     pathway = "; ".join(x for x, _ in _lines(next((v for h, v in rows if h.lower().startswith("pathway")), ""))) or None
     cls = _CLASS.search(inv_stated or "")
     parties = []
@@ -443,7 +465,8 @@ def read_summary(body: bytes, sha: str, slug: str, url: str = None) -> dict:
         "decided_on": decided, "pathway": pathway, "investment_class": cls.group(1).lower() if cls else None,
         "investment": inv_stated, "addresses_named": n_addr, "areas_stated": area_stated, "area_ha": area_ha,
         "consideration_heading": cons_head, "consideration_stated": cons_stated, "consideration_nzd": nzd,
-        "consideration_withheld": cons_withheld, "penalty_stated": clean(by.get("retrospective penalty", "")) or None,
+        "consideration_withheld": cons_withheld, "consideration_names_address": bool(HOUSE.search(cons_stated or "")),
+        "penalty_stated": clean(by.get("retrospective penalty", "")) or None,
         "notification_number": clean(by.get("notification number", "")) or None,
         "parent_case": meta.get("oi case number") or None, "applicant_listed": listed_applicant,
         "rationale": why_, "rationale_names_address": why_addresses > 0, "headings": [h for h, _ in rows],

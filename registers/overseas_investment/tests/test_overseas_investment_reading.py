@@ -160,6 +160,21 @@ def rules(mod) -> list:
     if [p["role"] for p in n["parties"]] != ["applicant"]:
         broken.append("a consent holder is the applicant")
 
+    f = mod.read_summary(_summary([
+        ("Decision", "<strong>Consent granted</strong>"),
+        ("Investment", "Acquisition of land at 12 Invented Street described in the application"),
+        ("Consideration", "$1,000,000 and the house at 7 Invented Park Road described below"),
+        ("Vendor", "<strong>Epsilon Limited</strong> (formerly of 9 Invented Hill Lane as Old Epsilon)<br>New Zealand 100%<br>"
+                   "<strong>Zeta LLC</strong> (in receivership)<br>New Zealand 100%")]), SHA, "202600012")
+    if f["decision"]["addresses_named"] != 1:
+        broken.append("the land statement's flag counts a street the withholding's patterns leave")
+    if mod.addresses_named("at 14 Invented Creek, Inventa") != 1:
+        broken.append("a street with no street word is counted, once")
+    if not f["decision"]["consideration_names_address"] or d["consideration_names_address"]:
+        broken.append("a consideration whose shape names a street is flagged, and no other")
+    if [p["status_names_address"] for p in f["parties"] if p["role"] == "vendor"] != [True, False]:
+        broken.append("a status whose shape names a street is flagged, and no other")
+
     if mod.withhold_addresses("approximately 5 hectares at RD 5 Inventa") != ("approximately 5 hectares at RD 5 Inventa", 0):
         broken.append("a rural delivery number is not a street address")
     other = mod.read_summary(_summary(BASIC).replace(b"node--type-oi-info-release", b"node--type-page"), SHA, "z")
@@ -194,7 +209,21 @@ def test_the_withholding_of_addresses_keeps_business_words():
         assert n >= 1 and not any(ch.isdigit() for ch in out.replace("IV", "")), (a, out)
 
 
+def test_the_flag_counts_every_street_the_check_finds():
+    left = "land at 12 Invented Street described in the application"
+    assert check.STREET.search(left) and read.withhold_addresses(left)[1] == 0, "where the two patterns disagreed"
+    assert read.addresses_named(left) == 1
+    for a in ("Lot 2 DP 1234 and land at 12 Invented Street described there", "at 3A Invented Hill Lane under lease"):
+        assert read.addresses_named(a) > 0, a
+    for k in ("acquiring 100% of the shares in Invented Limited", "up to 15 developments in Auckland", "", None):
+        assert read.addresses_named(k) == 0, k
+    assert read.addresses_named("at 14 Invented Creek, Inventa") == 1, "what the withholding finds is counted once"
+
+
 MUTANTS = {
+    "the check's street not counted": ("    return n + sum(1 for _ in HOUSE.finditer(out))", "    return n"),
+    "the consideration not flagged": ('"consideration_names_address": bool(HOUSE.search(cons_stated or ""))', '"consideration_names_address": False'),
+    "a status not flagged": ('"status_names_address": not withheld and bool(HOUSE.search(p["status"] or ""))', '"status_names_address": False'),
     "a withheld name kept": ('        withheld = bool(WITHHELD.search(name))\n', '        withheld = False\n'),
     "origins dropped under a withheld name": ('"origins": origins, "shares": shares,',
                                               '"origins": None if withheld else origins, "shares": shares,'),
