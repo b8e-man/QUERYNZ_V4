@@ -43,7 +43,7 @@ import urllib.error
 
 from support import modelclient
 from products.board import catalogue as cat
-from products.board import db, dossier, panes, people, search
+from products.board import db, dossier, links_view, panes, people, search
 
 URL = os.environ.get("QV4_CHAT_URL") or "http://127.0.0.1:8060/v1/chat/completions"
 MODEL = os.environ.get("QV4_CHAT_MODEL") or "qwen4exp"
@@ -489,14 +489,20 @@ def cited_refs(answer: str) -> list:
 
 
 def resolver(conn):
-    """ref -> True where it names a row of a published view the catalogue knows."""
+    """ref -> the row's own view:key where it names a row of a published view the catalogue knows, else None. A ref of the links
+    tables (a coupled donor's part, "#1") is the row pub.names says it stands on."""
     held = db.pub_views(conn)
     memo = {}
 
-    def known(ref: str) -> bool:
+    def known(ref: str):
         if ref not in memo:
             view, _, key = ref.partition(":")
-            memo[ref] = view in cat.BY_NAME and view in held and search.row(conn, view, key) is not None
+            memo[ref] = ref if view in cat.BY_NAME and view in held and search.row(conn, view, key) is not None else None
+            if memo[ref] is None and "#" in key:
+                # cited with the view before the key, or with the register, as the links tables write it
+                named = links_view.named_row(conn, f"{cat.BY_NAME[view].register}:{key}" if view in cat.BY_NAME else ref)
+                if named and named[0] in held and search.row(conn, *named) is not None:
+                    memo[ref] = f"{named[0]}:{named[1]}"
         return memo[ref]
     return known
 
@@ -516,7 +522,8 @@ def parts(answer: str, known) -> list:
         for p in pieces:
             one = ONE.match(p)
             ref = f"{one.group(1)}:{one.group(2)}"
-            out.append({"c": ref, "href": panes.href("", [ref])} if known(ref) else {"x": ref})
+            hit = known(ref)
+            out.append({"c": ref, "href": panes.href("", [hit if isinstance(hit, str) else ref])} if hit else {"x": ref})
         at = m.end()
     if at < len(answer or ""):
         out.append({"t": answer[at:]})

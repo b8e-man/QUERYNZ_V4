@@ -179,3 +179,28 @@ def test_an_entity_s_merged_causes_cite_the_latest_filing_never_one_not_in_the_l
     lifted = next(e for e in people.fold(None, g)["edges"] if e["a"] == "entity:G1")
     assert lifted["cite"] == "directors:" + D2 and [r[2] for r in lifted["rows"]] == ["directors:" + D1, "directors:" + D2]
     assert people.filing({"row": {"in_latest": None, "last_file": None}}) > people.filing({"row": {"in_latest": False, "last_file": "z"}})
+
+
+def test_a_coupled_donors_part_ref_is_read_through_the_names_table(monkeypatch):
+    """Ruling 73: one person of a coupled donation is `<donor ref>#<n>`; the row is the donor's."""
+    from products.board import catalogue as cat, chat, db, links_view, search, server
+    names = {"party_returns:k/A/1#1": ("party_return_donors", "k/A/1"), "parliament:q1#asker": ("parliament_written_questions", "q1"),
+             "party_returns:gone#1": ("no_such_view", "gone")}
+    rows = {("party_return_donors", "k/A/1"): {"key": "k/A/1"}, ("parliament_written_questions", "q1"): {"key": "q1"}}
+    monkeypatch.setattr(db, "has_relation", lambda conn, schema, name: True)
+    monkeypatch.setattr(db, "rows", lambda conn, sql, params=(): [dict(zip(("view", "key"), names[params[0]]))] if params[0] in names else [])
+    monkeypatch.setattr(db, "pub_views", lambda conn: {"party_return_donors", "parliament_written_questions"})
+    monkeypatch.setattr(search, "row", lambda conn, view, key: rows.get((view, key)))
+    monkeypatch.setattr(links_view, "view_for", lambda conn, register, key: next((v for v in cat.views_of(register) if (v.name, key) in rows), None))
+    resolve = server.resolver(None)
+    for ref, (view, key) in list(names.items())[:2]:
+        v, r = resolve(ref)
+        assert (v.name, r["key"]) == (view, key)
+    assert resolve("party_returns:k/A/1")[1] == {"key": "k/A/1"}, "a ref the names table lacks is found by its register"
+    assert resolve("party_returns:k/A/9#1") is None
+    known = chat.resolver(None)
+    for cited in ("party_returns:k/A/1#1", "party_return_donors:k/A/1#1", "party_return_donors:k/A/1"):
+        assert known(cited) == "party_return_donors:k/A/1", cited
+    assert known("party_return_donors:k/A/9#1") is None and known("party_returns:gone#1") is None
+    part, = chat.parts("[party_returns:k/A/1#1]", known)
+    assert part["c"] == "party_returns:k/A/1#1" and part["href"].endswith("party_return_donors%3Ak%2FA%2F1")

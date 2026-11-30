@@ -125,9 +125,13 @@ def resolver(conn):
     def resolve(ref: str):
         if ref in cache:
             return cache[ref]
-        register, key = links_view.split_ref(ref)
-        v = links_view.view_for(conn, register, key) if register else None
-        r = search.row(conn, v.name, key) if v else None
+        named = links_view.named_row(conn, ref)
+        if named:
+            v, r = cat.BY_NAME[named[0]], search.row(conn, *named)
+        else:
+            register, key = links_view.split_ref(ref)
+            v = links_view.view_for(conn, register, key) if register else None
+            r = search.row(conn, v.name, key) if v else None
         cache[ref] = (v, r) if r else None
         return cache[ref]
     return resolve

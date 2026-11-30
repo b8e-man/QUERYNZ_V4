@@ -33,6 +33,16 @@ def view_for(conn, register: str, key: str):
     return None
 
 
+def named_row(conn, r: str):
+    """(view name, key) of the row `pub.names` says a ref stands on, or None. A row naming two people is linked once per person,
+    its ref the row's with the person's part after "#" (a coupled donor's "#1", a written question's "#asker"), so the ref's
+    own text is not always the row's key."""
+    if not db.has_relation(conn, "pub", "names"):
+        return None
+    got = db.rows(conn, "select view, key from pub.names where ref = %s limit 1", (r,))
+    return (got[0]["view"], str(got[0]["key"])) if got and got[0]["view"] in cat.BY_NAME else None
+
+
 def built(conn) -> bool:
     return db.has_relation(conn, "pub", "links")
 
