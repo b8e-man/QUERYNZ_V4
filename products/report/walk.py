@@ -725,8 +725,9 @@ def link_item(conn, l: dict, cache: dict, allowed: set, skipped: list, via: str 
         return None
     if not listable(v, r):
         return None   # a per-category expense line: the named route's filter holds for a link too (totals and money outside the total only)
-    ev, e = rows.entity_of(conn, v, r)
-    it = item(v, r, rows.title(ev, e) if e else None, via=via or l["this"], rule=l["rule"], evidence=l.get("evidence"),
+    sits_on = rows.entities_of(conn, v, r)
+    ev, e = sits_on[0] if sits_on else (None, None)
+    it = item(v, r, rows.entities_title(sits_on), via=via or l["this"], rule=l["rule"], evidence=l.get("evidence"),
               watch=l.get("watch") or [], decision=l.get("decision"), **({"path": l["path"]} if l.get("path") else {}))
     if e:
         it["entity"] = item(ev, e)
@@ -936,7 +937,7 @@ def officers_named(conn, officers: list, allowed: set, skipped: list) -> list:
 def _officer_row(conn, ref: str, o: dict, mref: str, reason: str, rule: str, link: dict | None, allowed: set, skipped: list, cache: dict,
                  seen: set, count: dict, out: list) -> None:
     """One row reached from a followed officer (a row of the officer's group,
-    or one a near link of the officer's reaches): the row, its entity once,
+    or one a near link of the officer's reaches): the row, each entity it sits on once,
     and the notices on a company; all near with `reason` and `rule`; a
     near-linked row carries the link's evidence too."""
     hit = resolve(conn, mref, cache)
@@ -948,7 +949,8 @@ def _officer_row(conn, ref: str, o: dict, mref: str, reason: str, rule: str, lin
         return
     if (mv.name in ROLE_VIEWS and not current_role(mr)) or not listable(mv, mr):
         return
-    ev, e = rows.entity_of(conn, mv, mr)
+    sits_on = rows.entities_of(conn, mv, mr)
+    ev, e = sits_on[0] if sits_on else (None, None)
     if e and rows.ref_of(ev, str(e[ev.key_col])) == ref:
         return   # the officer's row on the start itself is already listed
     if count["rows"] >= LIMITS["officer_rows"]:
@@ -956,12 +958,12 @@ def _officer_row(conn, ref: str, o: dict, mref: str, reason: str, rule: str, lin
         return
     count["rows"] += 1
     extra = dict(link, near_link=True) if link else {}
-    it = near(item(mv, mr, rows.title(ev, e) if e else None, via=o["ref"], through=o["ref"], depth=1, **extra), reason, rule)
+    it = near(item(mv, mr, rows.entities_title(sits_on), via=o["ref"], through=o["ref"], depth=1, **extra), reason, rule)
     out.append(it)
-    if e:
+    for ev, e in sits_on:
         eref = rows.ref_of(ev, str(e[ev.key_col]))
         if eref in seen:
-            return
+            continue
         seen.add(eref)
         eit = near(item(ev, e, via=it["ref"], through=o["ref"], hop=it["dates"], depth=1, **({"near_link": True} if link else {})), reason, rule)
         out.append(eit)
@@ -1188,8 +1190,7 @@ def walk(conn, ref: str, allowed: set, depth: int = 2, buckets=None, chain_depth
         return {"found": False, "why": f"{ref}: no published row has this ref"}
     sv, sr = hit
     skipped = []
-    sev, se = rows.entity_of(conn, sv, sr)
-    out = {"found": True, "start": item(sv, sr, rows.title(sev, se) if se else None), "settings": dict(SETTINGS), "limits": dict(lim), "skipped": skipped,
+    out = {"found": True, "start": item(sv, sr, rows.entities_title(rows.entities_of(conn, sv, sr))), "settings": dict(SETTINGS), "limits": dict(lim), "skipped": skipped,
            "members": [], "confirmed": [], "near": [], "entities": [], "roles": [], "pointing": [], "second": [], "named": [], "hubs": [],
            "officers": [], "office": [], "chain": [], "beside": [], "chain_stats": {}, "related": [],
            "officers_followed": 0, "officers_omitted": 0, "officers_omitted_current": 0, "officers_listed": None, "officers_suppressed": 0, "office_companies": 0, "office_listed": 0}
@@ -1208,6 +1209,7 @@ def walk(conn, ref: str, allowed: set, depth: int = 2, buckets=None, chain_depth
     subject_person = sk == "person" or bool(g.get("via"))   # a filed row walking a person's group is graded as a person's walk
     member_refs = [ref] + [r for r in g["rows"] if r != ref]      # the start first: its own entity is confirmed whatever other member reaches it
     members = set(member_refs)
+    others = []
     for mref in member_refs:
         mhit = resolve(conn, mref, cache)
         if not mhit:
@@ -1218,16 +1220,17 @@ def walk(conn, ref: str, allowed: set, depth: int = 2, buckets=None, chain_depth
             continue
         if mref != ref and not listable(mv, mr):
             continue
-        ev, e = rows.entity_of(conn, mv, mr)
-        it = item(mv, mr, rows.title(ev, e) if e else None, via=None if mref == ref else ref)
+        sits_on = rows.entities_of(conn, mv, mr)
+        it = item(mv, mr, rows.entities_title(sits_on), via=None if mref == ref else ref)
         if g["contested"] and mref != ref:
             near(it, NEAR_CONTESTED_GROUP)
         out["members"].append(it)
-        if e:
+        for n, (ev, e) in enumerate(sits_on):
             eit = item(ev, e, via=mref, hop=it["dates"])
             if it["grade"] == "near":
                 near(eit, it["reason"])
-            out["entities"].append(eit)
+            # the other companies of one notice wait behind every member's own entity, so a notice of sixty takes no other's place
+            (others if n else out["entities"]).append(eit)
         # a member row with child rows of its own (an interests return and its declarations) is its own entity: the subject's own filing
         if mv.name in ROLES_ON and mv.kind != "organisation":
             eit = item(mv, mr, via=None if mref == ref else ref, hop=it["dates"])
@@ -1291,6 +1294,7 @@ def walk(conn, ref: str, allowed: set, depth: int = 2, buckets=None, chain_depth
             out["named"].append(nit)
     if joined_omitted:
         out["roles"].append({"omitted": joined_omitted, "view": NAME_JOIN_TO[0][0], "via": ref})
+    out["entities"] += others
     # 3. each entity: the register's own rows on it, rows pointing at it, its own links (one step)
     seen_entities, expanded = {}, 0
     for eit in out["entities"]:   # each once; a confirmed copy is kept over a near one, whichever member reached it first

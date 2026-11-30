@@ -278,20 +278,33 @@ def locate(conn, ref: str) -> tuple:
     return None, None
 
 
-def entity_of(conn, v: cat.View, r: dict) -> tuple:
-    """The row this row sits on (a role's company, a donation's return, a
-    practitioner's notice), or (None, None). The join is on the parent's key
-    unless the view names another column (`entity_col`: a notice number, which
-    several company rows of one notice share; the first is taken)."""
+ENTITIES = 200   # rows one row sits on (a notice's companies: 61 at most, 30 November 2026)
+
+
+def entities_of(conn, v: cat.View, r: dict) -> list:
+    """[(view, row)]: every row this row sits on (a role's company, a donation's
+    return, a practitioner's notice). The join is on the parent's key unless
+    the view names another column (`entity_col`: a notice number, which every
+    company row of one notice carries: each is listed)."""
     if not v.entity:
-        return None, None
+        return []
     ev, col = v.entity
     key = r.get(col)
     if not key:
-        return None, None
+        return []
     if v.entity_col and v.entity_col != cat.BY_NAME[ev].key_col:
-        got = rows_where(conn, ev, v.entity_col, key, 1)[1]
-        e = got[0] if got else None
+        got = rows_where(conn, ev, v.entity_col, key, ENTITIES)[1]
     else:
-        e = row(conn, ev, key)
-    return (cat.BY_NAME[ev], e) if e else (None, None)
+        got = [row(conn, ev, key)]
+    return [(cat.BY_NAME[ev], e) for e in got if e]
+
+
+def entity_of(conn, v: cat.View, r: dict) -> tuple:
+    """The first row this row sits on, or (None, None)."""
+    got = entities_of(conn, v, r)
+    return got[0] if got else (None, None)
+
+
+def entities_title(entities: list) -> str | None:
+    """The titles of the rows a row sits on, each once, or None where it sits on none."""
+    return "; ".join(dict.fromkeys(title(ev, e) for ev, e in entities)) or None

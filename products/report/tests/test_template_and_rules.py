@@ -213,7 +213,7 @@ def test_the_builder_passes_a_raised_limit_and_the_walk_lists_and_expands_to_it(
     monkeypatch.setattr(walk, "resolve", lambda conn, ref, cache: (tpl.cat.BY_NAME[rows_[ref][0]], rows_[ref][1]) if ref in rows_ else None)
     monkeypatch.setattr(walk, "group_of", lambda conn, ref: {"built": True, "why": "", "group_id": 1, "contested": False, "settings": None, "rows": list(rows_),
                                                            "size": 50, "omitted": 0})
-    monkeypatch.setattr(walk.rows, "entity_of", lambda conn, v, r: (tpl.cat.BY_NAME["companies"], {"key": r["entity_key"], "name": r["entity_key"], "status": "Registered"}))
+    monkeypatch.setattr(walk.rows, "entities_of", lambda conn, v, r: [(tpl.cat.BY_NAME["companies"], {"key": r["entity_key"], "name": r["entity_key"], "status": "Registered"})])
     none = {"built": True, "omitted": 0, "confirmed": [], "near": [], "related": []}
     monkeypatch.setattr(walk, "links_of", lambda conn, refs: {k: (list(v) if isinstance(v, list) else v) for k, v in none.items()})
     for f in ("named_rows", "roles_on", "pointing_at", "number_joined"):

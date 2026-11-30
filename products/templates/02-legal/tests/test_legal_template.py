@@ -510,6 +510,9 @@ def test_a_prohibition_confirmed_is_red_near_amber_revoked_never_counted():
 def test_a_practitioners_own_appointments_are_named_and_blocked_from_a_company():
     f = rule("practitioner_roles")(report(gazette=[LIQUIDATOR]))
     assert f["status"] == "fired" and f["citations"] == (LIQUIDATOR["ref"],) and "liquidator in 1" in f["text"]
+    assert "a company the notice cited names" in f["text"]
+    named = rule("practitioner_roles")(report(gazette=[dict(LIQUIDATOR, entity_title="ACME LIMITED; BETA LIMITED")]))
+    assert "of ACME LIMITED; BETA LIMITED (published 3 March 2021)" in named["text"]
     assert rule("practitioner_roles")(report(gazette=nearly(LIQUIDATOR)))["scope"] == "near"
     assert rule("practitioner_roles")(report())["status"] == "clear"
     assert rule("practitioner_roles")(company())["status"] == "blocked"

@@ -101,8 +101,7 @@ never red.
   (`the-catalogue-does-not-know-gazette-possessions`)
 - **One liquidator across a group's failures.** A liquidation notice
   publishes a count of its liquidators; a liquidator's row names its
-  notice, not its company. `practitioner-repeat` is blocked.
-  (`a-liquidator-row-does-not-name-its-company`)
+  notice and every company of that notice. `practitioner-repeat` is blocked.
 - **Every company of a busy director.** The walk lists 40 companies and
   reads the notices, offices and officers of 12; past those the checks that
   need them block and `walk-coverage` fires. A professional director's

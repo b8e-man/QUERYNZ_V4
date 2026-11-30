@@ -105,3 +105,43 @@ def test_an_expense_row_is_a_dated_figure_with_money_formatted():
          "period_start": dt.date(2020, 7, 1), "period_end": dt.date(2020, 9, 30)}
     assert rows.statement(v, r) == "Mark Mitchell · Grand Total: $8,323.28, a member's expenses as released for the period"
     assert rows.dates(v, r)["text"] == "from 1 July 2020; to 30 September 2020"
+
+
+def test_a_liquidators_row_names_every_company_of_its_notice(monkeypatch):
+    from products.report import catalogue as cat, rows, walk
+    v = cat.BY_NAME["gazette_liquidators"]
+    r = {"key": "gazette/2021-al9/liquidator/1", "notice": "2021-al9", "name": "Jane Mary DOE", "role": "Liquidator", "companies": 2}
+    companies = [{"key": f"gazette/2021-al9/company/{n}", "notice": "2021-al9", "company": c, "register_key": f"companies/{n}"}
+                 for n, c in enumerate(("ACME LIMITED", "BETA LIMITED"), 1)]
+    asked = []
+
+    def where(conn, view, column, value, limit, order=None):
+        asked.append((view, column, value))
+        got = [c for c in companies if c[column] == value][:limit]
+        return len(got), got
+    monkeypatch.setattr(rows, "rows_where", where)
+    got = rows.entities_of(None, v, r)
+    assert [e["company"] for _, e in got] == ["ACME LIMITED", "BETA LIMITED"] and asked == [("gazette_liquidations", "notice", "2021-al9")]
+    assert rows.entity_of(None, v, r) == got[0] and rows.entities_of(None, v, dict(r, notice=None)) == []
+    assert rows.entities_title(got) == "ACME LIMITED; BETA LIMITED" and rows.entities_title([]) is None
+    assert "named in the Gazette notice on ACME LIMITED; BETA LIMITED" in walk.item(v, r, rows.entities_title(got))["statement"]
+
+
+def test_a_practitioners_report_lists_each_company_of_a_notice_after_the_other_entities(monkeypatch):
+    from products.report import catalogue as cat, rows, walk
+    v, n = cat.BY_NAME["gazette_liquidators"], {}
+    for k in ("a", "b"):
+        n[f"gazette:{k}/liquidator/1"] = {"key": f"{k}/liquidator/1", "notice": k, "name": "Jane Mary DOE", "role": "Liquidator"}
+    companies = [{"key": f"{k}/company/{i}", "notice": k, "company": f"CO {k} {i} LIMITED"} for k in ("a", "b") for i in (1, 2)]
+    monkeypatch.setattr(walk, "resolve", lambda conn, ref, cache: (v, n[ref]) if ref in n else None)
+    monkeypatch.setattr(walk, "group_of", lambda conn, ref: {"built": True, "why": "", "group_id": 1, "contested": False, "settings": None,
+                                                           "rows": list(n), "size": 2, "omitted": 0})
+    monkeypatch.setattr(rows, "rows_where", lambda conn, view, col, val, limit=0, order=None: (2, [c for c in companies if c["notice"] == val]))
+    monkeypatch.setattr(walk, "links_of", lambda conn, refs: {"built": True, "omitted": 0, "confirmed": [], "near": [], "related": []})
+    for f in ("named_rows", "roles_on", "pointing_at", "number_joined"):
+        monkeypatch.setattr(walk, f, lambda *a, **k: [])
+    monkeypatch.setattr(walk, "name_joined", lambda *a, **k: ({}, 0))
+    monkeypatch.setattr(walk, "flag_people", lambda conn, people: None)
+    w = walk.walk(None, "gazette:a/liquidator/1", {"gazette_liquidators", "gazette_liquidations"})
+    assert [e["title"] for e in w["entities"]] == ["CO a 1 LIMITED", "CO b 1 LIMITED", "CO a 2 LIMITED", "CO b 2 LIMITED"]
+    assert w["start"]["entity_title"] == "CO a 1 LIMITED; CO a 2 LIMITED"

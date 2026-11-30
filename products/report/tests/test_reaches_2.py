@@ -41,7 +41,7 @@ def canned(monkeypatch, near_links=True):
                                                             "confirmed": [{"this": SU, "other": CONFIRMED_D, "rule": "full-name@1", "evidence": None, "grade": "confirmed", "reason": None, "watch": [], "decision": None}],
                                                             "near": [{"this": SU, "other": ROBERTON_D, "rule": "name-only@1", "evidence": {"name": "wenfeng su"}, "grade": "near",
                                                                       "reason": "the names match and nothing else is shared", "watch": [], "decision": None}] if near_links else []})
-    monkeypatch.setattr(walk.rows, "entity_of", lambda conn, v, r: (cat.BY_NAME["companies"], ROWS["companies:" + r["entity_key"]][1]) if v.entity and r.get("entity_key") else (None, None))
+    monkeypatch.setattr(walk.rows, "entities_of", lambda conn, v, r: [(cat.BY_NAME["companies"], ROWS["companies:" + r["entity_key"]][1])] if v.entity and r.get("entity_key") else [])
     monkeypatch.setattr(walk, "pointing_at", lambda conn, ev, e, allowed, skipped: [walk.item(cat.BY_NAME["gazette_liquidations"], LIQ, "ROBERTON LIMITED", via=ROBERTON)] if e["key"] == "companies/2" else [])
 
 

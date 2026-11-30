@@ -55,8 +55,9 @@ that would lift it is named.
   (full-name confirmed, name-only near); an annulled one is withheld. The
   check clears only when the links are built and every link was read.
 - **Which company a liquidator was appointed to.** A practitioner's own
-  appointments are listed, each citing its notice, but the row does not
-  name the company. (`a-liquidator-row-does-not-name-its-company`) A
+  appointments are listed, each naming every company of its notice; where
+  a notice names several, the notice does not say which liquidator is
+  whose, and a notice with no liquidation row names none. A
   company's own insolvency appointments are also read from the companies
   file (`pub.company_insolvencies`, since 2 November 2026): each
   liquidator, receiver or administrator by name with the day appointed,

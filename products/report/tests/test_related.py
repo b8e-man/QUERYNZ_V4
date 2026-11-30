@@ -61,10 +61,10 @@ def fake(monkeypatch):
             return len(got), got
         return 0, []
 
-    def entity_of(conn, v, r):
+    def entities_of(conn, v, r):
         if v.name == "directors":
-            return by_ref[f"companies:{r['entity_key']}"]
-        return None, None
+            return [by_ref[f"companies:{r['entity_key']}"]]
+        return []
 
     def group_of(conn, ref):
         rows_ = [f"companies:{DIRECTORS[0]['key']}", f"companies:{DIRECTORS[2]['key']}"] if ref in (f"companies:{DIRECTORS[0]['key']}",) else [ref]
@@ -73,7 +73,7 @@ def fake(monkeypatch):
     monkeypatch.setattr(walk.db, "rows", db_rows)
     monkeypatch.setattr(walk.db, "has_relation", lambda conn, schema, name: True)
     monkeypatch.setattr(walk.rows, "locate", lambda conn, ref: by_ref.get(ref, (None, None)))
-    monkeypatch.setattr(walk.rows, "entity_of", entity_of)
+    monkeypatch.setattr(walk.rows, "entities_of", entities_of)
     monkeypatch.setattr(walk.rows, "rows_where", lambda *a, **k: (0, []))
     monkeypatch.setattr(walk, "rows_where", rows_where)
     monkeypatch.setattr(walk, "group_of", group_of)

@@ -830,8 +830,9 @@ def practitioner_roles(report):
     nearby = [it for it in live if it["grade"] == "near"]
     if conf:
         return flag("practitioner-roles", V, "fired", "info",
-                    f"named as liquidator in {len(conf)} Gazette notice(s): " + "; ".join(f"{it['title']} ({it['dates']['text']})" for it in conf[:EXAMPLES])
-                    + "; the companies are named in each notice cited", citations=tuple(it["ref"] for it in conf))
+                    f"named as liquidator in {len(conf)} Gazette notice(s): "
+                    + "; ".join(f"{it['title']} of {it.get('entity_title') or 'a company the notice cited names'} ({it['dates']['text']})"
+                                for it in conf[:EXAMPLES]), citations=tuple(it["ref"] for it in conf))
     if nearby:
         return flag("practitioner-roles", V, "fired", "info",
                     f"{len(nearby)} Gazette liquidator appointment(s) under a name near the person's; a namesake's until confirmed",
