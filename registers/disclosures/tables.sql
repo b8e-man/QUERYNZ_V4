@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS disclosures.declarations (
     regime                 text NOT NULL,                       -- over-20000-from-2023 | over-30000-2011-2022 | over-20000-2008-2010
     threshold              integer NOT NULL,                    -- the regime's floor in dollars
     section                text NOT NULL,                       -- the heading the table sits under, as printed
-    party                  text,                                -- the registered party (keys.parties); NULL when unresolved
+    party                  text,                                -- the registered party (keys.parties, else pub.party_labels on the day); NULL when unresolved
     party_label            text NOT NULL,                       -- the party as the Commission prints it
     party_basis            text NOT NULL,
     donor_name             text NOT NULL,                       -- the donor as the Commission prints it

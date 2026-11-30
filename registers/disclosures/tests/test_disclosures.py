@@ -10,7 +10,7 @@ import re
 import pytest
 
 from support import db, lane, rowcontract, sample
-from registers.disclosures import capture, check, listing, read, reconcile
+from registers.disclosures import capture, check, listing, load, read, reconcile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 LANE = os.path.join(REPO, "registers", "disclosures")
@@ -272,6 +272,41 @@ def test_the_read_job_reads_on_the_worker_s_card_and_never_the_default(monkeypat
     assert read.main(["--scan", "a" * 64]) == 0
     assert (seen[0]["url"], seen[0]["model"]) == ("http://127.0.0.1:8101/v1/chat/completions", "glm-ocr")
     assert seen[0]["page_reader"] is True
+
+
+def _filed(label, party=None, received="2023-09-18", given=None, basis="unresolved"):
+    return {"filed": {"party": party, "party_label": label, "party_basis": basis, "received_on": received, "given_on": given}}
+
+
+def test_an_unresolved_party_takes_the_parties_lane_s_registration_on_the_day():
+    labels = {("ONE Party", "2020-09-18"): "NewZeal", ("ACT New Zealand", "2023-09-18"): "Another"}
+    rows = [_filed("ONE Party", received="2020-09-18"), _filed("ONE Party", received=None, given="2020-09-18"),
+            _filed("ONE Party", received="2024-01-01"), _filed("Gone Party"),
+            _filed("ACT New Zealand", "ACT New Zealand", basis="exact")]
+    assert load.by_label(rows, labels) == 2
+    assert [r["filed"]["party"] for r in rows] == ["NewZeal", "NewZeal", None, None, "ACT New Zealand"]
+    assert [r["filed"]["party_basis"] for r in rows] == [load.LABEL_BASIS, load.LABEL_BASIS, "unresolved", "unresolved", "exact"]
+
+
+def test_the_labels_come_from_the_parties_lane_and_an_absent_lane_is_none():
+    class Conn:
+        def __init__(self, there):
+            self.there = there
+
+        def execute(self, q, *a):
+            rows = [(self.there,)] if "to_regclass" in q else [("ONE Party", "2020-09-18", "NewZeal")]
+            return type("C", (), {"fetchone": lambda _: rows[0], "__iter__": lambda _: iter(rows)})()
+    assert load.party_labels(Conn(None)) == {}
+    assert load.party_labels(Conn("pub.party_labels")) == {("ONE Party", "2020-09-18"): "NewZeal"}
+
+
+def test_a_party_off_the_register_and_off_the_frozen_site_is_counted_apart_and_no_other():
+    row = lambda party: {"party": party, "party_label": "x", "regime": check.COMPARED, "amount": 5.0, "given_on": "2023-01-01"}
+    out = check.compare([row("NewZeal"), row("ACT New Zealand")], {}, {})
+    assert out["off_the_register"] == {"NewZeal": 1}
+    assert [(d["party"], d["year"]) for d in out["differ"]] == [("ACT New Zealand", 2023)]
+    out = check.compare([row("NewZeal")], {("NewZeal", 2024): 1.0}, {})
+    assert out["off_the_register"] == {} and len(out["differ"]) == 2, "a party the frozen site shows is compared"
 
 
 def test_compare_buckets_by_the_day_the_party_received_the_gift():

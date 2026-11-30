@@ -42,6 +42,7 @@ COLUMNS = ("key", "document", "page", "place", "regime", "threshold", "section",
            "at_or_under_threshold", "href", "declaration_document", "form_total", "form_check", "form_reading",
            "read_from", "reader", "profile",
            "profile_version", "loaded_at", "issue")
+LABEL_BASIS = "pub.party_labels, by label and day"
 ITEM_COLUMNS = ("key", "declaration", "ordinal", "amount", "first_date", "contributor", "text")
 
 
@@ -81,6 +82,31 @@ def wipe(conn, schema: str, shared: bool = False) -> None:
     conn.execute(f"DELETE FROM {table(private_of(schema), 'donor_addresses', shared)}")
 
 
+def party_labels(conn) -> dict:
+    """(label as printed, the day YYYY-MM-DD) → the registration's name, as the parties lane published it
+    (`pub.party_labels`, which holds this lane's labels by `coalesce(received_on, given_on)`); {} where that lane has
+    published nothing here (a session's sample)."""
+    if conn.execute("SELECT to_regclass('pub.party_labels')").fetchone()[0] is None:
+        return {}
+    return {(r[0], r[1]): r[2] for r in conn.execute(
+        "SELECT label, \"on\", party_name FROM pub.party_labels WHERE party IS NOT NULL AND grain = 'day'")}
+
+
+def by_label(rows: list, labels: dict) -> int:
+    """Each row `keys.parties` left unresolved (its register is today's, so a party since cancelled or renamed is not
+    on it) takes the registration the parties lane resolved the printed label to on the filing's day. A row already
+    resolved is left as it is; a label that lane does not hold for that day stays unresolved. How many joined."""
+    n = 0
+    for row in rows:
+        f = row["filed"]
+        if f["party"] is None:
+            name = labels.get((f["party_label"], str(f["received_on"] or f["given_on"] or "")))
+            if name:
+                f["party"], f["party_basis"] = name, LABEL_BASIS
+                n += 1
+    return n
+
+
 def insert(conn, schema: str, result: read.Result, linked: dict, forms: dict, shared: bool = False) -> int:
     for item, stage, reason in result.set_aside:
         conn.execute(f"INSERT INTO {table(schema, 'set_aside', shared)} (item, stage, reason) VALUES (%s, %s, %s)",
@@ -111,6 +137,7 @@ def build(conn, schema: str, listings: list, declarations: list, aside: list, sh
                      (item, why))
     results = [read.read_listing(read_bytes(sha), sha) for sha, _ in listings]
     rows = [r for res in results for r in res.rows]
+    by_labels = by_label(rows, party_labels(conn))
     linked, files = read.join(rows, declarations)
     forms = {sha: read.form_reading(sha) for sha in set(linked.values())}
     # ruling 62: a scan whose total could not be read is set aside with its hash and pages, never queued from here;
@@ -136,7 +163,7 @@ def build(conn, schema: str, listings: list, declarations: list, aside: list, sh
             "declarations_held": len({s for s, _ in declarations}), "linked": len(linked),
             "files_not_linked": sum(1 for f in files if f[3] == "not linked by the table"),
             "collisions": sum(1 for f in files if f[3] == "collision"), "not_documents": len(aside),
-            "need_a_reading": len(needs)}
+            "need_a_reading": len(needs), "party_by_label": by_labels}
 
 
 def documents(landed: list, aside: list) -> tuple:

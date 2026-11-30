@@ -7,7 +7,10 @@
    the declarations this lane holds from the Commission's table for the
    same party and year; a difference is a card, never a silent fix. The
    frozen site reads only the 2023 regime, so the earlier regimes are
-   counted apart, not compared.
+   counted apart, not compared; so are the declarations of a party off
+   today's register that the frozen site shows no declaration of (it joins
+   only today's parties): printed by party, as their labels were before the
+   parties lane's labels joined them.
 2. The form's own total: the Commission prints the amount twice, in its
    table and on the scanned declaration. Where a page reading or the
    scan's typed text layer gives the total, the load compares the two
@@ -32,6 +35,7 @@ import glob
 import json
 import os
 
+from keys import parties
 from support import frozen as frozen_site
 import sys
 
@@ -56,13 +60,17 @@ def frozen(path: str = None) -> tuple:
 
 def compare(rows: list, frozen_by_year: dict, frozen_n: dict) -> dict:
     """rows: dicts with party, party_label, regime, amount, given_on."""
-    ours, count, earlier, unresolved = {}, {}, 0, {}
+    ours, count, earlier, unresolved, off = {}, {}, 0, {}, {}
+    shown = {p for p, _ in frozen_by_year} | set(frozen_n) | {r[0] for r in parties.REGISTERED}
     for r in rows:
         if r["regime"] != COMPARED:
             earlier += 1
             continue
         if not r.get("party"):
             unresolved[r["party_label"]] = unresolved.get(r["party_label"], 0) + 1
+            continue
+        if r["party"] not in shown:
+            off[r["party"]] = off.get(r["party"], 0) + 1
             continue
         k = (r["party"], int(str(r["given_on"])[:4]))
         ours[k] = round(ours.get(k, 0.0) + float(r["amount"]), 2)
@@ -74,7 +82,7 @@ def compare(rows: list, frozen_by_year: dict, frozen_n: dict) -> dict:
     counts = [{"party": p, "ours": count.get(p, 0), "frozen": frozen_n.get(p, 0)}
               for p in sorted(set(count) | set(frozen_n)) if count.get(p, 0) != frozen_n.get(p, 0)]
     return {"equal": equal, "differ": differ, "count_differs": counts, "earlier_regimes": earlier,
-            "unresolved_parties": unresolved}
+            "unresolved_parties": unresolved, "off_the_register": off}
 
 
 def issues(rows: list) -> list:
@@ -124,6 +132,8 @@ def verdict(rows: list, frozen_by_year: dict, frozen_n: dict, cards: str) -> tup
         lines.append(f"  count {c['party']}: ours {c['ours']}, frozen {c['frozen']}")
     for label, n in sorted(out["unresolved_parties"].items()):
         lines.append(f"  not a registered party in keys.parties: {label!r} ({n})")
+    for party, n in sorted(out["off_the_register"].items()):
+        lines.append(f"  off today's register, not on the frozen site: {party} ({n})")
     lines.append("the form's own total against the table: " + ", ".join(f"{k} {v}" for k, v in sorted(forms.items())))
     for r in rows:
         if r["form_check"] == "differs":
