@@ -7,13 +7,12 @@ the card that would lift it is named.
 
 ## What it cannot see
 
-- **A charity officer row is matched by name.** The charities section lists
-  the Charities Register's officer rows that carry a person's name, near: no
-  link joins the register's officers to any other row yet, so each is a
-  namesake's until a rule confirms it. A company's charity by business
+- **A charity officer row, by rule or by name.** The charities section lists
+  the Charities Register's officer rows that are a person's: confirmed
+  where a person rule joins one, else near by name alone, a namesake's
+  until a rule confirms it. A company's charity by business
   number is confirmed, with its officers and annual returns, the figures as
   filed and never added across returns. No flag reads them.
-  (`charity-officers-are-in-no-link-and-no-name-row`, the links lane's)
 - **The safety record.** WorkSafe's prosecutions and enforceable
   undertakings, the Commerce Commission's cases, the Financial Markets
   Authority's warnings and actions, court judgments, the Employment

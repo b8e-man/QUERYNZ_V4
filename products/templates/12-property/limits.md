@@ -90,10 +90,9 @@ own start.
   charity carries its business number reaches the charity, confirmed, with
   the trustees and annual returns the register files on it, in the
   principals section. A charity officer row that carries a principal's name
-  is listed near: no link joins the Charities Register's officers to any
-  other row yet, so each is a namesake's until a rule confirms it. No flag
-  reads them. (`charity-officers-are-in-no-link-and-no-name-row`, the links
-  lane's)
+  is listed, confirmed where a person rule joins it, else near by name
+  alone, a namesake's until a rule confirms it. No flag
+  reads them.
 - **Offices.** A registered office fifty or more companies share, or whose
   lines name an accountant, a lawyer or a formation agent, or that the
   file says is kept care of another, is a hub: a company met there means

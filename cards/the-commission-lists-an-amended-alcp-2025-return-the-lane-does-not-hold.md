@@ -1,6 +1,7 @@
 # The Commission lists an amended ALCP 2025 return the lane does not hold
 kind: finding
-state: open
+state: closed
+closed: 2026-11-30
 use-case: 1
 session: party-returns
 opened: 2026-10-19
@@ -16,3 +17,5 @@ Commission's pages are behind a challenge; no route around it). The lane
 then replaces the original on its next load with no change.
 
 30 November 2026: the archive pattern takes it; staged (15 amendments, 14 before). Not published: its 14 pages are unread and the original would show replaced. Row 8998 reads them.
+
+Published 30 November 2026: the amended return is held, read and replaces the original; its total ($366) is the original's. 15 returns replaced, 141 returns.

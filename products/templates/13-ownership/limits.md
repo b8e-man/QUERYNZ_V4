@@ -95,15 +95,14 @@ the card that would lift it is named.
   limit, 177 links unread).
 - **The securities register, the Insolvency Register, court judgments,
   financial service providers and land titles** are not held.
-- **A charity officer row is matched by name.** The charities section
-  lists the Charities Register's officer rows that carry a person's name,
-  near: no link joins the register's officers to any other row yet, so each
-  is a namesake's until a rule confirms it. A company's charity by business
+- **A charity officer row, by rule or by name.** The charities section
+  lists the Charities Register's officer rows that are a person's:
+  confirmed where a person rule joins one, else near by name alone, a
+  namesake's until a rule confirms it. A company's charity by business
   number is confirmed, with its officers and returns; a charitable trust
   holding shares of record is followed up the chain as a company (by name,
   near), and its charity's trustees are read only from a report started
   from it. No flag reads them.
-  (`charity-officers-are-in-no-link-and-no-name-row`, the links lane's)
 - **Overseas registers and trusts** are named in the not-held section's
   text, not in the shape's not-held list.
   (`the-catalogue-names-no-overseas-registers-or-trusts-as-not-held`)

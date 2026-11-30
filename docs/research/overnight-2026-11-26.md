@@ -188,3 +188,7 @@ docs/research/curation-plan.md. One line a close, the time first.
   (`links/pairs_review.py`); the insolvency capture switched on and a no-answer stop queues its load; the expense totals dug into (card). Worker restarts still owed.
 
 **30 November, ministers' expense totals (Arthur: "yes")** — 17 lines published as printed with a note, the "(26) (D)" cell read as minus 26, 4 lines withheld and named, the check passes over 17 recorded totals only (2 of them, April to June 2023, unexplained). Found while checking and fixed: ministers' names read surname-first since 1 November (2,060 lines); the 07:45 links build takes the right names.
+
+**30 November, party returns and parties published** — the amended ALCP 2025 return is held, read and replaces the original ($366 on both); all 141 returns resolve to a party, the three labels among them. Cards `the-commission-lists-an-amended-alcp-2025-return`, `three-party-labels` closed.
+
+**30 November, charity officer checks** — a confirmed charity officer row was told as none (2 of 6 real directors, a false clear); fixed in 02, 03, 04, 07, 08 (07 by the same code, not shown on a real director); template 08's bankruptcy check as the others'. Card `a-charity-officer-check` closed.

@@ -137,8 +137,7 @@ def _general_partners(report, rule, severity):
 #: the views whose rows the walk looks a person's name up from in the Charities Register (the shape's NAME_JOIN_FROM)
 NAME_LOOKED_UP = ("directors", "society_officers", "members", "candidates", "mp_interest_returns", "promoter_people", "gazette_appointments")
 CHARITY_HELD = "Charities Register officers (pub.charity_officers), looked up by the person's name"
-CHARITY_BY_NAME = ("no link joins the Charities Register's officers to any other row yet, so each is matched by name and is a namesake's "
-                   "until a rule confirms it")
+CHARITY_BY_NAME = "each is matched by name alone and is a namesake's until a rule confirms it"
 
 
 flag, items, section, all_items = contract.flag, contract.items, contract.section, contract.all_items   # noqa: F821  (bound by the loader)
@@ -972,9 +971,11 @@ def _charity_unread(report):
 
 
 def _charity_roles(report) -> list:
-    """The charity officer rows that carry the subject's name: near by name (rule same-name), never a row of another person on a
-    charity; a suppressed name is never counted."""
-    return [it for it in items(report, ("charity_officers",)) if it.get("rule") == "same-name" and not it.get("suppressed")]
+    """The charity officer rows that are the subject's: joined by a person rule (confirmed on a full name or a shared associate, near
+    on a name alone) or matched by name (rule same-name, near). A row reached through a charity is another person's on that
+    charity, and one reached through an officer is the officer's: neither is the subject's. A suppressed name is never counted."""
+    return [it for it in items(report, ("charity_officers",)) if not it.get("suppressed") and not it.get("through")
+            and not re.fullmatch(r"charities:charities/CC\d+", str(it.get("via") or ""))]
 
 
 def _company_charities(report) -> list:
@@ -997,13 +998,16 @@ def society_roles(report):
     if conf or by_name or own:
         bits = [f"officer of {len({it.get('via') or _company_of(it) for it in conf})} incorporated society(ies): "
                 + "; ".join(f"{it['statement']} ({it['dates']['text']})" for it in conf[:EXAMPLES])] if conf else []
+        joined, by_name = [it for it in by_name if it["grade"] == "confirmed"], [it for it in by_name if it["grade"] != "confirmed"]
+        bits += [f"{len(joined)} charity officer row(s) confirmed to the person by the link rules: "
+                 + "; ".join(f"{it['statement']} ({it['dates']['text']})" for it in joined[:EXAMPLES])] if joined else []
         bits += [f"{len(by_name)} charity officer row(s) carry the person's name, near: {CHARITY_BY_NAME}: "
                  + "; ".join(f"{it['statement']} ({it['dates']['text']})" for it in by_name[:EXAMPLES])] if by_name else []
         bits += [f"the company's charity by its business number: {c['statement']} ({c['dates']['text']}), {len(o)} officer row(s) on it"
                  for c, o in own[:EXAMPLES]]
         return flag("society-roles", V, "fired", "info", " | ".join(bits),
-                    citations=tuple(dict.fromkeys([it["ref"] for it in conf + by_name] + [c["ref"] for c, _ in own])),
-                    scope="subject" if conf or own else "near")
+                    citations=tuple(dict.fromkeys([it["ref"] for it in conf + joined + by_name] + [c["ref"] for c, _ in own])),
+                    scope="subject" if conf or joined or own else "near")
     if _other_start(report):
         return flag("society-roles", V, "blocked", "info", _other_start(report))
     why = _charity_unread(report)

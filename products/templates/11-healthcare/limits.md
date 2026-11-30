@@ -28,12 +28,11 @@ accepted for now; the card that would lift it is named.
   company's charity is reached by its business number, confirmed, with
   the officers and annual returns the register files on it (the figures as
   filed, newest first, never added across returns). A charity officer row
-  that carries a person's name is listed near: no link joins the
-  register's officers to any other row yet, so each is a namesake's until
-  a rule confirms it, and a rule over such a row is amber at most. A
+  that a person rule joins is confirmed; one that only carries a person's
+  name is listed near, a namesake's until a rule confirms it, and a rule
+  over such a row is amber at most. A
   charity met only by such a row is named, not walked: its returns are not
-  read. (`charity-officers-are-in-no-link-and-no-name-row`, the links
-  lane's)
+  read.
 - **A charitable trust board's trustees.** The companies register lists no
   officer on any of its 35,599 charitable trust board rows; the trustees
   are filed with the Charities Register. Started from a trust board whose

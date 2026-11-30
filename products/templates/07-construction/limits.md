@@ -87,14 +87,13 @@ never red.
   Authority's determinations (unpaid wages), the Personal Property
   Securities Register. Each has a flag that is always blocked, and the last
   section names them.
-- **A charity officer row is matched by name.** The people section lists
-  the Charities Register's officer rows that carry the person's name, near,
-  and `society-roles` cites them: no link joins the register's officers to
-  any other row yet, so each is a namesake's until a rule confirms it. A
+- **A charity officer row, by rule or by name.** The people section lists
+  the Charities Register's officer rows that are the person's, and
+  `society-roles` cites them: confirmed where a person rule joins one, else
+  near by name alone, a namesake's until a rule confirms it. A
   company's charity by business number is confirmed, with its officers and
   annual returns, the figures as filed and never added across returns. A
   holder of record's name is not looked up, so the flag blocks there.
-  (`charity-officers-are-in-no-link-and-no-name-row`, the links lane's)
 - **A lender's entry into possession, and the dated status rows.** Both are
   published (`pub.gazette_possessions`, `pub.company_states`) and unknown to
   the report's catalogue, so a template cannot name them.

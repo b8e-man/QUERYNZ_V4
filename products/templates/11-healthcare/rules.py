@@ -46,8 +46,8 @@ notices and never as one. The charity rules read
 pub.charities, pub.charity_officers and pub.charity_returns: a company's
 charity by its business number (confirmed, with the officers and returns on
 it, graded as the company is), and a charity officer row that carries a
-person's name (near: no link joins the Charities Register's officers to any
-other row yet, so a rule over such a row is amber at most). Evidence on
+person's name (confirmed where a person rule joins it, else near by name
+alone, and a rule over a near row is amber at most). Evidence on
 confirmed rows is red or amber; the same evidence reached through a near
 link is amber at most.
 Dates sit side by side; no flag joins two facts with a word of cause, none
@@ -819,8 +819,8 @@ def charity_arm(report):
                         "followed, near: the officer's and never the entity's, and a namesake's until a rule confirms it: "
                         + "; ".join(f"{_name(it)}, {it['row'].get('role') or 'officer'} of {_charity_title(it)} ({it['dates']['text']})"
                                     for it in by_name[:EXAMPLES]), citations=tuple(it["ref"] for it in by_name), scope="officer-group")
-        return flag("charity-arm", V, "fired", "info", f"{len(by_name)} charity officer row(s) carry the person's name, near: no link joins the "
-                    "Charities Register's officers to any other row yet, so each is a namesake's until a rule confirms it: "
+        return flag("charity-arm", V, "fired", "info", f"{len(by_name)} charity officer row(s) carry the person's name, near: matched by "
+                    "name alone, so each is a namesake's until a rule confirms it: "
                     + "; ".join(f"{_name(it)}, {it['row'].get('role') or 'officer'} of {_charity_title(it)} ({it['dates']['text']})"
                                 for it in by_name[:EXAMPLES]), citations=tuple(it["ref"] for it in by_name), scope="near")
     if not chars:

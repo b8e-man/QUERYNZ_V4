@@ -1,6 +1,7 @@
 # Three party labels on read returns resolve to no registration
 kind: finding
-state: open
+state: closed
+closed: 2026-11-30
 use-case: 1
 session: party-returns
 opened: 2026-10-20
@@ -35,3 +36,5 @@ as `&` (`New Zealand Outdoors and Freedom Party`). The view takes them at
 the parties lane's next load with no change there.
 
 30 November 2026: merged (299d761); the party_returns staging check shows the two Maori Party rows joined. Publishes with the amended ALCP return, after its pages are read.
+
+Published 30 November 2026: all 141 returns resolve to a registration, the three labels among them.

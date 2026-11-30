@@ -36,16 +36,15 @@ the card that would lift it is named.
   is blocked. A limited partnership's own row (status, dates) is held; its
   general and limited partners are not, so it shows no officers and says
   why. (`not-held-lacks-unincorporated-entities-and-mpi`)
-- **A charity officer row is matched by name.** No link joins the
-  Charities Register's officers to any other row yet, so a row carrying
-  the counterparty's name is near, a namesake's until a rule confirms it,
+- **A charity officer row, by rule or by name.** A row the
+  person rules join to the person (full name, shared associate) is confirmed;
+  a row carrying the counterparty's name alone is near, a namesake's until a rule confirms it,
   and the register's disqualified mark on one is amber, never red. From a
   company, its charity by business number is confirmed (an A&P
   association, a society on the companies register) with its officers and
   returns, and a mark on one of those officers is red; its directors' own
   charity rows are not read, so the mark check blocks. A holder of
   record's row is not looked up by name.
-  (`charity-officers-are-in-no-link-and-no-name-row`, the links lane's)
 - **Security over stock, crops and plant (the PPSR), land titles, the
   Insolvency Register, court judgments, MPI
   prosecutions and NAIT enforcement.** Not held; listed in the report's last

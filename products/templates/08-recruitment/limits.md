@@ -7,10 +7,10 @@ the card that would lift it is named.
 
 ## What it cannot see
 
-- **A bankruptcy.** The Gazette's 65,299 bankruptcy notices are published,
-  but no link rule joins one to a person yet. The bankruptcy check is
-  always "blocked", never clear: a blank there is not a clear.
-  (`bankruptcies-and-appointments-are-not-in-pub-names`)
+- **A bankruptcy.** A bankruptcy row is reached by the person rules
+  (full-name confirmed, name-only near); an annulled one is withheld. The
+  check clears only when the links are built and every link was read. A
+  blocked check is not a clear.
 - **A public appointment in the Gazette is matched by name.** Read since 2
   November 2026: a judge's, a Justice of the Peace's, a statutory
   manager's or an office holder's appointment that carries the subject's
@@ -21,15 +21,14 @@ the card that would lift it is named.
   Peace's town is the list's, never shown as an address.
 - **A candidate's own return.** Not joined to a person by any link rule, so
   a candidate's return of donations received is not listed. (same card)
-- **A charity officer row is matched by name.** The Charities Register is
-  read, but no link joins its officers to any other row yet, so a row
-  carrying the subject's name is near, a namesake's until a rule confirms
+- **A charity officer row, by rule or by name.** A row the
+  person rules join to the person (full name, shared associate) is confirmed;
+  a row carrying the subject's name alone is near, a namesake's until a rule confirms
   it, and the register's disqualified mark on one is amber, never red.
   From a company, its charity by business number is confirmed, with its
   officers and returns, and a mark on one of those officers is red. A
   holder of record's row is not looked up by name, so neither charity check
-  clears from one. (`charity-officers-are-in-no-link-and-no-name-row`, the
-  links lane's) Incorporated societies are read.
+  clears from one. Incorporated societies are read.
 - **The Commerce Commission's cases and the FMA's warnings.** Held but not
   published (step 5.3); that flag is blocked.
 - **An MP's declared interests and expenses.** The interests are published

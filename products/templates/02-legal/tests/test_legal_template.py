@@ -607,6 +607,12 @@ def test_the_charity_flags_read_the_register_by_name_and_by_number():
     assert "Removed as Disqualified" in f["text"] and "a namesake's until a rule confirms it" in f["text"]
     f = roles(dict(report(money=[BY_NAME]), template=READS))
     assert f["status"] == "fired" and f["severity"] == "info" and "carry the person's name, near" in f["text"] and BY_NAME["ref"] in f["citations"]
+    # a row a person rule joins (no item rule, confirmed, from the subject's own row) is the person's, never a false clear; a row met on a charity is not
+    joined = dict(BY_NAME, grade="confirmed", rule=None, reason=None)
+    f = roles(dict(report(money=[joined]), template=READS))
+    assert f["status"] == "fired" and f["scope"] == "subject" and "confirmed to the person" in f["text"] and joined["ref"] in f["citations"], f
+    beside = dict(BY_NAME, rule=None, via="charities:charities/CC9")
+    assert roles(dict(report(money=[beside]), template=READS))["status"] == "clear"
     # nothing found under the person's name: clear, naming the register it was read in
     f = marks(dict(report(), template=READS))
     assert f["status"] == "clear" and any("pub.charity_officers" in x for x in f["sources_held"]), f

@@ -81,14 +81,13 @@ that would lift it is named.
 - **Smaller shared offices.** A registered office shared by fifty or more
   companies is flagged as a hub; which companies share a smaller one is
   not listed.
-- **A charity officer row is matched by name.** No link joins the
-  Charities Register's officers to any other row yet, so a row carrying
-  the party's name is near, a namesake's until a rule confirms it, and the
+- **A charity officer row, by rule or by name.** A row the
+  person rules join to the person (full name, shared associate) is confirmed;
+  a row carrying the party's name alone is near, a namesake's until a rule confirms it, and the
   register's disqualified mark on one is amber. From a company, its charity
   by business number is confirmed with its officers and returns; its
   directors' own charity rows are not read, so the mark check blocks. A
   holder of record's row is not looked up by name.
-  (`charity-officers-are-in-no-link-and-no-name-row`, the links lane's)
 - **The Insolvency Register, the Personal Property Securities Register,
   a limited partnership's partners, financial
   service providers, sanctions lists, land titles, the Commerce

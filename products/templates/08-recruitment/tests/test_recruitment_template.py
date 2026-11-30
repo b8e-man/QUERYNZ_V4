@@ -210,9 +210,11 @@ def test_a_prohibition_gives_no_clear_when_links_went_unread_or_the_start_is_not
     assert rule("prohibition")(report())["status"] == "clear"
 
 
-def test_bankruptcy_is_blocked_while_no_link_reaches_a_bankruptcy_notice():
-    f = rule("bankruptcy")(report())
-    assert f["status"] == "blocked" and "not a clear" in f["text"]
+def test_bankruptcy_clears_only_when_the_links_are_built_and_every_link_was_read():
+    r = report()
+    assert rule("bankruptcy")(dict(r, walk=dict(r["walk"], links_built=True, links_omitted=0)))["status"] == "clear"
+    assert rule("bankruptcy")(dict(r, walk=dict(r["walk"], links_built=False)))["status"] == "blocked"
+    assert rule("bankruptcy")(dict(r, walk=dict(r["walk"], links_built=True, links_omitted=3)))["status"] == "blocked"
     b = it("gazette:gazette/2019-ab1/bankruptcy/1", "gazette_bankruptcies", title="DOE · Jane Mary", dates="1 May 2019")
     assert rule("bankruptcy")(report(gazette=[b]))["severity"] == "red"
 
@@ -276,6 +278,12 @@ def test_the_charity_flags_read_the_register_by_name_and_by_number():
     assert "Removed as Disqualified" in f["text"] and "a namesake's until a rule confirms it" in f["text"]
     f = roles(dict(report(societies=[BY_NAME]), template=READS))
     assert f["status"] == "fired" and f["severity"] == "info" and "carry the person's name, near" in f["text"] and BY_NAME["ref"] in f["citations"]
+    # a row a person rule joins (no item rule, confirmed, from the subject's own row) is the person's, never a false clear; a row met on a charity is not
+    joined = dict(BY_NAME, grade="confirmed", rule=None, reason=None)
+    f = roles(dict(report(societies=[joined]), template=READS))
+    assert f["status"] == "fired" and f["scope"] == "subject" and "confirmed to the person" in f["text"] and joined["ref"] in f["citations"], f
+    beside = dict(BY_NAME, rule=None, via="charities:charities/CC9")
+    assert roles(dict(report(societies=[beside]), template=READS))["status"] == "clear"
     # nothing found under the person's name: clear, naming the register it was read in
     f = marks(dict(report(), template=READS))
     assert f["status"] == "clear" and any("pub.charity_officers" in x for x in f["sources_held"]), f

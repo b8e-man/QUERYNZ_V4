@@ -60,15 +60,14 @@ the card that would lift it is named.
   (`a-contested-groups-near-row-can-make-the-start-rows-own-company-near`)
 - **Current roles first.** A section lists newest first; it cannot put
   current roles first. (`a-section-cannot-put-current-roles-first`)
-- **A charity officer row is matched by name.** No link joins the
-  Charities Register's officers to any other row yet, so a row carrying
-  the person's name is near, a namesake's until a rule confirms it; the
+- **A charity officer row, by rule or by name.** A row the
+  person rules join to the person (full name, shared associate) is confirmed;
+  a row carrying the person's name alone is near, a namesake's until a rule confirms it; the
   register's disqualified mark on one is amber, never red. From a company,
   its charity by business number is confirmed and a mark on an officer of
   it is red; its directors' own charity rows are not read, so that check
   blocks. A holder of record's row is not looked up by name, so neither
   charity check clears from one.
-  (`charity-officers-are-in-no-link-and-no-name-row`, the links lane's)
 - **The Insolvency Register, court judgments, the
   limited partnerships register (a partnership's partners), financial
   service providers, sanctions lists, land titles, the Commerce
