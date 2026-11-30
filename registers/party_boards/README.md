@@ -12,7 +12,7 @@ the Money site and nothing enters the links until Arthur rules.
 | --- | --- |
 | `spec.md` | the five lines |
 | `profile-proposed.jsonl` | the document profile `party-website-board-page` v1: every site's shapes (address, the heading that opens the board, the markup of a name and a role, what closes it), the refusal markers; the integrator appends it to `support/profiles/profiles.jsonl` |
-| `capture.py` | the manifest, the window (2017 onward, ruling 71), copying by hash |
+| `capture.py` | the party-boards manifest and the three addresses read from the whole-site capture (ruling 182), the window (2017 onward, ruling 71), copying by hash |
 | `page.py` | a page's bytes (gzip, zstandard; the Archive's toolbar cut) as lines with their markup |
 | `read.py` | the reading, run from the profile's shapes; no site's shape lives in code |
 | `load.py`, `tables.sql`, `publish.sql` | the build, the tables, `pub.party_board_roles` and `pub.party_board_pages` |

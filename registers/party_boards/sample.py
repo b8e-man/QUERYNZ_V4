@@ -22,7 +22,7 @@ from registers.party_boards import load as L  # noqa: E402
 
 
 def fill(conn, schema: str, items: list) -> int:
-    caps = capture.manifest()
+    caps = capture.captures()
     by_sha = capture.by_document(caps)
     landed, before = [], []
     for item in items:
