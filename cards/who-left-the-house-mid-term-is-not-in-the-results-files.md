@@ -17,3 +17,8 @@ declaring a list candidate elected to a vacancy (Electoral Act s 137) are
 the source; the Gazette lane holds the notices, and a later tranche (it
 would read `pub` Gazette rows, never import that lane) can turn them into
 windows. Not a gap to fill by inference.
+
+Carried here 30 November 2026 from the-members-view-lacks-list-members-who-filled-a-vacancy-after-the-election
+(closed; the same Gazette source): the house lane also adds a row for each list member declared elected to a vacancy,
+with the declaration date as `from_on`. On 28 October ten speakers of the 2023 Parliament matched no member for want
+of them, and the Hansard and diaries checks' floors can rise when they land.

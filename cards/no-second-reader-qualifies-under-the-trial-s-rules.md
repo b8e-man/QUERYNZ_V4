@@ -50,3 +50,7 @@ pages, Chandra's 2,507, Infinity's 2,253, GLM-OCR at 300 dpi's 635); the
 loop measure counting cells, not lines; the invention measure with the
 page's letterhead in its bag; the rows pass; then this card closes with a
 second reader named or the lack confirmed.
+
+Carried here 30 November 2026 from infinity-parser2-pro-is-larger-than-a-card (closed): when the trial resumes,
+the twenty-page comparison of Infinity-Parser2-Pro's Q8_0 (experts on the processor) with its Q4_K_M has not run,
+so its trial figures carry that caveat.

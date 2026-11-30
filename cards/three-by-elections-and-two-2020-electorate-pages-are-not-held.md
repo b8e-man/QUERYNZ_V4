@@ -27,3 +27,7 @@ The unlock is a read the site does not challenge (a headed browser shown
 no challenge, as the capture rules allow), or the Commission's own
 spreadsheets on request: Arthur's call. Nothing is fetched from this lane
 before the switch.
+
+Carried here 30 November 2026 from candidacies-the-frozen-site-shows-and-the-house-lane-lacks (closed): the rows
+that card found the lane to lack are Mana and Rongotai 2020, by house-2's measure of 20 October. Its other figures
+are rows held under another name form, each with its own card.

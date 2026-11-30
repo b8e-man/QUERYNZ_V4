@@ -17,3 +17,6 @@ naming `party-constitutions/`, profile `party-constitution` exists) or into
 the parties lane, which already reads the links. Recommendation: the
 parties lane, since a rule set belongs to a registration and that lane
 holds the registrations and their windows.
+
+Decided 30 November 2026 (integrator, the decision this card asks for; its own recommendation): the parties lane
+takes the party rules. Open until that lane reads them.

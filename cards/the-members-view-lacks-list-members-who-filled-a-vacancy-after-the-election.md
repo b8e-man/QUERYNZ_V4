@@ -1,9 +1,10 @@
 # The members view lacks list members who filled a vacancy after the election
 kind: finding
-state: open
+state: closed
 use-case: 1
 session: integrator
 opened: 2026-10-28
+closed: 2026-11-30
 
 `pub.members` (house lane) holds the members an election returned and the
 by-election winners (ruling 252's join). A list member who entered the
@@ -24,3 +25,5 @@ row per member with the declaration date as `from_on`, the election as the
 Parliament's. Then the Hansard check's matched share and the diaries'
 ministers-found count rise, and the three Hansard and diaries floors can
 be raised.
+
+Closed 30 November 2026 (integrator, the card-closing plan, Arthur: "yes"): carried to who-left-the-house-mid-term-is-not-in-the-results-files.

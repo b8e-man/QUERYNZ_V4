@@ -1,9 +1,10 @@
 # GLM-OCR loops on empty expense tables
 kind: finding
-state: open
+state: accepted
 use-case: Follow the Money (step 3.7, the loop measure; the incumbent's standing failure)
 session: trial
 opened: 2026-10-19
+closed: 2026-11-30
 
 On candidate and party expense returns whose tables are mostly `$0.00`,
 GLM-OCR (Q8_0, prompt `OCR`, temperature 0) runs away: pass one holds
@@ -29,3 +30,5 @@ Blocks: nothing. The challengers are judged on the same pages; a reader
 with zero loop failures and no inventions qualifies to replace the
 incumbent (3.8). If none does, this card becomes a known limit of the
 incumbent on expense returns.
+
+Accepted 30 November 2026 (integrator, the card-closing plan, Arthur: "yes"): its own condition: no challenger qualified (no-second-reader-qualifies-under-the-trial-s-rules). A known limit of the incumbent on expense returns.

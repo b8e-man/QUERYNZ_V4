@@ -1,9 +1,10 @@
 # The rebuilt site splits one candidate across two name forms
 kind: finding
-state: open
+state: closed
 use-case: 1
 session: comparison
 opened: 2026-10-20
+closed: 2026-11-30
 
 The results print a candidate under different name forms in different
 elections ("Anthony Vickers ODERING" in 2020, "Anthony ODERING" in 2023;
@@ -49,3 +50,5 @@ confirming rule for a politician's name is Arthur's: queued as
 recommendation: confirm only for one party, consecutive general elections,
 the same electorate or both list). Owner from here: Arthur's ruling, then
 site.
+
+Closed 30 November 2026 (integrator, the card-closing plan, Arthur: "yes"): carried to the-links-structure-questions-are-tried-after-the-build, which holds the question.

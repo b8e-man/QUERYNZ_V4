@@ -1,9 +1,10 @@
 # Candidacies the frozen site shows and the house lane lacks
 kind: finding
-state: open
+state: closed
 use-case: 1
 session: comparison
 opened: 2026-10-20
+closed: 2026-11-30
 
 A candidacy on a frozen person page, an electorate contest of 2020, 2023
 or 2026, that no rebuilt person page carries under any name form (Ala
@@ -43,3 +44,5 @@ and every vote in both races. Needs those two pages (card
 fetch them before the switch (plan 4.1: the old capture jobs stay the only
 fetchers), and the four questions for that fetch are answered in
 `docs/status/house.md`.
+
+Closed 30 November 2026 (integrator, the card-closing plan, Arthur: "yes"): carried to three-by-elections-and-two-2020-electorate-pages-are-not-held.

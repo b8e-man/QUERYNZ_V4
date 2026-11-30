@@ -16,3 +16,7 @@ experiment on each, measured against the review agent's pairs and the
 comparison, before any rule changes.
 
 Owner: links, at the end of the plan's build, on Arthur's word then.
+
+Carried here 30 November 2026 from the-rebuilt-site-splits-one-candidate-across-two-name-forms (closed): the third
+question is what that card waited on. 93 differences of the 30 November comparison are filed under it (a triage
+agent's count). `candidate-name-form@1` shows the pairs as near; the site's one page for a group follows the ruling.

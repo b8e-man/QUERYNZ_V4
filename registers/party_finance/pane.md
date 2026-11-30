@@ -22,3 +22,9 @@ One pane per party per election, and one per promoter.
   never added; beside each, the figure the promoter's own return states,
   linked to its page, and whether the two agree ("not read" where it was
   not). Never an email or an address.
+
+## Known limits
+
+- Four parts of two 2020 promoter returns are unread (a handwritten N/A, and
+  a figure written in the N/A box); the Commission's figure is shown with its
+  `_agrees` empty (card `four-promoter-return-parts-are-unread`).

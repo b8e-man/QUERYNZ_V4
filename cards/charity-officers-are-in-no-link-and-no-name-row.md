@@ -35,3 +35,7 @@ The walk's charity bridge (`walk.NAME_JOIN_TO`, "no link joins the
 Charities Register's officers") was written before that build and no longer
 describes it. To fix: retire the bridge for charity officers now that the
 links lane joins them, and change the check to expect the joined rows.
+
+Carried here 30 November 2026 from charity-officers-and-organisation-rows-are-not-in-the-names-table (closed):
+the officers are in `pub.names` now (588,660 rows, read live). Whether the organisation views (`companies`,
+`societies`, `charities`, `parties`) should be there too is what is left of it.

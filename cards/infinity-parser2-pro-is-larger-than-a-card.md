@@ -1,9 +1,10 @@
 # Infinity-Parser2-Pro's only conversion is larger than a card
 kind: finding
-state: open
+state: closed
 use-case: Follow the Money (step 3, the page-reader trial: the 35B arm)
 session: trial
 opened: 2026-10-18
+closed: 2026-11-30
 
 The hub holds one GGUF conversion of Infinity-Parser2-Pro
 (glebkudr/Infinity-Parser2-Pro-Q8-GGUF): Q8_0, 36.9 GB, against 31.9 GB on
@@ -20,3 +21,5 @@ conversion on this box) is the next step, carded then.
 
 Blocks: nothing; the arm runs on the Q4_K_M. Accepted onto the trial's
 record when the twenty-page comparison has run.
+
+Closed 30 November 2026 (integrator, the card-closing plan, Arthur: "yes"): the arm ran on the Q4_K_M; the comparison that never ran is carried to no-second-reader-qualifies-under-the-trial-s-rules.

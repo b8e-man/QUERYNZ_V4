@@ -1,9 +1,10 @@
 # Four parts of two promoter returns are unread against the Commission
 kind: finding
-state: open
+state: accepted
 use-case: 1
 session: party-finance
 opened: 2026-10-20
+closed: 2026-11-30
 
 The lane reads each part of a registered promoter's return (the
 declaration's box and the schedule's total). Of 49 Commission figures, 44
@@ -28,3 +29,5 @@ Fix, if wanted: a typed reading of the "Write 'N/A'" box by cropping at
 its label (lesson `look-at-one-box-of-a-form-by-cropping-at-its-label`),
 a page-reader job; not this lane. Blocks nothing: `pub.promoter_expenses`
 carries the Commission's figure with `…_agrees` NULL for these.
+
+Accepted 30 November 2026 (integrator, the card-closing plan, Arthur: "yes"): still 4 set aside (read live); the line is under Known limits in registers/party_finance/pane.md.

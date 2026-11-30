@@ -1,10 +1,10 @@
 # Three test-pair kinds the registers cannot supply yet
 kind: finding
-state: open
+state: accepted
 use-case: 1
 session: links
 opened: 2026-10-20
-closed:
+closed: 2026-11-30
 
 Plan 4.3 names five kinds of pair whose truth the registers state. Two are
 supplied (`links/pairs.py`: two directors with one name on one company at
@@ -60,3 +60,5 @@ charities kind supplies **no** one-person pair, not hundreds
 other per-person identifier. The one-person side stays 144 pairs, 142 of
 them politicians, and the review agent's switch stays off. The card stays
 open: no kind is supplied yet.
+
+Accepted 30 November 2026 (integrator, the card-closing plan, Arthur: "yes"): the charities kind it waited for supplies no pair (links/measurements.md section 10), the review agent it served is gone (ruling 180), and the registers supply none of the rest.
