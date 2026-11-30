@@ -9,7 +9,8 @@ number on all 1.58 million rows, so a reader must expect None.
   dashes are dropped; a wrong check digit is None.
 - Company number: the Companies Office's integer, digits only, no leading
   zeros kept.
-- Charity number: `CC` followed by digits, upper case.
+- Charity number: `CC` followed by digits, upper case, and its `-<digits>`
+  suffix where it has one: `CC12345-1` is not `CC12345`.
 - Incorporated society number: digits.
 """
 import re
@@ -43,8 +44,8 @@ def company_number(raw: str):
 
 
 def charity_number(raw: str):
-    m = re.search(r"\bCC\s*0*(\d{1,6})\b", (raw or "").upper())
-    return f"CC{m.group(1)}" if m else None
+    m = re.search(r"\bCC\s*0*(\d{1,6})(-\d+)?\b", (raw or "").upper())
+    return f"CC{m.group(1)}{m.group(2) or ''}" if m else None
 
 
 def society_number(raw: str):

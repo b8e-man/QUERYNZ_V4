@@ -45,6 +45,16 @@ def test_other_numbers():
     assert num.society_number("2501234") == "2501234"
 
 
+def test_a_charity_number_keeps_its_suffix():
+    # the ten the register gives are CC<5 digits>-<digit>; the digits here are invented
+    for raw, want in (("CC12345-1", "CC12345-1"), ("cc 0012345-1", "CC12345-1"), ("CC98765-12", "CC98765-12"),
+                      ("(CC12345-2)", "CC12345-2"), ("CC12345", "CC12345"), ("CC12345 - see note", "CC12345"),
+                      ("CC12345-", "CC12345")):
+        assert num.charity_number(raw) == want, raw
+    assert num.charity_number("CC12345-1") != num.charity_number("CC12345")
+    assert num.charity_number("CC-30900") is None
+
+
 def test_filed_dates_are_read_day_first_in_every_shape():
     for text, want in (("07/09/2026", "2026-09-07"), ("21/1/26", "2026-01-21"), ("10 Mar 2026", "2026-03-10"),
                        ("10 March 2026", "2026-03-10"), ("2026-09-07", "2026-09-07"), ("received 3.4.2024", "2024-04-03")):

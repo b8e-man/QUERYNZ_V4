@@ -96,7 +96,7 @@ def test_a_register_number_is_kept_whole_suffix_and_all():
     assert read.charity_number(" cc 12345 ") == "CC12345"
     assert read.charity_number("CC12345-1") == "CC12345-1"
     from keys.numbers import charity_number
-    assert charity_number("CC12345-1") == "CC12345"       # why the shared reading is not used for the key
+    assert charity_number("CC12345-1") == "CC12345-1"     # the shared reading keeps it too, so another lane's number meets this one
     assert read.charity_number("12345") is None and read.charity_number(None) is None
 
 

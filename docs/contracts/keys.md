@@ -61,7 +61,8 @@ existing copy promoted.
 ## Official numbers (`keys/numbers.py`)
 
 10. `nzbn`: 13 digits with the GS1 check digit, else None. `company_number`,
-    `society_number`: digits, no leading zeros. `charity_number`: `CC<n>`.
+    `society_number`: digits, no leading zeros. `charity_number`: `CC<n>`,
+    and `CC<n>-<m>` where the register's number has a suffix.
     A missing number is None, never an empty string.
 
 ## What this contract does not do
