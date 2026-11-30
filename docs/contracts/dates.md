@@ -7,7 +7,7 @@
 to the import day.
 
 1. **Read day first**, in every shape the forms arrive in: `07/09/2026`,
-   `21/1/26`, `10 Mar 2026`, `2026-09-07`. A date that is not a real day
+   `21/1/26`, `10 Mar 2026`, `2026-09-07`, `31-Dec-25`. A date that is not a real day
    (`45/08/2014`, `08/15/2023`) is None, never a guess.
 2. **A year read from pixels is checked against the Commission's own file
    name.** When the day and month agree and the year does not, the file

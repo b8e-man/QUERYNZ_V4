@@ -53,6 +53,15 @@ def test_filed_dates_are_read_day_first_in_every_shape():
         assert d.filed_date(text) is None, text
 
 
+def test_a_month_word_with_a_two_digit_year_is_read():
+    for text, want in (("31-Dec-25", "2025-12-31"), ("30-Sept-26", "2026-09-30"), ("2-Jun-26", "2026-06-02"),
+                       ("1-September-26", "2026-09-01"), ("3-Jan-98", "1998-01-03"), ("2 Jun 26", "2026-06-02"),
+                       ("filed 31-Jul-26 late", "2026-07-31"), ("31-Dec-25, received 01/02/2026", "2026-02-01")):
+        assert d.filed_date(text).isoformat() == want, text
+    for text in ("31-Feb-25", "45-Dec-25", "2-Marathon-26", "5 May 10.30 am", "at 5 May 10 in the hall", "12-Jun-2", "1-May-265"):
+        assert d.filed_date(text) is None, text
+
+
 def test_year_from_recovers_the_file_date():
     today = dt.date(2026, 10, 18)
     assert d.year_from("16 May 2093", "Gregory_J_and_Paula_-R_Dickson_16_May_2023.pdf", today) == (2023, "source_file (read year corrected)")
