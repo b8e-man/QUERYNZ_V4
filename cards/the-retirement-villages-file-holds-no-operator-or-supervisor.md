@@ -1,9 +1,10 @@
 # The retirement villages rows in the companies register name no operator and no statutory supervisor
 kind: finding
-state: open
+state: closed
 use-case: 11 healthcare operator governance; also 12
 session: healthcare-1
 opened: 2026-10-21
+closed: 2026-11-30
 
 `pub.companies` carries 512 rows with `register = 'retirement_village'`
 (measured 2026-10-21): the village's name, its registration number, its
@@ -23,3 +24,5 @@ and date; contents need a look"): capture the Registrar of Retirement
 Villages' register (the Companies Office publishes it) with each village's
 operator (by business number where given) and statutory supervisor, dated,
 so a village joins its operator by number, confirmed.
+
+Closed 30 November 2026 (integrator; Arthur: "yes", to rechecking and closing): pub.retirement_villages: 514 villages, 514 operator names, 409 joined by operator_key, 493 supervisors (read live). 105 name no operator number, and earlier supervisors are not in the file.

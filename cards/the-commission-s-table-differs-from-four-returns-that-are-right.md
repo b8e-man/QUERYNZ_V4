@@ -1,9 +1,10 @@
 # The Commission's table differs from four returns that are right
 kind: finding
-state: open
+state: accepted
 use-case: 1
 session: party-returns
 opened: 2026-10-20
+closed: 2026-11-30
 
 The outside check (`python -m registers.party_returns.commission`)
 compares each current return's declared total with the "Total party
@@ -39,3 +40,5 @@ under more than one set of bytes (our row equals its $290.00 anyway); and
 two returns the table does not list (National 2022's second copy, queued
 for Arthur; one NZ Outdoors & Freedom 2023 file). Nothing to fix in the
 lane; accept onto the known-limits page at the checkpoint.
+
+Accepted 30 November 2026 (integrator; Arthur: "yes", to rechecking and closing): as the card asks; the line is under Known limits in registers/party_returns/pane.md. The outside check was not run again.

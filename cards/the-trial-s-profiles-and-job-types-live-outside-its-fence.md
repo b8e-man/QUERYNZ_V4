@@ -1,9 +1,10 @@
 # The trial's model profiles and job types live outside its fence
 kind: blocker
-state: open
+state: closed
 use-case: Follow the Money (step 3, the page-reader trial)
 session: trial
 opened: 2026-10-18
+closed: 2026-11-30
 
 Step 3.2 says "serve each as a scheduler profile", and the brief points at
 `support/scheduler/jobs.toml` and `profiles.toml`; the launcher line in the
@@ -29,3 +30,5 @@ Fix: the integrator applies the patch when merging `session/trial`
 (`git apply` of the merge request's patch, then `python -m
 support.scheduler check`), and the next trial session queues the passes.
 Decision queue: whether the trial's scope should name the two files.
+
+Closed 30 November 2026 (integrator; Arthur: "yes", to rechecking and closing): commit a979a88 applied the patch (ten profiles, twelve job types).

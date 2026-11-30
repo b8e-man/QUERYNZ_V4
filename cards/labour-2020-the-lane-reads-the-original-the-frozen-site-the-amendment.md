@@ -1,9 +1,10 @@
 # Labour 2020: the lane reads the original return, the frozen site shows the amendment
 kind: finding
-state: open
+state: closed
 use-case: 1
 session: founding-f05585e
 opened: 2026-10-18
+closed: 2026-11-30
 
 The party returns lane reads the original Labour 2020 return (document
 9fbd1e618130e7afca5742099af9d6aa2a6e303419f1085385770f89c33882aa, a
@@ -18,3 +19,5 @@ return it amends, asserted by the Commission's own labelling and never
 inferred from a file name (old lesson, 4-capture-sources.md:500). Until
 then the published view carries every return it read and the page shows a
 party-year with several returns as several, choosing none.
+
+Closed 30 November 2026 (integrator; Arthur: "yes", to rechecking and closing): pub.party_return_totals holds the amendment 3da90d007a04 at 1,510,627.55, read from pixels, and the original 9fbd1e618130 carries replaced_by (read live).

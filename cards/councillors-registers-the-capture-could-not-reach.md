@@ -20,3 +20,7 @@ From the 22 October 2026 night (387 register documents held for 42 councils):
    is never asked. Clear those two items' "asked" by hand, or let a session ask the two new addresses.
 4. Five addresses failed (Taupō, Timaru and Upper Hutt 404; Whakatāne and Otorohanga moved): the monthly ask of the
    landing page refinds Whakatāne; the other four need the council's new address.
+
+Carried here 30 November 2026 from councillors-registers-held-as-pdfs-wait-for-a-reader (closed): Bay of Plenty
+Regional, Horowhenua, South Wairarapa and Waitaki each hold a register document and no member read (a triage
+agent's count, not rechecked); Dunedin, Wellington City and Waikato Regional's HTML registers sat behind blocks.

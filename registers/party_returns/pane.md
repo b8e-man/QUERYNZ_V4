@@ -22,3 +22,10 @@ One pane, four lines and three tables:
   a return's donors (name, amount, dates, page, how the row was paired);
   its lenders (name, amount, dates, interest). No address is shown or
   held in any table this pane reads.
+
+## Known limits
+
+- The Commission's by-year table differs from four returns that are right
+  (Green 2021, NZ Outdoors 2020, HeartlandNZ 2021, New Conservatives 2024),
+  each read by eye on 20 October 2026; the lane keeps the return's figure
+  (card `the-commission-s-table-differs-from-four-returns-that-are-right`).

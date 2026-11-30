@@ -28,11 +28,12 @@ The template's `limits` are the full list. In short:
   `full-name@1` (confirmed) or `name-only@1` (near, the link's reason on
   the line). A common name meets many directors: of the 80 lines, 75 come
   through `name-only@1`.
-- **A filed donor row is in no group**, so a line reaches only the
+- **The donor step goes by link, not by group**, so a line reaches only the
   director rows the links join to the donor row itself, not the person's
-  other directorships (measured: 718 direct pairs against about 6,000
-  director rows in their groups). The chains setting does not widen it
-  (card `a-person-step-cannot-reach-a-filed-row-through-the-groups`).
+  other directorships (measured 21 October: 718 direct pairs against about
+  6,000 director rows in their groups). Since then a confirmed donor row is
+  in its group (30 November); one with only near links is in none. Not
+  measured again.
 - **One donation row per line.** A party-return row an amendment replaced
   is listed beside its amendment (113 of 1,315 rows carry `replaced_by`;
   card `a-scan-step-cannot-land-on-one-of-several-views`). A disclosure and the

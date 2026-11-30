@@ -1,9 +1,10 @@
 # The frozen site shows no large-donation declaration from 2019 to 2022
 kind: finding
-state: open
+state: accepted
 use-case: 1
 session: disclosures
 opened: 2026-10-19
+closed: 2026-11-30
 
 The frozen site's large donations (`home.json`, `disclosed_by_year`) hold
 2023 and 2026 only. The Commission's own table lists declarations for the
@@ -20,3 +21,5 @@ $30,000, itemised as free text, so it is a different unit from the 2023
 rows: the Follow the Money template decides how to show it, and that the
 threshold changed. Reproduce the frozen site first (step 4.5); this is a
 hole on record, not a silent fix.
+
+Accepted 30 November 2026 (integrator; Arthur: "yes", to rechecking and closing): ftm.json disclosure_regimes carries the 2008-2010, 2011-2022 and 2023-on regimes, so the template made the choice this left to it; the rebuilt side is right.

@@ -1,9 +1,10 @@
 # NZ First 2019: the frozen site shows a misread total
 kind: finding
-state: open
+state: closed
 use-case: 1
 session: party-returns
 opened: 2026-10-20
+closed: 2026-11-30
 
 The lane now publishes New Zealand First's 2019 return
 (`ea8b4bbbe195416eab10c81d5aafc7fb3b9aef611a4eb1a54c9aa6adda661fdc`) with a
@@ -24,3 +25,5 @@ published figure off by $1,000, which is an emergency fix only on
 Arthur's word (hard limit 19). Default: no fix to the frozen product.
 
 Ruling 76 (21 October): "fix now". An emergency fix to the old repository under hard limit 19, the patch drafted from the reference copy, the commit Arthur's own in the live old folder; proof is the next daily release.
+
+Closed 30 November 2026 (integrator; Arthur: "yes", to rechecking and closing): the 22 October release proved ruling 76, NZ First 2019 at 369,535.17 (commit 0baa76b).

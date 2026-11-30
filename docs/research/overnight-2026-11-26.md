@@ -160,3 +160,6 @@ docs/research/curation-plan.md. One line a close, the time first.
   a quote never a word late ("question whether Willis ..."), no quotes from a reader's comment. Spot check on the two
   judged articles through the 27B: both right. The fourth (a claim's "those"/"the tag") waits: the live read makes no
   claims since gates 2. Subjects (s3b) and offices (o4) stay trials until Arthur's review.
+- 30 Nov. Cards: four agents triaged the 166 open. On Arthur's yes, after rechecking: 11 closed, 7 accepted;
+  two-charity-rows stays open (it asks him for the rule). The plan for the 54 that need neither him nor big work:
+  docs/research/card-closing-plan-2026-11-30.md. Nothing in it is started.

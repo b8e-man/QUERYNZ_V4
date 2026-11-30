@@ -1,9 +1,10 @@
 # Short party labels in the expense and interests registers do not resolve
 kind: finding
-state: open
+state: closed
 use-case: 1
 session: interests-expenses
 opened: 2026-10-20
+closed: 2026-11-30
 
 `keys.parties.party_name` resolves "Labour", "NZ First" and "Green Party"
 but leaves the short labels the two publishers and the interests register
@@ -38,3 +39,5 @@ keeps "actparty" whole. United Future in the quarter from 1 July 2013 (6
 rows) rightly joins nothing: the party was off the register from 31 May
 to 13 August 2013, and the row says so. The lanes still resolve against
 the snapshot: `the-lanes-and-the-site-do-not-yet-join-the-party-labels`.
+
+Closed 30 November 2026 (integrator; Arthur: "yes", to rechecking and closing): keys.parties.party_name gives 'ACT New Zealand' for 'ACT' and 'Act' (run today); the other labels join by pub.party_labels, as above. The lanes' own join is the-lanes-and-the-site-do-not-yet-join-the-party-labels, still open.

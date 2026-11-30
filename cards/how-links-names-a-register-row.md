@@ -1,10 +1,10 @@
 # How links names a register row, for the board to read back
 kind: finding
-state: open
+state: closed
 use-case: -
 session: board
 opened: 2026-10-20
-closed:
+closed: 2026-11-30
 
 `links/tables.sql` says a link's `row_a`/`row_b` is "a register row's stable
 key, schema-qualified: 'companies:1234-D5'". The published keys are not of
@@ -19,3 +19,5 @@ form differs from the board's assumption, `links_view.ref` and `split_ref`
 are the two functions to change (a fix session, `products/board`). Until
 then every pane says "no links built yet", and the person pane's group is
 the row alone, with namesakes apart.
+
+Closed 30 November 2026 (integrator; Arthur: "yes", to rechecking and closing): pub.links, pub.groups and pub.decisions are published and row_a/row_b read `companies:companies/<nzbn>/director/<id>`, the `<register>:<key>` form the board assumed (read live).

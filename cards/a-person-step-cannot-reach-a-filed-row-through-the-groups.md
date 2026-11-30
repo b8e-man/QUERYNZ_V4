@@ -1,9 +1,10 @@
 # A person step cannot reach a filed row through the groups
 kind: finding
-state: open
+state: closed
 use-case: 9
 session: scan-1
 opened: 2026-10-21
+closed: 2026-11-30
 
 A scan's person step lands on the rows of the group its row is in
 (`pub.groups`, the chains setting "follow"). A filed row (a party-return
@@ -30,3 +31,5 @@ name-only); the groups of the director rows they land on hold about 6,000
 director rows, so a donor reaches roughly one directorship in eight of the
 person it is joined to. The chains setting cannot widen it until filed rows
 are in `pub.groups`. On both templates' known-limits pages.
+
+Closed 30 November 2026 (integrator; Arthur: "yes", to rechecking and closing): every filed row in a confirmed link, on either side, is in pub.groups (party returns 39 and 316, disclosures 13 and 212, interests 52 and 3,276, candidate returns 135 and 12; read live). Rows with only near links stay ungrouped, by rule. The scans were not run again.
