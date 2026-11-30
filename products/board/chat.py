@@ -29,7 +29,8 @@ not passed to the model.
 The answer's citations, `[view:key]`, become the board's own row links
 (panes.href with that one step); a citation naming no published row is
 shown struck, "not a row". With the model down or another model answering,
-the answer is NOT_RUNNING and nothing else changes."""
+the answer is NOT_RUNNING; with the model up and no answer within CALL_S, as
+under bulk reading, it is BUSY; nothing else changes."""
 from __future__ import annotations
 
 import datetime as dt
@@ -51,6 +52,7 @@ LANE = "board-chat"
 ROUNDS = 6                  # model calls a question, at most; the last is asked to answer with no tool
 CALL_S = 60.0               # one model call's time limit
 NOT_RUNNING = "the chat model is not running"
+BUSY = f"the chat model is busy: no answer in {CALL_S:.0f} s; ask again later"
 #: Arthur, 26 November 2026: "shut off the board chat for now" (the 27B stands on :8060 by day and Flash-Next by night
 #: on node2 only, and the chat named one model). Set in qv4-board.service; the pane answers NOT_RUNNING and asks nothing
 OFF = (os.environ.get("QV4_CHAT_OFF") or "").lower() in ("1", "on", "true", "yes")
@@ -406,10 +408,24 @@ def down(exc: Exception) -> bool:
                             TimeoutError, OSError))
 
 
+def timed_out(exc: Exception) -> bool:
+    """The model server took the call and gave no answer in time: busy, not down."""
+    return isinstance(exc, TimeoutError) or isinstance(getattr(exc, "reason", None), TimeoutError)
+
+
+def failed(exc: Exception, rounds: int, used: list, t0: float) -> dict:
+    """The answer when a call to the model failed: BUSY or NOT_RUNNING; any other failure is raised."""
+    if not down(exc):
+        raise exc
+    busy = timed_out(exc)
+    return {"ok": False, "answer": BUSY if busy else NOT_RUNNING, "rounds": rounds, "tools": used, "seconds": round(time.monotonic() - t0, 1),
+            **({"busy": True} if busy else {})}
+
+
 def ask(thread: list, connect=None, url: str = None, model: str = None, post=None, ledger: str = None) -> dict:
     """{'ok', 'answer', 'rounds', 'tools', 'seconds'}: the model's answer to
     the thread's last question, its tools run on `connect()` (the product
-    reader). With the model down: ok false and NOT_RUNNING."""
+    reader). With the model down: ok false and NOT_RUNNING; with no answer in time: ok false and BUSY."""
     t0 = time.monotonic()
     if OFF:
         return {"ok": False, "answer": NOT_RUNNING, "rounds": 0, "tools": [], "seconds": 0.0, "off": True}
@@ -428,9 +444,7 @@ def ask(thread: list, connect=None, url: str = None, model: str = None, post=Non
                 out = modelclient.chat(url, lane=LANE, model=model, messages=messages, extra=extra, timeout=CALL_S,
                                        post=post, ledger=ledger)
             except Exception as exc:  # noqa: BLE001
-                if down(exc):
-                    return {"ok": False, "answer": NOT_RUNNING, "rounds": i, "tools": used, "seconds": round(time.monotonic() - t0, 1)}
-                raise
+                return failed(exc, i, used, t0)
             msg = ((out.get("choices") or [{}])[0].get("message")) or {}
             calls = msg.get("tool_calls") or []
             if not calls or last:
@@ -448,9 +462,7 @@ def ask(thread: list, connect=None, url: str = None, model: str = None, post=Non
                         out = modelclient.chat(url, lane=LANE, model=model, messages=messages, extra=extra, timeout=CALL_S,
                                                post=post, ledger=ledger)
                     except Exception as exc:  # noqa: BLE001
-                        if down(exc):
-                            return {"ok": False, "answer": NOT_RUNNING, "rounds": i + 1, "tools": used, "seconds": round(time.monotonic() - t0, 1)}
-                        raise
+                        return failed(exc, i + 1, used, t0)
                     msg = ((out.get("choices") or [{}])[0].get("message")) or {}
                     text = re.sub(r"<think>.*?</think>", "", (msg.get("content") or ""), flags=re.S).strip()
                 text = re.sub(r"<tool_call>.*?(</tool_call>|\Z)", "", text, flags=re.S).strip()   # a tool call written as text is not an answer

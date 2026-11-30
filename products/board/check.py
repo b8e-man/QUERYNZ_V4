@@ -390,7 +390,10 @@ def chat_problems(conn) -> list:
         t0 = time.monotonic()
         status, body = post_chat(port, CHAT_QUESTION)
         took = time.monotonic() - t0
-        if status == 200 and body.get("ok") is False and body.get("answer") == chat.NOT_RUNNING:
+        if status == 200 and body.get("off"):
+            NOTES.append("the board's chat is switched off (QV4_CHAT_OFF), chat item skipped")
+            return out
+        if status == 200 and body.get("ok") is False and body.get("answer") == chat.BUSY:
             # the model is up (it served its name above) but a call passed chat.CALL_S: busy, not down. In a bulk
             # ingest the cards read for weeks (Arthur, 31 October 2026); a busy model is not a fault of the board
             NOTES.append(f"model busy, chat item skipped ({url} serves {chat.MODEL}; a call passed {chat.CALL_S:.0f} s "

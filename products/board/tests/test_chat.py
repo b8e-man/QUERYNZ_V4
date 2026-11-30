@@ -152,6 +152,24 @@ def test_a_model_down_or_another_model_reads_not_running(tmp_path, failure):
     assert got["parts"] == [{"t": chat.NOT_RUNNING}]
 
 
+@pytest.mark.parametrize("failure", [TimeoutError("timed out"), urllib.error.URLError(TimeoutError("timed out"))], ids=["reading", "connecting"])
+def test_a_model_that_gives_no_answer_in_time_reads_busy_and_not_down(tmp_path, failure):
+    def post(url, body, timeout):
+        assert timeout == chat.CALL_S
+        raise failure
+    got = chat.respond({"thread": [{"role": "user", "content": "q"}]}, connect=lambda: pytest.fail("no tool without a model"),
+                       url="http://127.0.0.1:9/v1/chat/completions", model="qwen4exp", post=post, ledger=str(tmp_path / "l"))
+    assert got["ok"] is False and got["busy"] and got["answer"] == chat.BUSY != chat.NOT_RUNNING and "busy" in chat.BUSY
+    assert got["parts"] == [{"t": chat.BUSY}]
+
+
+def test_a_failure_that_is_neither_down_nor_late_is_raised(tmp_path):
+    def post(url, body, timeout):
+        raise ValueError("a fault of ours")
+    with pytest.raises(ValueError):
+        chat.ask([{"role": "user", "content": "q"}], connect=Conn, url="http://127.0.0.1:9/x", model="m", post=post, ledger=str(tmp_path / "l"))
+
+
 def test_a_tool_failure_is_said_to_the_model_and_a_result_is_cut(monkeypatch):
     def broken(conn, ref=""):
         raise RuntimeError("secret detail")
