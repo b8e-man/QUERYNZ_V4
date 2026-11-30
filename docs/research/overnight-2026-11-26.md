@@ -140,3 +140,13 @@ docs/research/curation-plan.md. One line a close, the time first.
   says `worker_restart: owed` and I had sent its result nowhere. node2's worker restarted 08:11, node1's 09:13 (after
   courts-load and links-build finished). The full tier red at 04:30 on the import rule (o3's carry wrote the board from
   a lane; the corpus map test sat in support): fixed in 256d149. The next pull is the first under then_needs.
+- 30 Nov. The pull at 13:00 (row 8840) is the first under then_needs: council-minutes, beehive, hansard and
+  parliament loads not queued (nothing new); courts, councillor-interests and news queued. courts-read (row 8696)
+  is not stuck: it waits for the text-reader profile, which the cards hold only at night (by day all four hold the
+  27B for the news read).
+- 30 Nov. Off-site copy: no Sunday full had ended since 25 October (1, 8, 15, 22 and 29 November all cut at the
+  4.5-hour deadline). A cut run was to resume, but only within 20 hours of its start and the next night is 24 hours
+  on, so each started over as a nightly. The nightlies were whole and restorable (rehearsal from the bucket equal on
+  25 Nov), but a piece that never changes was refreshed only by the full, and the bucket removes objects at 45 days
+  (the newest manifest names objects from 10 November: 25 December). Fixed in f427bd7: 30 hours from the start or the
+  last resume, so tonight carries on Sunday's full.
