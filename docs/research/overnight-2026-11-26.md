@@ -155,3 +155,8 @@ docs/research/curation-plan.md. One line a close, the time first.
   acted on: a claim's "those"/"the tag" left unresolved, several speakers at once, a quote's first word, a commenter on
   a stub. registers/news/gold/judged.jsonl (registers.news.gold.judged): 723 items judged right with no note, gold
   1-7 667, offices 26, subjects 20, office-rule 10; kept apart from labels/ (a point, not a whole article).
+- 30 Nov. Arthur: "let's apply these learning to the news reader". News read 12 (subjects 7): the quote pass takes
+  three of the notes nothing had acted on: several named speakers at once ("with": Hill, McGrath and Dunn of FTI),
+  a quote never a word late ("question whether Willis ..."), no quotes from a reader's comment. Spot check on the two
+  judged articles through the 27B: both right. The fourth (a claim's "those"/"the tag") waits: the live read makes no
+  claims since gates 2. Subjects (s3b) and offices (o4) stay trials until Arthur's review.
