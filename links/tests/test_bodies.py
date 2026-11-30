@@ -141,7 +141,7 @@ def test_the_one_live_body_today_was_not_alive_on_the_row_s_date_and_the_one_tha
         ("new", rules.RULE_ORG_NAME, "near"), ("old", rules.RULE_ONE_LIVE_BODY_DATED, "confirmed")]
     assert two[1]["evidence"]["live_in_year"] == "1000001" and two[1]["evidence"]["outcome"] == "one_live"
     assert two[1]["evidence"]["date_is"] == "the interests return's date" and two[1]["evidence"]["dated"] is True
-    assert two[0]["reason"] == ("a name match on the companies register; the row carries no official number; several bodies carry this "
+    assert two[0]["reason"] == ("a name match on the companies register (folding the legal ending); the row carries no official number; several bodies carry this "
                                 "name; this one was not live on the row's date, and the one that was is confirmed")
     # the same two bodies against a row dated today: the new company is the one live, the removed one is not
     today = dict(DECLARED, started_on="2026-10-30")
@@ -177,7 +177,8 @@ def test_an_undated_row_stays_near_as_undated_whatever_the_bodies_say():
     [j] = rules.body_on_date(HOLDING, [body])
     assert (j["rule"], j["grade"], j["evidence"]["outcome"], j["evidence"]["alive_on_date"], j["evidence"]["dated"]) == \
         (rules.RULE_ORG_NAME, "near", "undated_row", None, False)
-    assert j["reason"] == "a name match on the companies register; the row carries no official number; " + rules.NEAR_BODY_UNDATED_ROW
+    assert j["reason"] == "a name match on the companies register (exact but for letter case); the row carries no official number; " + \
+        rules.NEAR_BODY_UNDATED_ROW
     assert j["reason"].split("; ")[-1].startswith("undated")
     assert j["evidence"]["date_is"] == "the shareholding's filing (not published today)"
     assert rules.sole_body(dict(HOLDING, register="party_returns"), [body])[0]["grade"] == "confirmed"      # @2, as it was
@@ -187,11 +188,13 @@ def test_an_undated_row_stays_near_as_undated_whatever_the_bodies_say():
 
 
 def test_a_donation_row_keeps_ruling_114_s_words_under_version_three():
-    """The grades and reasons are @2's: a donor row's reason is byte for byte what ruling 114 stored; only the rule name moves."""
+    """The grades and reasons are @2's: a donor row's reason is what ruling 114 stored with the name's fold said; only the rule name moves."""
     gift = dict(GIFT, register="party_returns", view="party_return_donors")
     old = rules.sole_body(gift, [{"body": "charities:charities/CC2", "rows": [_r("charities:charities/CC2", "charities", "2008-06-30", "2015-01-01")]}])
     new = rules.body_on_date(gift, [{"body": "charities:charities/CC2", "rows": [_r("charities:charities/CC2", "charities", "2008-06-30", "2015-01-01")]}])
-    assert old[0]["reason"] == new[0]["reason"] == rules.body_reason(["charities"], rules.NEAR_BODY_GONE)
+    assert old[0]["reason"] == rules.body_reason(["charities"], rules.NEAR_BODY_GONE)
+    assert new[0]["reason"] == rules.body_reason(["charities"], rules.NEAR_BODY_GONE, folds=["case"])
+    assert new[0]["reason"].replace(" (exact but for letter case)", "") == old[0]["reason"]
     assert (old[0]["rule"], new[0]["rule"]) == (rules.RULE_ORG_NAME, rules.RULE_ORG_NAME)
     live = rules.body_on_date(gift, [{"body": "charities:charities/CC1", "rows": [_r("charities:charities/CC1", "charities", "2009-05-01", number="CC1")]}])
     assert (live[0]["rule"], live[0]["evidence"]["date_is"]) == (rules.RULE_SOLE_BODY_DATED, "the return's year")
@@ -448,3 +451,29 @@ def test_an_all_zero_nzbn_is_none_and_the_charities_of_one_nzbn_are_one_body_on_
             assert check.check_ruling_114(conn, s)[1]["nzbns_on_two_bodies"] == 1
         finally:
             raw.rollback()
+
+
+@pytest.mark.parametrize("filed,body,folds,words", [
+    ("HERO LIMITED", "HERO LIMITED", ["exact"], "exactly as filed"),
+    ("Hero Limited", "HERO LIMITED", ["case"], "exact but for letter case"),
+    ("Hero Limited", "HERO INCORPORATED", ["legal_ending"], "folding the legal ending"),
+    ("Hero Ltd", "HERO LIMITED", ["legal_ending"], "folding the legal ending"),
+    ("Hero (Inc)", "HERO INC", ["spelling"], "folding punctuation, macrons or spacing"),
+    ("THE NZ LABOUR PARTY DUNEDIN SOUTH BRANCH INC", "THE NEW ZEALAND LABOUR PARTY DUNEDIN SOUTH BRANCH INCORPORATED",
+     ["legal_ending", "nz"], "folding the legal ending and 'NZ' for New Zealand"),
+    ("The Hero Trust", "HERO TRUST", ["the"], "folding a leading 'the'"),
+    ("Māori Hero Trust", "MAORI HERO TRUST", ["spelling"], "folding punctuation, macrons or spacing"),
+    ("Talley's Limited", "TALLEYS", ["legal_ending", "spelling"], "folding the legal ending and punctuation, macrons or spacing"),
+    ("Hero Limited", "ANOTHER NAME LIMITED", ["key"], "by the name key alone"),
+])
+def test_a_near_reason_says_which_fold_of_the_name_matched(filed, body, folds, words):
+    """Card the-organisation-name-rule: "Hero Limited" reaches "HERO INCORPORATED", and a scan cannot say exact where the rule does not."""
+    assert rules.name_folds(filed, body) == rules.name_folds(body, filed) == folds and rules.fold_words(folds) == words
+    row = dict(DECLARED, name_filed=filed, name_key=rules.kn.organisation_key(filed))
+    two = [{"body": f"companies:companies/{n}", "rows": [_r(f"companies:companies/{n}", "companies", "2001-01-01", kind="companies", name=body)]}
+           for n in (1, 2)]
+    for j in rules.body_on_date(row, two):
+        assert j["grade"] == "near" and j["evidence"]["fold"] == folds and f"register ({words}); the row carries" in j["reason"]
+    [one] = rules.body_on_date(row, two[:1])
+    assert one["grade"] == "confirmed" and one["reason"] is None and one["evidence"]["fold"] == folds
+    assert "fold" not in rules.sole_body(row, two)[0]["evidence"], "@2 stays what it meant"

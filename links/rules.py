@@ -107,6 +107,8 @@ from __future__ import annotations
 import datetime as dt
 import re
 
+from keys import names as kn
+
 RULE_SHARED_ASSOCIATE = "shared-associate@1"
 ASSOCIATE_BODIES = 2            # bodies the two names must share
 ASSOCIATE_BODIES_COMMON = 3     # ... where both names are common (measured 25 November 2026: "Gurpreet Singh" beside
@@ -518,10 +520,59 @@ def registers_named(bodies: list) -> list:
     return sorted(words, key=lambda w: (order.index(w) if w in order else len(order), w))
 
 
-def body_reason(words: list, tail: str, when: dict = WHEN_DONATION) -> str:
-    """The near reason of ruling 114, naming the registers that hold the name; `when` words the row (a donation row, or any row)."""
+#: what `keys.names.organisation_key` folds, and how a near reason names it (card the-organisation-name-rule)
+FOLD_WORDS = {"legal_ending": "the legal ending", "nz": "'NZ' for New Zealand", "the": "a leading 'the'",
+              "spelling": "punctuation, macrons or spacing"}
+_LEGAL_ENDINGS = (" limited", " ltd", " incorporated", " inc")
+
+
+def name_folds(filed: str, body: str) -> list:
+    """Which of the organisation key's folds two names of one key needed to meet: `exact` (as filed), `case` (exact but for letter
+    case), else the keys of FOLD_WORDS, or `key` where the two names do not read to one key (the body's key is of another name)."""
+    a, b = kn.squash(filed), kn.squash(body)
+    if a == b:
+        return ["exact"]
+    if a.lower() == b.lower():
+        return ["case"]
+    if kn.organisation_key(a) != kn.organisation_key(b):
+        return ["key"]
+    (the_a, end_a, nz_a, left_a), (the_b, end_b, nz_b, left_b) = _org_parts(a), _org_parts(b)
+    out = [k for k, x, y in (("legal_ending", end_a, end_b), ("nz", nz_a, nz_b), ("the", the_a, the_b)) if x != y]
+    return out + (["spelling"] if left_a != left_b or not out else [])
+
+
+def _org_parts(name: str) -> tuple:
+    """(a leading the, the legal endings, NZ at the head, what is left), each as it is written, in the order the key takes them off."""
+    o = kn.squash(re.sub(r"\(\s*(inc|incorporated)\.?\s*\)", r"\1", name, flags=re.I)).lower().rstrip(" .,;!")
+    the = o.startswith("the ")
+    o = o[4:] if the else o
+    endings = []
+    for suf in _LEGAL_ENDINGS:
+        if o.endswith(suf):
+            endings.append(suf.strip())
+            o = o[:-len(suf)]
+    o = o.strip(" .,")
+    nz = o.startswith("nz ")
+    return the, tuple(endings), nz, "new zealand " + o[3:] if nz else o
+
+
+def fold_words(folds: list) -> str:
+    """The folds as a near reason says them."""
+    if folds == ["exact"]:
+        return "exactly as filed"
+    if folds == ["case"]:
+        return "exact but for letter case"
+    if folds == ["key"]:
+        return "by the name key alone"
+    return "folding " + " and ".join(FOLD_WORDS[f] for f in folds)
+
+
+def body_reason(words: list, tail: str, when: dict = WHEN_DONATION, folds: list = None) -> str:
+    """The near reason of ruling 114, naming the registers that hold the name; `when` words the row (a donation row, or any row);
+    `folds` (@3) says which fold of the name matched."""
     regs = words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
-    return f"a name match on the {regs} register{'s' if len(words) > 1 else ''}; the {when['row']} carries no official number; {tail}"
+    how = f" ({fold_words(folds)})" if folds else ""
+    return f"a name match on the {regs} register{'s' if len(words) > 1 else ''}{how}; the {when['row']} carries no official number; {tail}"
 
 
 def sole_body(row: dict, bodies: list) -> list:
@@ -561,7 +612,7 @@ def body_on_date(row: dict, bodies: list) -> list:
     whatever the bodies' dates. The grades and the reasons are @2's, worded
     for the row ("on the row's date"; a donation row keeps "in the donation's
     year"); the evidence adds `dated`, `date_is` (what the view's date is,
-    `VIEW_DATE`), `row_view`, `row_register` and `outcome` (sole, one_live,
+    `VIEW_DATE`), `row_view`, `row_register`, `fold` (which fold of the name matched, `name_folds`; a near reason says it) and `outcome` (sole, one_live,
     undated_row, or the near tail's name in `BODY_TAILS`).
     `row`: {ref, register, view, name_filed, name_key, started_on, ended_on}."""
     return _judge_bodies(row, bodies, 3)
@@ -605,7 +656,8 @@ def _judge_bodies(row: dict, bodies: list, version: int) -> list:
               "registers": x["registers"], "registers_holding_the_name": words}
         if version == 3:
             ev.update(dated=not undated_row, date_is=VIEW_DATE.get(row.get("view"), "the row's date"),
-                      row_view=row.get("view"), row_register=row.get("register"))
+                      row_view=row.get("view"), row_register=row.get("register"),
+                      fold=name_folds(row.get("name_filed") or "", x["company"] or ""))
         if several:
             ev.update(companies_alive_on_date=len(live), companies_considered=summary,
                       live_in_year=the_one["company_number"] if the_one else None)
@@ -628,7 +680,8 @@ def _judge_bodies(row: dict, bodies: list, version: int) -> list:
             tail = BODY_TAILS[outcome].format(**when)
         if version == 3:
             ev["outcome"] = outcome
-        out.append({"entity_ref": x["entity_ref"], "rule": RULE_ORG_NAME, "grade": "near", "reason": body_reason(words, tail, when), "evidence": ev})
+        out.append({"entity_ref": x["entity_ref"], "rule": RULE_ORG_NAME, "grade": "near", "reason": body_reason(words, tail, when, ev.get("fold")),
+                    "evidence": ev})
     return out
 
 
