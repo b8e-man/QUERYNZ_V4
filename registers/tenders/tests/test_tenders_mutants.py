@@ -25,6 +25,8 @@ READ_MUTANTS = {
     "a repeated supplier keyed once": ('"key": base if repeats[base] == 1 else f"{base}/{repeats[base]}"', '"key": base'),
     "an orphan counted as typed": ('f"the RFx ID names no notice of the {era} notices file"))\n                    led["set_aside"] += 1\n                    continue',
                                    'f"the RFx ID names no notice of the {era} notices file"))\n                    led["typed"] += 1\n                    out.set_aside.pop()\n                    continue'),
+    "no title flagged": ('"title_address_shaped": address_shaped(text(g(f, "Title")))', '"title_address_shaped": False'),
+    "every title flagged": ('"title_address_shaped": address_shaped(text(g(f, "Title")))', '"title_address_shaped": True'),
     "the header not compared": ('head == r.get("header_exact") and len(head) == r.get("columns")', "True"),
     "the supplier's address read": ('"nzbn_form": form, "country"', '"nzbn_form": form, "full_address": g(f, "Full Address"), "country"'),
 }

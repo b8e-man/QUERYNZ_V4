@@ -41,7 +41,7 @@ from support import profiles
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROPOSED = os.path.join(HERE, "profiles-proposed.jsonl")
-READER = "registers.tenders.read 1"
+READER = "registers.tenders.read 2"   # 2: a title whose shape names a street address is flagged (30 Nov 2026)
 LICENCE = "CC BY 3.0 NZ"
 LICENCE_URL = "https://creativecommons.org/licenses/by/3.0/nz/"
 ATTRIBUTION = ("Source: Ministry of Business, Innovation and Employment, New Zealand Government procurement award "
@@ -56,6 +56,13 @@ PROFILE_OF = {("notices", "current"): "gets-award-notices-current",
 SETS = ("notices", "suppliers", "regions", "categories")
 ERAS = ("historic", "current")
 NONE_WORDS = ("", "null")
+#: a street address by its shape: a number and a street word, or a street and a postcode (the scan's presentation rule 7,
+#: products/scan/rules.py, which a lane may not import)
+_STREET = (r"(?:street|road|avenue|drive|place|lane|crescent|terrace|highway|parade|way|close|court|grove|rise|"
+           r"esplanade|st|rd|ave|cres|tce|hwy|pl)")
+ADDRESS_NUMBERED = re.compile(r"(?<![\d.,$/:-])\b\d{1,5}[a-z]?(?:/\d{1,5}[a-z]?)?(?![\d.,/])[\s,]+(?:[\w'’.-]+\s+){0,4}?"
+                              + _STREET + r"\b", re.I)
+ADDRESS_POSTCODED = re.compile(r"\b" + _STREET + r"\b\s*,\s*(?:[A-Za-z'’-]+,?\s+){1,3}\d{4}\b", re.I)
 _EXPONENT = re.compile(r"^\d(?:\.\d+)?e\+?\d+$", re.I)
 _DIGITS = re.compile(r"^\d+$")
 _YMD = re.compile(r"^(\d{4})(\d{2})(\d{2})$")
@@ -212,6 +219,11 @@ def value_of(raw, era: str):
     return s, int(s), "published"
 
 
+def address_shaped(value) -> bool:
+    """The text's shape names a street address: the flag a product applies hard limit 15 by (ruling 102)."""
+    return bool(value and (ADDRESS_NUMBERED.search(value) or ADDRESS_POSTCODED.search(value)))
+
+
 def nzbn_form(raw: str) -> tuple:
     """(nzbn or None, the shape of the field as published)."""
     s = (raw or "").strip()
@@ -300,7 +312,8 @@ def read(files: dict, only: dict = None) -> Result:
                    "rfx_type": text(g(f, "RFx Type")), "competition_type": text(g(f, "Competition Type")),
                    "tender_coverage": text(g(f, "Tender Coverage")),
                    "prequalification_required": text(g(f, "Prequalification Required?")),
-                   "title": text(g(f, "Title")), "reference_number": text(g(f, "Reference Number")),
+                   "title": text(g(f, "Title")),
+                   "title_address_shaped": address_shaped(text(g(f, "Title"))), "reference_number": text(g(f, "Reference Number")),
                    "opened_on": date_of(g(f, "Open Date"), era, out.notes, "an open date"),
                    "closed_on": date_of(g(f, "Close Date"), era, out.notes, "a close date"),
                    "awarded_on": date_of(g(f, "Awarded Date "), era, out.notes, "an award date"),

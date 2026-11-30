@@ -446,8 +446,8 @@
   "files": [
    "registers/tenders/read.py"
   ],
-  "reader": "registers.tenders.read 1",
-  "sha256": "6ec933ea76c05b9bd063cfa25b752d57aebb5cebaa1d233e7028a5716328a2cb"
+  "reader": "registers.tenders.read 2",
+  "sha256": "5426c8320f9cc20275e86e8c756cd3149ddd575b25353c2ef24989aedc5829a7"
  },
  "registers/worksafe/read.py": {
   "files": [

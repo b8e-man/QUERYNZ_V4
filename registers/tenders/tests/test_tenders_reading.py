@@ -49,6 +49,27 @@ def test_an_amount_of_0_is_kept_as_published_and_is_not_a_value():
     assert read.value_of(None, "historic")[2] == "the historic file has no amount column"
 
 
+def test_a_title_s_shape_is_flagged_not_its_words():
+    for t in ("Repairs at 5/27B Invented Street", "Roof, 3 Made Up Ave", "Invented Road, Exampletown 9999"):
+        assert read.address_shaped(t), t
+    for t in ("State Highway 1 resealing", "Build a hall", "Invented Street upgrade", "Footpaths, $14,500 road share", "", None):
+        assert not read.address_shaped(t), t
+
+
+def test_a_new_reading_rebuilds_the_same_listing():
+    class Conn:
+        def __init__(self, reader):
+            self.reader = reader
+
+        def execute(self, q, args=()):
+            rows = [("x",)] if "to_regclass" in q else [("a" * 64,)] if "read_files" in q else \
+                [(1,)] if self.reader != args[0] else []
+            return type("C", (), {"fetchone": lambda _: rows[0] if rows else None, "__iter__": lambda _: iter(rows)})()
+    listed = {("notices", "current"): "a" * 64}
+    assert load.unchanged(Conn(read.READER), listed)
+    assert not load.unchanged(Conn("registers.tenders.read 1"), listed)
+
+
 def test_the_business_number_field_is_kept_and_an_nzbn_taken_only_when_it_is_one():
     assert read.nzbn_form("9.42904E+12") == (None, "exponent form: digits lost")
     assert read.nzbn_form(fixtures.VALID_NZBN) == (fixtures.VALID_NZBN, "nzbn")
@@ -165,7 +186,7 @@ def test_the_real_hard_cases_read_as_published(filled):
 
 def test_no_sample_row_carries_an_address_or_a_website(filled):
     for row in filled["notices"] + filled["suppliers"]:
-        assert not [k for k in row if any(w in k for w in check.FORBIDDEN)], row["key"]
+        assert not [k for k in row if any(w in k for w in check.FORBIDDEN) and k != "title_address_shaped"], row["key"]
 
 
 def test_the_views_carry_the_licence_and_no_address(filled):
@@ -174,8 +195,11 @@ def test_the_views_carry_the_licence_and_no_address(filled):
         conn.execute(load.sql("publish.sql", SAMPLE_SCHEMA, True).replace("pub.", f"{SAMPLE_SCHEMA}.tenders_pub_"))
         problems = check.columns_problems(conn, SAMPLE_SCHEMA, "tenders_pub_")
         rows = _rows(conn, f"SELECT licence, attribution FROM {SAMPLE_SCHEMA}.tenders_pub_award_suppliers")
+        titles = _rows(conn, f"SELECT title, title_address_shaped FROM {SAMPLE_SCHEMA}.tenders_pub_award_notices")
+        of = _rows(conn, f"SELECT title, title_address_shaped FROM {SAMPLE_SCHEMA}.tenders_pub_award_suppliers")
         raise psycopg.Rollback(tx)
     assert problems == []
+    assert titles and all(r["title_address_shaped"] == read.address_shaped(r["title"]) for r in titles + of)
     assert rows and {r["licence"] for r in rows} == {"CC BY 3.0 NZ"}
     assert all("Ministry of Business, Innovation and Employment" in r["attribution"] for r in rows)
 

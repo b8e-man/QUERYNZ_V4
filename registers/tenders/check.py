@@ -17,7 +17,8 @@ only and exits 1 when any check fails.
    lists for the package, in its newest landed description, is held for
    its set, or the capture's catch log says why it is not.
 5. **Nothing finer than a name.** No published view has a column for an
-   address, a website, an email or a phone.
+   address, a website, an email or a phone; each carries the flag beside
+   the title, `title_address_shaped` (ruling 102), a yes or no.
 
 Beside the checks it reports the current release's age: the ministry
 refreshes the file quarterly, and a release older than `STALE_DAYS` is
@@ -146,8 +147,9 @@ def columns_problems(conn, schema: str = "pub", prefix: str = "") -> list:
                                        "AND table_name = %s", (schema, view))]
         if not cols:
             out.append(f"{schema}.{view} does not exist")
-        out += [f"{schema}.{view} has a column `{c}`" for c in cols if any(w in c for w in FORBIDDEN)]
-        for c in ("licence", "attribution", "document", "place", "profile", "profile_version"):
+        out += [f"{schema}.{view} has a column `{c}`" for c in cols
+                if any(w in c for w in FORBIDDEN) and c != "title_address_shaped"]
+        for c in ("licence", "attribution", "document", "place", "profile", "profile_version", "title_address_shaped"):
             if cols and c not in cols:
                 out.append(f"{schema}.{view} has no `{c}`")
     return out

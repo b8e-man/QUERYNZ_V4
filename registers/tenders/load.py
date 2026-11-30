@@ -39,7 +39,7 @@ TABLES = ("notices", "suppliers", "read_files", "read_set_aside", "read_notes")
 _CITE = ("document", "page", "place", "read_from", "reader", "profile", "profile_version")
 COLUMNS = {
     "notices": ("key", "rfx_id", "era", "posting_agency", "department", "rfx_type", "competition_type",
-                "tender_coverage", "prequalification_required", "title", "reference_number", "opened_on", "closed_on",
+                "tender_coverage", "prequalification_required", "title", "title_address_shaped", "reference_number", "opened_on", "closed_on",
                 "awarded_on", "award_type", "awarded_amount_as_published", "value_nzd", "value_note", "regions",
                 "categories", "suppliers_named", "report_date") + _CITE,
     "suppliers": ("key", "notice_key", "rfx_id", "era", "business_name", "nzbn_as_published", "nzbn", "nzbn_form",
@@ -167,10 +167,12 @@ def publish(conn, staging: str, log=print) -> None:
 
 def unchanged(conn, listed: dict) -> bool:
     """True when the published reading read exactly the files listed now
-    (register rule 10: rebuild only what changed)."""
+    with this reader (register rule 10: rebuild only what changed)."""
     if conn.execute("SELECT to_regclass(%s)", (f"{SCHEMA}.read_files",)).fetchone()[0] is None:
         return False
     held = {r[0] for r in conn.execute(f"SELECT document FROM {SCHEMA}.read_files")}
+    if conn.execute(f"SELECT 1 FROM {SCHEMA}.notices WHERE reader <> %s LIMIT 1", (read.READER,)).fetchone():
+        return False
     return held == set(listed.values())
 
 

@@ -64,6 +64,7 @@ CREATE TABLE tenders.notices (
     tender_coverage           text,
     prequalification_required text,
     title                     text,
+    title_address_shaped      boolean NOT NULL DEFAULT false,  -- the title's shape names a street address (ruling 102)
     reference_number          text,
     opened_on                 date,
     closed_on                 date,

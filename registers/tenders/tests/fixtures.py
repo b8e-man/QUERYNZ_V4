@@ -40,7 +40,7 @@ def files() -> dict:
         ("notices", "current"): _csv(header("gets-award-notices-current"), [
             notice("30000001", "Build a hall", "5/03/2024", "20/04/2024", "Awarded", "150000"),
             notice("30000002", "Mow the lawns", "1/11/2023", "13/11/2023", "Awarded", "0"),
-            notice("30000003", "Paint a fence", "2/02/2022", "9/03/2022", "Not Awarded", "0"),
+            notice("30000003", "Repaint 14A Invented Road, Exampletown", "2/02/2022", "9/03/2022", "Not Awarded", "0"),
             notice("30000009", "Second round", "3/01/2020", "25/02/2020", "Awarded", "0"),
         ], bom=True),
         ("notices", "historic"): _csv(header("gets-award-notices-historic"), [
@@ -104,6 +104,10 @@ def properties(mod) -> list:
         out.append(f"regions {n['tenders/current/30000001']['regions']}")
     if n["tenders/historic/30000009"]["categories"] != [{"code": "8010", "description": "Management"}]:
         out.append("historic categories")
+    if n["tenders/current/30000003"]["title"] != "Repaint 14A Invented Road, Exampletown":
+        out.append("an address-shaped title is not kept whole (ruling 102)")
+    if {k for k, x in n.items() if x["title_address_shaped"]} != {"tenders/current/30000003"}:
+        out.append("the titles flagged are not the address-shaped ones")
     s = r.suppliers
     if len({x["key"] for x in s}) != len(s):
         out.append("two supplier rows share a key")
@@ -131,7 +135,7 @@ def properties(mod) -> list:
     if n["tenders/current/30000001"]["suppliers_named"] != 3 or n["tenders/current/30000003"]["suppliers_named"] != 0:
         out.append("suppliers_named")
     for row in r.notices + r.suppliers:
-        bad = [k for k in row if any(w in k for w in ("address", "website", "overview", "comment"))]
+        bad = [k for k in row if any(w in k for w in ("address", "website", "overview", "comment")) and k != "title_address_shaped"]
         if bad:
             out.append(f"a row carries {bad}")
             break
