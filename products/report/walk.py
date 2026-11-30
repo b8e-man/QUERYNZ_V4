@@ -792,6 +792,17 @@ def current_role(r: dict) -> bool:
     return bool(r.get("in_latest", True)) and not r.get("ended_on")
 
 
+def officers_in_order(officers: list) -> list:
+    """The unsuppressed officers, current ones first (a role in the latest file with no end filed), each part in the order listed,
+    so the limit cuts a past officer before a current one."""
+    return sorted((o for o in officers if not o["suppressed"]), key=lambda o: not current_role(o["row"]))
+
+
+def officers_left_current(officers: list) -> int:
+    """How many current officers are past the limit: those follow_officers does not read."""
+    return sum(1 for o in officers_in_order(officers)[LIMITS["officers"]:] if current_role(o["row"]))
+
+
 def follow_officers(conn, ref: str, officers: list, allowed: set, skipped: list, cache: dict, near_links: bool = True,
                     aside: list | None = None) -> tuple:
     """From an organisation start, each officer on it one step: the rows of
@@ -803,12 +814,12 @@ def follow_officers(conn, ref: str, officers: list, allowed: set, skipped: list,
     via the officer's row on the start; a near-linked row carries the link's
     rule and, after the officer's reason, the link's (NEAR_OFFICER_LINK), so
     a reader sees a namesake's companies set apart rather than nothing.
-    Both under the same officer limits. Returns (items, officers followed,
+    Both under the same officer limits, current officers before past ones. Returns (items, officers followed,
     officers past the limit, near links past the limit). With `near_links`
     off (the first stage, ruling 157), an officer's near links are counted into
     `aside` and never listed or followed."""
     out, seen = [], set()
-    followed = [o for o in officers if not o["suppressed"]][:LIMITS["officers"]]
+    followed = officers_in_order(officers)[:LIMITS["officers"]]
     links_omitted = 0
     for o in followed:
         g = group_of(conn, o["ref"])
@@ -839,7 +850,7 @@ def follow_officers(conn, ref: str, officers: list, allowed: set, skipped: list,
         else:
             merged.append(it)
     merged += [{"omitted": n, "view": v, "via": via} for (v, via), n in counts.items()]
-    return merged, len(followed), max(0, len([o for o in officers if not o["suppressed"]]) - len(followed)), links_omitted
+    return merged, len(followed), max(0, len(officers_in_order(officers)) - len(followed)), links_omitted
 
 
 def beside_officers(conn, ref: str, officers: list, allowed: set, skipped: list) -> list:
@@ -906,7 +917,7 @@ def officers_named(conn, officers: list, allowed: set, skipped: list) -> list:
     start's own name is looked for (2 November 2026): each near by name, `through` the officer, `near_link` set, so every rule
     reads it as a namesake's until a rule confirms it, never the officer's own. The officers followed are follow_officers' (the
     unsuppressed ones, to LIMITS["officers"]); the count past the limit is one omitted line."""
-    followed = [o for o in officers if not o["suppressed"] and o["view"] in NAME_JOIN_FROM][:LIMITS["officers"]]
+    followed = [o for o in officers_in_order(officers)[:LIMITS["officers"]] if o["view"] in NAME_JOIN_FROM]
     joined, omitted = name_joined(conn, followed, allowed, skipped)
     out = []
     for o in followed:
@@ -1174,7 +1185,7 @@ def walk(conn, ref: str, allowed: set, depth: int = 2, buckets=None, chain_depth
     out = {"found": True, "start": item(sv, sr, rows.title(sev, se) if se else None), "settings": dict(SETTINGS), "limits": dict(LIMITS), "skipped": skipped,
            "members": [], "confirmed": [], "near": [], "entities": [], "roles": [], "pointing": [], "second": [], "named": [], "hubs": [],
            "officers": [], "office": [], "chain": [], "beside": [], "chain_stats": {}, "related": [],
-           "officers_followed": 0, "officers_omitted": 0, "officers_listed": None, "officers_suppressed": 0, "office_companies": 0, "office_listed": 0}
+           "officers_followed": 0, "officers_omitted": 0, "officers_omitted_current": 0, "officers_listed": None, "officers_suppressed": 0, "office_companies": 0, "office_listed": 0}
     if sv.name not in allowed:
         out["start_outside_template"] = True
     # 1. the group: a person's own; a filed row takes the group of the person row a confirmed link names; an organisation needs none
@@ -1357,6 +1368,7 @@ def walk(conn, ref: str, allowed: set, depth: int = 2, buckets=None, chain_depth
         out["officers_listed"], out["officers_suppressed"] = len(officers), sum(1 for o in officers if o["suppressed"])   # 2 November 2026
         out["officers"], out["officers_followed"], out["officers_omitted"], more = follow_officers(conn, ref, officers, allowed, skipped, cache,
                                                                                                     near_links, aside)
+        out["officers_omitted_current"] = officers_left_current(officers)
         out["links_omitted"] += more
         if near_links:
             out["officers"] += officers_named(conn, officers, allowed, skipped)

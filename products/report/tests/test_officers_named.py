@@ -46,3 +46,23 @@ def test_a_company_starts_own_name_reaches_an_agency_by_its_whole_name_with_the_
     skipped = []
     assert walk.organisation_named(None, sv, {"key": "companies/9", "name": "ACME REALTY LIMITED"}, set(), skipped) == []
     assert skipped == ["rea_parties"]
+
+
+def test_current_officers_are_followed_before_past_ones_and_the_current_ones_left_are_counted(monkeypatch):
+    """Presbyterian Support New Zealand (2026-10-21): 13 officers, one past, the past one among the first twelve."""
+    monkeypatch.setitem(walk.LIMITS, "officers", 3)
+    officers = [item(ref=f"societies:s/officer/{n}", title=f"Officer {n}", view="society_officers",
+                     row={"full_name": f"Officer {n}", "ended_on": "2024-03-26" if n == 0 else None}) for n in range(4)]
+    read = []
+    monkeypatch.setattr(walk, "group_of", lambda conn, ref: read.append(ref) or {"rows": [ref], "contested": False})
+    monkeypatch.setattr(walk, "links_of", lambda conn, refs: {"omitted": 0, "near": []})
+    _, followed, past, _ = walk.follow_officers(None, "societies:s", officers, set(), [], {})
+    assert read == [f"societies:s/officer/{n}" for n in (1, 2, 3)] and (followed, past) == (3, 1)
+    assert walk.officers_left_current(officers) == 0, "the one left is a past officer"
+    assert walk.officers_left_current(officers + [item(ref="societies:s/officer/9", title="Officer 9", view="society_officers",
+                                                       row={"full_name": "Officer 9"})]) == 1
+    assert walk.officers_left_current([dict(o, suppressed=True) for o in officers]) == 0
+    looked = []
+    monkeypatch.setattr(walk, "name_joined", lambda conn, people, allowed, skipped: (looked.extend(p["ref"] for p in people), ({}, 0))[1])
+    walk.officers_named(None, officers, set(), [])
+    assert looked == read, "the names looked for are the officers followed"

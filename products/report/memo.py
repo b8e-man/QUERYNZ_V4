@@ -121,7 +121,8 @@ def _reaches_text(w: dict) -> list:
     """What the asked-for reaches (officers, office, chain) did and left out."""
     left = []
     if w.get("officers_omitted"):
-        left.append(f"{w['officers_omitted']:,} officers past the limit of {w.get('limits', {}).get('officers')} were not followed")
+        left.append(f"{w['officers_omitted']:,} officers past the limit of {w.get('limits', {}).get('officers')} were not followed "
+                    f"({w.get('officers_omitted_current', 0):,} of them current)")
     if w.get("office_companies") and not w.get("office_listed"):
         left.append(f"{w['office_companies']:,} companies share the subject's registered office: a hub, and none is listed")
     elif w.get("office_companies", 0) - 1 > w.get("office_listed", 0):
