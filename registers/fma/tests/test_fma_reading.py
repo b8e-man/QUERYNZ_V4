@@ -411,3 +411,9 @@ def test_a_short_page_is_no_end_while_the_stated_count_is_not_walked():
                       now=lambda: dt.datetime(2026, 10, 22, 23, 0, tzinfo=capture.NZ), docs={})
     run.run()
     assert {s for (n, s) in t.items if n == "enforcement"} == set(first) | set(second)
+
+
+def test_a_page_the_mcp_does_not_hold_is_set_aside_and_never_a_failed_read():
+    from support.mcpsource.replay import NotHeld
+    out, t, asked, clock = _run([200, 200, NotHeld("no copy"), NotHeld("no copy"), NotHeld("no copy")])
+    assert not out["stopped"] and len(t.asides) == 3 and all("not held" in why for _, why in t.asides)

@@ -196,7 +196,11 @@ def mcp_documents(conn, landed: list, aside: list) -> tuple:
         if isinstance(when, dt.datetime):
             return (when.astimezone(dt.timezone.utc) if when.tzinfo else when).strftime("%Y-%m-%dT%H:%M:%S")
         return str(when) if when else None
-    return from_mcp.documents(from_mcp.rows(conn), landed, aside, fetched_at)
+
+    def same(a, b):        # the two copies of a table read to the same declarations at the same places
+        ra, rb = ([(r["key"], r["place"], r["filed"]) for r in read.read_listing(read_bytes(s), s).rows] for s in (a, b))
+        return bool(ra) and ra == rb
+    return from_mcp.documents(from_mcp.rows(conn), landed, aside, fetched_at, same)
 
 
 def stage(conn, schema: str, shared: bool = False, from_mcp: bool = False) -> tuple:

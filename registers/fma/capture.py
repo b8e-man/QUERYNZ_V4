@@ -47,6 +47,7 @@ from zoneinfo import ZoneInfo
 
 import support.fetchgate as fg
 from registers.fma import read
+from support.mcpsource.replay import NotHeld
 
 SOURCE = SCHEMA = "fma"
 JOB = "qv4-fma-capture"
@@ -239,6 +240,9 @@ class Run:
             f = self.opener(url, 60)
         except fg.Refused:
             raise
+        except NotHeld as exc:    # a page the MCP has no copy of says nothing about the host: set aside, never a failed read
+            self.aside(pass_id, url, "fetch", f"not held: {str(exc)[:200]}")
+            return None
         except Exception as exc:  # noqa: BLE001 — a transport failure is a failed read, never the end of the night
             return self.failed(url, pass_id, f"transport: {type(exc).__name__}: {str(exc)[:200]}")
         if f.status in SERVER_ERRORS and not fg.looks_challenged(200, f.body):

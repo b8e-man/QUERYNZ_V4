@@ -61,9 +61,11 @@ def _web_page(content_type) -> bool:
     return (content_type or "").split(";")[0].strip().lower() in ("text/html", "application/xhtml+xml")
 
 
-def documents(mcp_rows: list, landed: list, aside: list, fetched_at) -> tuple:
+def documents(mcp_rows: list, landed: list, aside: list, fetched_at, same=None) -> tuple:
     """(listings, declarations, aside) for `load.build`, from the MCP's rows and the old folder's
-    `capture.copy_all` output; `fetched_at(sha256)` is when a file was fetched (comparable values)."""
+    `capture.copy_all` output; `fetched_at(sha256)` is when a file was fetched (comparable values); `same(a, b)` says
+    two copies of a table read to the same declarations, and then the old folder's is cited: the frozen release lists
+    that one, so the site's build keeps its rows (30 November 2026: the MCP's copy, read the same, dropped all 305)."""
     newest = {}
     for url, sha, seq, ct in mcp_rows:
         if url not in newest or seq > newest[url][1]:
@@ -92,7 +94,10 @@ def documents(mcp_rows: list, landed: list, aside: list, fetched_at) -> tuple:
     for table in capture.LISTINGS:
         picks = [s for s in ((tables.get(table) or (None,))[0], old_tables.get(table)) if s]
         if picks:
-            listings.append((max(picks, key=lambda s: fetched_at(s) or ""), table))
+            pick, old = max(picks, key=lambda s: fetched_at(s) or ""), old_tables.get(table)
+            if old and pick != old and same and same(pick, old):
+                pick = old
+            listings.append((pick, table))
     filled = {n for n, _ in out_aside} - {name for _, name in declarations}
     out_aside = [(n, w) for n, w in out_aside if n in filled]
     out_aside += [(os.path.basename(p), why) for p, why in aside]

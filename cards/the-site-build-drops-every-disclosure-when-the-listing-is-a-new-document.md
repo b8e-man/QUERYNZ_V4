@@ -10,3 +10,8 @@ The build of 30 November was refused at its commission gate (the fixing agent): 
 Commission's whole page, so one new page moves every row at once. The cause `disclosure-donor-names-read-differently` in
 checks/comparison.py then explains the vanished pages as page titling, so it can hide this. Last accepted build 2026-11-26T0800 (the
 agent's reading). The public site is not affected.
+
+30 November 2026 (evening): cause measured: the provider's copy of the table (fetched 29 November 22:45) outranked the old folder's, whose bytes
+were unchanged and so keep an earlier fetch time; the two read the same (305 of 305 rows, same places). Fixed in `registers/disclosures/from_mcp.py`: a
+table that reads the same is cited from the old folder. Closes when the 1 December load and site build pass. A provider copy that does differ still wins,
+and its rows then drop from that day's build; `disclosure-donor-names-read-differently` explaining such drops away (checks/comparison.py) is not changed.

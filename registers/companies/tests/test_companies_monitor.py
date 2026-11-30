@@ -610,3 +610,11 @@ def test_a_null_in_an_address_list_is_passed_over_so_the_run_goes_on():
     r, sha = _read(_answer(roles=[role], addresses=[None, _addr("REGISTERED")]))
     assert [p for p, _, _ in r.private] == ["roles[0].roleAddress[1]"]
     assert len(r.roles) == 1 and len(r.offices) == 1
+
+
+def test_a_400_for_one_entity_is_skipped_and_the_backfill_goes_on(night):
+    night["answers"][N1] = 400
+    night["answers"][N2] = _answer(N2, addresses=[])
+    _want(night, N1, N2)
+    out = _history(night)
+    assert out["ok"] and out["calls"] == 2 and out["no answer"] == 1 and out["answered"] == 1

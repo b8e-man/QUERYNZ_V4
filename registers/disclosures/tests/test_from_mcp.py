@@ -42,3 +42,11 @@ def test_the_mcp_answers_first_the_old_folder_fills_a_challenge_page_and_one_fil
     when[E] = "2026-11-09T09:00:00"
     listings, _, _ = M.documents(mcp, landed, [], when.get)
     assert listings[0] == (E, capture.LISTINGS[0])                                       # the MCP's: newer
+
+
+def test_a_table_that_reads_the_same_is_cited_from_the_old_folder_whatever_was_fetched_later():
+    mcp = [(SITE, E, 20, "text/html")]
+    landed = [("listing", ref("9" * 64), OLD + "index/" + capture.LISTINGS[0], False)]
+    when = {E: "2026-11-29T22:45:59", "9" * 64: "2026-11-29T03:30:19"}      # the old copy unchanged, so fetched earlier
+    assert M.documents(mcp, landed, [], when.get, lambda a, b: True)[0] == [("9" * 64, capture.LISTINGS[0])]
+    assert M.documents(mcp, landed, [], when.get, lambda a, b: False)[0] == [(E, capture.LISTINGS[0])]

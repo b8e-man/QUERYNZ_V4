@@ -67,7 +67,7 @@ PROPOSED = os.path.join(HERE, "profile-proposed.jsonl")
 SOURCE = "companies"
 API_NOTE = "the NZBN register's entity detail, as it answered"
 PROFILE = "nzbn-entity-detail-any-kind"
-READER = "registers.companies.monitor 1"
+READER = "registers.companies.monitor 2"
 JOB = "qv4-companies-monitor"
 HISTORY_JOB = "qv4-companies-history"
 NZ = ZoneInfo("Pacific/Auckland")
@@ -90,7 +90,8 @@ HISTORY_WHY = "history"
 HISTORY_FLOOR_S = 1.0
 HISTORY_DAILY_LIMIT = 15000
 #: a call with no answer at all (a timeout, a reset) is recorded, skipped and asked another night; this many in a row stop
-#: the run (the host is down or refusing). A block, a challenge or any HTTP status but 200 and 404 still stops it at once
+#: the run (the host is down or refusing). An HTTP 400 for one entity (9429052826788, 29 and 30 November 2026, which ended the night at its
+#: own place in the order) is the same: skipped, asked another night. A block, a challenge or any other status still stops it at once
 HISTORY_NO_ANSWER_RUN = 3
 #: the order the backfill asks in (`companies.history_wanted.rank`): a removed company the Gazette names in a liquidation
 #: notice first, newest removal first (how a company ended, and who ran it, is what a director-history check asks); then
@@ -885,12 +886,12 @@ def run_history(conn, schema: str = "companies", shared: bool = False, *, budget
             elif got.status == 404:
                 counts["absent"] += 1
             conn.commit()
-            if got.status == 0 and (got.blocked or "").startswith("no answer"):
+            if got.status == 400 and not got.blocked or got.status == 0 and (got.blocked or "").startswith("no answer"):
                 counts["no answer"] += 1
                 skipped.add(n)
                 in_a_row += 1
                 if in_a_row >= HISTORY_NO_ANSWER_RUN:
-                    stopped = f"a failed read: {in_a_row} calls in a row got no answer, the last at {n}: {got.blocked}"
+                    stopped = f"a failed read: {in_a_row} calls in a row got no answer, the last at {n}: {got.blocked or f'HTTP {got.status}'}"
                     break
                 continue
             in_a_row = 0

@@ -181,3 +181,6 @@ docs/research/curation-plan.md. One line a close, the time first.
   have one word left), bare KC (a surname), surname particles ("Van" and "Le" are middle names). Links: FMA websites are no row; a joint line in the
   five party views is keyed to nobody (splitting it into people is a new rule, Arthur's 20 pairs); 707001d merged. Applied by the 07:45 links build.
   Also: the Companies Office statistics position, provider request 30c, node1's leak search. The presence checks on node1 are refused by the safety hook.
+- 30 Nov, 22:10. Two failed captures read and fixed: companies-history ended on one entity's HTTP 400 (now skipped, three in a row still stop; a block
+  stops at once), fma-capture counted three pages the provider does not hold as host failures (now set aside; asked as 2026-11-30d). Site build: the
+  disclosures table cites the old folder's copy when both read the same (card the-site-build-drops-every-disclosure…).
