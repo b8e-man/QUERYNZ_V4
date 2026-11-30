@@ -199,6 +199,7 @@ def main(argv=None) -> int:
     p.add_argument("key", help="the document's sha256")
     p.add_argument("--profile", required=True, help="the document profile the readings are stored under")
     p.add_argument("--dpi", type=int, default=300)
+    p.add_argument("--every-page", action="store_true", help="every page as an image, text layer or not")
     p = sub.add_parser("embed-piece")
     p.add_argument("key", help="the document's sha256")
     p = sub.add_parser("rereads")
@@ -361,7 +362,7 @@ def main(argv=None) -> int:
     if a.cmd == "read-pages":
         from support.scheduler import reread
         line = reread.read_pages(a.key, profile=a.profile, url=os.environ["QV4_MODEL_URL"], model=os.environ["QV4_MODEL"],
-                                 dpi=a.dpi, run_id=os.environ.get("QV4_RUN_ID", ""))
+                                 dpi=a.dpi, run_id=os.environ.get("QV4_RUN_ID", ""), every_page=a.every_page)
         print(f"read-pages: {line['document'][:12]} {line['profile']}: {line['pages']} page(s), {line['images']} image(s), "
               f"{line['read_now']} read now, {line['replayed']} replayed, unread {line['unread']} ({line['model']} at {os.environ.get('QV4_MODEL_PORT')})")
         return 1 if line["unread"] else 0

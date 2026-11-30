@@ -61,3 +61,19 @@ def test_the_catalogue_entry_names_a_profile_the_ledger_knows():
     jt = reg.load()["qv4-read-pages"]
     assert jt.profile == "page-reader" and jt.pieces and jt.command[3] == "read-pages"
     assert profiles.profile(jt.command[-1]) is not None, "the stamp's document profile must exist"
+
+
+def test_every_page_reads_the_pages_with_a_text_layer_as_images_too(tmp_path, monkeypatch):
+    """30 November 2026: a candidate return's text layer holds the form's labels, never the filled values."""
+    store, calls = rd.Store(str(tmp_path / "store")), []
+    post = _fake_reader(monkeypatch, tmp_path, calls)
+    monkeypatch.setattr(pagereader, "is_pdf", lambda data: True)
+    monkeypatch.setattr(pagereader, "page_total", lambda data: 3)
+    line = reread.read_pages(SHA, profile="ec-party-return-text", url=URL, model="glm-ocr", store=store, post=post,
+                             ledger=str(tmp_path / "rereads.jsonl"), every_page=True)
+    assert line["pages"] == 3 and line["images"] == 3 and line["unread"] == [] and len(calls) == 3
+
+
+def test_the_candidates_job_reads_every_page():
+    jt = reg.load()["qv4-read-pages-candidates"]
+    assert "--every-page" in jt.command and jt.command[-1] == "ec-candidate-return-scan"

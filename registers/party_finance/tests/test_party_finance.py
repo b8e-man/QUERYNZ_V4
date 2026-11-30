@@ -612,3 +612,9 @@ def test_ruling_66_a_thousands_statement_s_precision_never_admits_100_or_more():
     assert statements._pick([500.0], 0.0, lambda x: x, tol) is None
     assert statements._pick([99.99], 0.0, lambda x: x, tol) == 99.99
     assert statements._pick([100.0], 0.0, lambda x: x, tol) is None
+
+
+def test_a_tag_inside_a_word_of_a_promoter_s_name_is_no_space():
+    from registers.party_finance import promoters
+    assert promoters.lines("Ann Ex<span>ample</span><br>Bea <b>Sample</b>") == ["Ann Example", "Bea Sample"]
+    assert promoters.lines("<b>Ann</b><b>Example</b>") == ["Ann Example"], "two tagged words stay two words"

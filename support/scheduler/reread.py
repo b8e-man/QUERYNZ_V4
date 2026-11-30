@@ -37,7 +37,7 @@ from support.docstore import landing
 from support.scheduler import LIVE
 from support import appendline
 
-READER = "support.scheduler.reread 1"
+READER = "support.scheduler.reread 2"
 LANE = "reread"
 PROFILE = "ec-party-return-text"
 LEDGER = os.path.join(LIVE, "scheduler", "rereads.jsonl")
@@ -152,19 +152,24 @@ def piece(sha256: str, *, conn, url: str, model: str, profile: str = PROFILE, pi
 
 
 def read_pages(sha256: str, *, profile: str, url: str, model: str, store: rd.Store = None, dpi: int = 300, post=None,
-               ledger: str = None, run_id: str = "") -> dict:
+               ledger: str = None, run_id: str = "", every_page: bool = False) -> dict:
     """One piece of `qv4-read-pages`: every image page of one document
     through the page reader on the card the worker holds, stored under the
     reader contract's stamp (`{"dpi", "prompt"}`, the lane's own) and the
     document profile's current version; pages with a text layer are stored
     from it. A stored page is never read twice (replayed). Unlike `piece`,
     nothing is compared: the lane picks the readings up on its next load.
-    Counts and the hash only: no page text is printed or logged."""
+    `every_page`: every page as an image, for a form whose text layer holds
+    the printed labels and never the filled values. Counts and the hash only: no page text is printed or logged."""
     store = store or rd.Store()
     version = int((doc_profiles.profile(profile) or {}).get("version") or 0)
     data = landing.read_bytes(sha256)
+    blank = None
+    if every_page:
+        n = pagereader.page_total(data) if pagereader.is_pdf(data) else 1
+        blank = {p: "" for p in range(1, n + 1)}
     got = read_document(data, sha256, profile=profile, profile_version=version, store=store, page_reader=True,
-                        dpi=dpi, url=url, model=model, post=post)
+                        texts=blank, dpi=dpi, url=url, model=model, post=post)
     images = [r for r in got.readings if r.read_from == "pixels"]
     line = {"at": dt.datetime.now().astimezone().isoformat(timespec="seconds"), "run_id": run_id, "document": sha256,
             "profile": f"{profile}@{version}", "model": model, "read_from": "pages", "pages": len(got.readings) + len(got.unread),

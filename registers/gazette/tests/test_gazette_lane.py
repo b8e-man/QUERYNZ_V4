@@ -1242,3 +1242,15 @@ def test_a_suppressed_notice_is_taken_by_its_flag_and_not_by_a_profile():
                               ("2016-ot5", "Notice Prohibiting Person From Managing Companies", check.PROHIBITION)]
     assert check.failed(check.figures(good + [("2012-ba4936", "", SUPPRESSED), ("2016-al9", "", SUPPRESSED)])) == []
     assert any("2012-ba4936" in w for w in check.failed(check.figures(good + [("2012-ba4936", "", "not read")])))
+
+
+def test_an_annulment_with_no_address_between_the_name_and_the_verb_names_its_person():
+    """30 November 2026: 37 of the notices set aside say "of Ann Bea EXAMPLE was annulled" or "against EXAMPLE, Ann Bea
+    was annulled"; nothing but an annulment is read by this form."""
+    for said in ("dated 9 May 2010 of Ann Bea Example was annulled, pursuant to", "dated 9 May 2010 against Example, Ann Bea was annulled at"):
+        r = BK.Reading()
+        BK._notice("Notice of Order Annulling an Adjudication", f"The Order of Adjudication {said} section 309 of the Insolvency Act 2006.", r)
+        assert [(p.surname, p.given_names) for p in r.persons] == [("Example", "Ann Bea")] and r.kind == "annulment"
+    r = BK.Reading()
+    BK._notice("Notice", "The Order of Adjudication dated 9 May 2010 of the High Court was annulled.", r)
+    assert r.persons == [] and r.unread

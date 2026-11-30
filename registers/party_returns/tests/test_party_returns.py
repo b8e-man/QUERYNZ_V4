@@ -256,3 +256,9 @@ def test_a_filed_label_resolves_to_the_registration_live_in_the_return_s_year():
     assert read.resolve_party("Other Party", 2019, rows) == (None, None, "unresolved")    # cancelled before the year
     assert read.resolve_party("Nobody Party", 2019, rows) == (None, None, "unresolved")
     assert read.resolve_party("New Zealand Labour Party", 2019)[:2] == (None, "New Zealand Labour Party")    # the snapshot
+
+
+def test_the_archive_takes_a_return_the_commission_files_under_annual_returns():
+    from registers.party_returns import capture as C
+    assert C.ARCHIVE.match("Annual-Returns__2025__ALCP-Annual-Return-2025-Amended.pdf")
+    assert not C.ARCHIVE.match("Annual-Returns__guide.pdf") and not C.ARCHIVE.match("index__2025__x.pdf")

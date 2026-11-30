@@ -144,8 +144,8 @@
    "registers/disclosures/read.py",
    "registers/disclosures/reconcile.py"
   ],
-  "reader": "registers.disclosures.listing 1",
-  "sha256": "338a6dbb32de02f1697f87fab4ecd54770eb27d1ec004dd6cef4944f66056efa"
+  "reader": "registers.disclosures.listing 2",
+  "sha256": "200a694aac5a5dba21313b6b5a7079f2a426d4907f2988d05fbcfdb7f95ed331"
  },
  "registers/expenses/read.py": {
   "files": [
@@ -401,8 +401,8 @@
   "files": [
    "registers/party_finance/promoters.py"
   ],
-  "reader": "registers.party_finance.promoters 1",
-  "sha256": "dd1702be929ca220d1de232d89cf934c5c76241fe50fc8cd52ba904d86af104e"
+  "reader": "registers.party_finance.promoters 2",
+  "sha256": "c2f34f39d38807755e39812788f1c255aa394d8418872485a75f342de14af2ac"
  },
  "registers/party_finance/statements.py": {
   "files": [
@@ -476,8 +476,8 @@
   "files": [
    "support/scheduler/reread.py"
   ],
-  "reader": "support.scheduler.reread 1",
-  "sha256": "780ac677b769ac54fc030c2dc3282a68c04b5f78e75088925933f892dc08a1a8"
+  "reader": "support.scheduler.reread 2",
+  "sha256": "a899e7da2dcfd086b366ab90930f4f79cc074d9cc81a63d6f7b424d62608c259"
  },
  "support/trials/piece.py": {
   "files": [

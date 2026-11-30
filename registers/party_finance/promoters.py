@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 
 from keys.dates import filed_date
 
-READER = "registers.party_finance.promoters 1"
+READER = "registers.party_finance.promoters 2"
 MODEL = "html"
 PROFILE = "ec-promoter-register-page"
 
@@ -72,6 +72,7 @@ class Reading:
 
 def lines(fragment: str) -> list:
     t = re.sub(r"<br\s*/?>", "\n", fragment or "", flags=re.I)
+    t = re.sub(r"(?<=\w)(?:</?(?:span|strong|em|b|i|u)\b[^>]*>)+(?=[a-zà-ÿāēīōū])", "", t)   # a tag inside a word ("St<span>äger") is no space
     t = _html.unescape(re.sub(r"<[^>]+>", " ", t)).replace("\xa0", " ")
     return [" ".join(x.split()) for x in t.split("\n") if x.strip()]
 

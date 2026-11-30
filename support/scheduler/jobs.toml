@@ -402,6 +402,7 @@ query_timeout_s = 300
 class = "whenever"
 priority = 22
 command = ["python", "-m", "registers.disclosures.read", "--scan"]
+pieces_command = ["python", "-m", "registers.disclosures.read", "--scan", "--pieces"]   # the scans the last load found no reading of (18 on 30 November 2026; nothing had queued it since 30 October)
 requires = ["pdftoppm"]
 pieces = true
 can_share = false
@@ -798,7 +799,7 @@ deadline_s = 1800
 query_timeout_s = 300
 class = "whenever"
 priority = 25
-command = ["python", "-m", "support.scheduler", "read-pages", "--profile", "ec-candidate-return-scan"]
+command = ["python", "-m", "support.scheduler", "read-pages", "--every-page", "--profile", "ec-candidate-return-scan"]   # every page: 30 returns kept a text-layer reading the lane cannot use (30 November 2026)
 requires = ["pdftoppm"]
 pieces = true
 can_share = false
@@ -1423,7 +1424,7 @@ class = "due"
 priority = 84
 command = ["python", "-m", "registers.disclosures.load", "--job", "--from-mcp"]   # 14 November 2026: the ingest MCP's files first, the old folder filling its gaps (Arthur, 9 November: option 2); publishes only on a green check
 at_utc = "18:40"
-then = ["qv4-scan-rerun", "qv4-names-disclosures"]   # the stale scan lines re-run (31 October); its names into pub.names (1 November)
+then = ["qv4-scan-rerun", "qv4-names-disclosures", "qv4-disclosures-read"]   # its scans to the page reader (30 November); the stale scan lines re-run (31 October); its names into pub.names (1 November)
 nice = 10
 
 # Ruling 96 (mcp-1, 27 October 2026): the ingest MCP as a source. The pull

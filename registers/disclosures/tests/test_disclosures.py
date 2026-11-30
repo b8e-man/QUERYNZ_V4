@@ -483,3 +483,21 @@ def test_a_session_loads_only_a_scratch_or_staging_schema_of_the_sample():
     from registers.disclosures import load as L
     assert L.main(["--schema", "disclosures"]) == 2
     assert L.main(["--schema", "staging_disclosures_load", "--database", "querynz_v4"]) == 2
+
+
+def test_the_scan_reader_lists_its_own_pieces_and_the_load_queues_it():
+    """30 November 2026: 18 linked scans sat at "no reading held" for a month because nothing queued them."""
+    from support.scheduler import registry as reg
+    jobs = reg.load()
+    assert jobs["qv4-disclosures-read"].pieces_command[-1] == "--pieces"
+    assert "qv4-disclosures-read" in jobs["qv4-disclosures-load"].then
+
+    class Conn:
+        def execute(self, sql, *a):
+            assert "no reading held" in sql
+            return self
+
+        def fetchall(self):
+            return [("a" * 64,), ("b" * 64,)]
+    from registers.disclosures import read as R
+    assert R.scans_waiting(Conn()) == ["a" * 64, "b" * 64]

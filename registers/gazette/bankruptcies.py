@@ -54,6 +54,11 @@ _SINGLE = re.compile(rf"{_LEAD}(?P<sur>{_NAME}),\s*(?P<given>{_NAME})(?:\s*\((?P
 _CAPWORD = r"[A-ZĀĒĪŌŪ][\w'’\-]+"
 _NATURAL = re.compile(rf"{_LEAD}(?P<nat>{_CAPWORD}(?:\s+{_CAPWORD}){{1,4}})(?:\s*\((?P<aka>[^)]*)\))?(?:,\s*|\s+(?=of\s))"
                       rf"(?P<rest>.{{0,240}}?){_TAIL}", re.S)
+#: an annulment's "the adjudication of John Paul SMITH was annulled": no address between the name and the verb; tried only
+#: where neither form above finds a person, so nothing read before reads differently
+_ANNULLED = re.compile(rf"\b[Aa]djudication\b[^.]{{0,80}}?\b(?:of|against)\s+"
+                       rf"(?:(?P<sur>{_NAME}),\s*(?P<given>{_NAME})|(?P<nat>{_CAPWORD}(?:\s+{_CAPWORD}){{1,4}}))"
+                       rf"(?:\s*\((?P<aka>[^)]*)\))?(?P<rest>),?\s+(?:was|is)\s+(?:hereby\s+)?annulled\b", re.S)
 _NOT_PERSON = re.compile(r"\b(?:High|Court|Official|Assignee|Insolvency|Act|Notice|Bankruptcy|Bankrupt|Adjudication|Annulment|"
                          r"Discharge|Limited|January|February|March|April|May|June|July|August|September|October|November|"
                          r"December|The|New|Zealand|Trustee|Service|Ministry)\b")
@@ -224,10 +229,14 @@ def _notice(title: str, text: str, r: Reading) -> None:
         m = None
     if m and n and n.start() < m.start():
         m = None                  # the natural-order name comes first: it is the person
+    if not m and not n and r.kind == "annulment":
+        n = next((a for a in _ANNULLED.finditer(text)
+                  if not _NOT_PERSON.search(a.group("nat") or f"{a.group('sur')} {a.group('given')}")), None)
     if m:
         x = _person(1, m.group("sur"), m.group("given"), m.group("aka"))
     elif n:
-        x = _person(1, *_natural(n.group("nat")), n.group("aka"))
+        named = _natural(n.group("nat")) if n.group("nat") else (n.group("sur"), n.group("given"))
+        x = _person(1, *named, n.group("aka"))
         m = n
     else:
         r.unread.append(("person", "the notice names no person the reader can find"))

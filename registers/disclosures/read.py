@@ -36,7 +36,7 @@ from registers.disclosures import form, listing, reconcile
 from registers.disclosures.form import Total
 
 PROFILE = "ec-disclosure-listing"
-READER = "registers.disclosures.listing 1"
+READER = "registers.disclosures.listing 2"
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROPOSED = os.path.join(HERE, "profile-proposed.jsonl")
 TEXT_LAYER = "text-layer/pdftotext -layout"
@@ -255,6 +255,13 @@ def join(rows: list, held: list) -> tuple:
     return linked, files
 
 
+def scans_waiting(conn, schema: str = "pub") -> list:
+    """The linked scans the last load found no page reading of, one hash each: qv4-disclosures-read's pieces."""
+    return [r[0] for r in conn.execute(
+        f"SELECT DISTINCT declaration_document FROM {schema}.disclosures WHERE form_check = 'no reading held' "
+        "AND declaration_document IS NOT NULL ORDER BY 1").fetchall()]
+
+
 def main(argv=None) -> int:
     """`python -m registers.disclosures.read --scan SHA`: one scanned
     declaration read by the page reader, every page, and stored; the piece
@@ -270,6 +277,13 @@ def main(argv=None) -> int:
     if "--scan" not in argv:
         print("usage: python -m registers.disclosures.read --scan SHA256")
         return 2
+    if "--pieces" in argv:
+        from support import db
+        with db.connect(db.READ_KEY, "querynz_v4") as conn:
+            conn.execute("SET statement_timeout = '60s'")
+            for sha in scans_waiting(conn):
+                print(sha)
+        return 0
     url, model = os.environ.get("QV4_MODEL_URL"), os.environ.get("QV4_MODEL")
     if not url or not model:
         print("refused: no QV4_MODEL_URL and QV4_MODEL; run as a scheduler piece on the worker's card")
