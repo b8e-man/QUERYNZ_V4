@@ -1622,3 +1622,8 @@ agent; Arthur withdrew both the same day ("withdraw"), their numbers kept like l
 counted twice on the frozen site (leave it or an emergency fix): "i agree" (with leaving it), so no fix; the queue's
 default becomes the ruling. The 2017 election on the rebuilt site: "leave it", read as leave it out. The rebuilt site
 shows 2020, 2023 and 2026, and a person page whose candidacies are all before 2020 stays out.
+
+182. Arthur, 30 November, on party boards: should they be on the new (rebuilt) site, "yes"; should the register take
+Labour's and the Greens' boards from the captures of the whole party sites already held, "yes". Amends ruling 72's
+"dont deploy to the site" for the rebuilt site only. What he was told with the first: a plan of how the site shows
+them comes next, and hard limit 14 holds (a new connection about a named person goes public on his word at that time).

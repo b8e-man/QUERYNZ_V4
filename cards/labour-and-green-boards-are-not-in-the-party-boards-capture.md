@@ -21,3 +21,5 @@ lacks. Still needs: Arthur's word on reading the whole-site capture's
 governance pages through this lane (the same profile, new shapes per page),
 and for the Greens whether any captured page lists the party's officers.
 Owner: party-boards.
+
+30 November 2026, Arthur: "yes" (ruling 182): read the governance pages of the whole-site `party-sites` capture. No fetch. Building.
