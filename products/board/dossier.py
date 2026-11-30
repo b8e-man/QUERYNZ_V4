@@ -233,12 +233,13 @@ def counted(conn, gid: str) -> dict:
     rows are never joined again (31 October 2026: the join ran once per
     view and once per gift view, 0.08 s each)."""
     by, keys, filed_of = {}, {}, {}
-    total, contested = 0, False
+    total, contested, person = 0, False, False
     for r in db.rows(conn, "select n.view, n.name_filed, count(*) as n, array_agg(n.key) filter (where n.key is not null) as keys, "
-                           "bool_or(g.contested) as contested from pub.groups g left join pub.names n on n.ref = g.row_key "
+                           "bool_or(g.contested) as contested, bool_or(n.kind = 'person') as person from pub.groups g left join pub.names n on n.ref = g.row_key "
                            "where g.group_id = %s group by 1, 2", (gid,)):
         total += int(r["n"])
         contested = contested or bool(r["contested"])
+        person = person or bool(r.get("person"))
         by.setdefault(r["view"], {})[r["name_filed"] or ""] = int(r["n"])
         if r["view"] is not None and r["view"] in cat.BY_NAME:
             keys.setdefault(r["view"], []).extend(r["keys"] or [])
@@ -271,7 +272,7 @@ def counted(conn, gid: str) -> dict:
                 names[name] = names.get(name, 0) + k
     views.sort(key=lambda vn: (order.get(vn[0].register, len(order)), -vn[1], vn[0].name))
     return {"views": views, "names": tally(names.items()), "keys": keys,
-            "hidden": hidden, "hidden_by": hidden_by, "unread": unread, "total": total, "contested": contested}
+            "hidden": hidden, "hidden_by": hidden_by, "unread": unread, "total": total, "contested": contested, "person": person}
 
 
 def tally(pairs) -> list:
@@ -358,7 +359,7 @@ def gather_many(conn, gid: str, c: dict, d: str, via: str, report_url: str, view
     registers = {v.register for v, _ in c["views"]}
     own = people.links_among(conn, refs)
     near = people.near_of(conn, refs)
-    describe = {"group_id": gid, "label": people.fullest(nm for nm, _ in c["names"]) or f"group {gid}",
+    describe = {"group_id": gid, "label": people.fullest((nm for nm, _ in c["names"]), person=c["person"]) or f"group {gid}",
                 "rows": shown, "registers": len(registers), "count": people.count_words(shown, len(registers)),
                 "contested": c["contested"], "number": people.number_of(own)}
     return finish(conn, {"kind": "entity", "many": True, "chosen": d, "via": via, "group_id": gid, "total": c["total"],

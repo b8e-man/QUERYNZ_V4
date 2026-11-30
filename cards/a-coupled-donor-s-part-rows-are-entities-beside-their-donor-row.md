@@ -17,3 +17,6 @@ them, so the build keeps them; whether a part row in no group should be
 folded under its donor's entity (one entity of three rows, `part_of`), or
 left as the ruling says, is for the board's reading of ruling 110. Not
 worked. Owner: links, with the board.
+
+30 November 2026, Arthur: "yes" (ruling 183). Built: a part row in no group is in its donation's entity (`links.build.build_entities`, `links.check`). Proven by
+the links build that runs it; open until then.

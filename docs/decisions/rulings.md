@@ -1627,3 +1627,10 @@ shows 2020, 2023 and 2026, and a person page whose candidacies are all before 20
 Labour's and the Greens' boards from the captures of the whole party sites already held, "yes". Amends ruling 72's
 "dont deploy to the site" for the rebuilt site only. What he was told with the first: a plan of how the site shows
 them comes next, and hard limit 14 holds (a new connection about a named person goes public on his word at that time).
+
+183. Arthur, 30 November, three questions on names and donations. The display name stops counting titles ("Hon" and
+the like) and a bracketed number at the end: "yes" (amends ruling 105's decision 1 and ruling 123's fullest name). A
+couple's part row in no group is put in the donation's own entity, counted once, the grouped ones as they are: "yes"
+(amends ruling 123). A donation row under a member's name to the member's own party in the term
+(`member-and-party-donor@1`, 114) and a member's own return (`own-return@1`, 1): "confirm", told that a donor who only
+shares the member's name would then be shown as the member.

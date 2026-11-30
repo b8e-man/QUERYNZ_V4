@@ -14,8 +14,8 @@ alone.
   id, the group's smallest row key by bytes.
 - **A lone row**: a row of `pub.names` in no group is a single-row entity.
   `entity_id` is the row's ref (`<register>:<key>`). A coupled donor's part
-  row (ruling 73, ref `<donor ref>#<n>`) is a row of `pub.names` and so an
-  entity like any other until a link gathers it.
+  row (ruling 73, ref `<donor ref>#<n>`) in no group is a row of its
+  donation's entity, counted there, never one of its own (ruling 183).
 - A group that holds no row of `pub.names` (two bodies joined by their
   official number, `official-number@1`: a company and its Gazette
   liquidation row) is an organisation, named from the bodies table.
@@ -27,7 +27,7 @@ alone.
 | `entity_id` | The group id, or the lone row's ref. A reader opens the entity by it: its rows are `pub.groups` where `group_id = entity_id`, or the one row of `pub.names` where `ref = entity_id` |
 | `kind` | `person`, `organisation` or `estate`, as `pub.names` has it: the kind of the row that gives the display name |
 | `display_name` | The name the entity is shown under, chosen by the ordering below |
-| `rows` | How many rows the entity holds (1 for a lone row) |
+| `rows` | How many rows the entity holds (1 for a lone row; a coupled donation's part rows are counted in its own) |
 | `registers` | The distinct registers of its rows, sorted by bytes |
 | `contested` | The group is contested (the watch flagged a link in it, or a `not the same` decision contradicts it); never for a lone row |
 | `politician` | Any row of the entity is a politician's (as `pub.names` marks it) |
@@ -40,9 +40,12 @@ Among the entity's rows of `pub.names`, the filed name (`name_filed`, its
 whitespace folded to one space and trimmed) is chosen by:
 
 0. **an unsuppressed name** before a suppressed one (ruling 142), then
-1. **the most words**, then
-2. **the most characters**, then
-3. **the earliest row by ref**, compared as bytes (`COLLATE "C"`, the
+1. **a donation as filed** before a person its name names (ruling 183), then
+2. **the most words**, a person's titles ("Hon", "Rt Hon", "Dr", "Sir" and
+   the like, `links.rows.MEMBER_TITLES`) and a bracketed number at the end
+   not counted, then a name with none of those before one with (ruling 183), then
+3. **the most characters**, then
+4. **the earliest row by ref**, compared as bytes (`COLLATE "C"`, the
    lane's one order of refs, `links.ORDER`).
 
 So "John Andrew Smith" is chosen over "John Smith", "John Smith" over "J

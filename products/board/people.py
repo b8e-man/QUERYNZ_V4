@@ -172,14 +172,26 @@ def decisions_of(conn, refs) -> list:
 
 # ── what an entity is called and counted ────────────────────────────────────
 
-def fullest(names) -> str:
+TITLES = ("the rt hon", "rt hon", "rt. hon", "right honourable", "the hon", "hon", "honourable", "dr", "sir", "dame")   # links.rows.MEMBER_TITLES
+_TITLE_WORDS = re.compile(r"(^|[\s,])(" + "|".join(re.escape(t).replace(r"\ ", r"\s+") for t in sorted(TITLES, key=len, reverse=True)) + r")\.?(?=\s)", re.I)
+
+
+def counted(name: str) -> str:
+    """A person's name without what is not counted (ruling 183): a title, and a bracketed number at the end."""
+    out = " ".join(_TITLE_WORDS.sub(r"\1", re.sub(r"\s*\([0-9]+\)\s*$", "", name)).split())
+    return out or name
+
+
+def fullest(names, person: bool = False) -> str:
     """The fullest filed name: the most words, then the most letters, then
-    the first in order (decision 1)."""
-    best = ""
+    the first in order (decision 1). A person's titles and a bracketed number at the end are not counted as words, and
+    of two as long the one without them is taken (ruling 183), as `links.build.build_entities` does."""
+    best, score = "", (0, False, 0)
     for x in names:
         x = re.sub(r"\s+", " ", x or "").strip()
-        if x and (len(x.split()), len(x)) > (len(best.split()), len(best)):
-            best = x
+        c = counted(x) if person and x else x
+        if x and (len(c.split()), c == x, len(x)) > score:
+            best, score = x, (len(c.split()), c == x, len(x))
     return best
 
 
@@ -202,7 +214,7 @@ def describe(gid: str, members: list, hidden: set, contested: bool, resolved: di
     """An entity's label, counts and flags from its shown rows (the
     suppressed left out)."""
     shown = [m for m in members if m["ref"] not in hidden]
-    label = fullest(m["name"] for m in shown)
+    label = fullest((m["name"] for m in shown), person=any(m["kind"] == "person" for m in shown))
     if not label and resolved:                       # an organisation pub.names lacks: its row's own title
         for m in shown:
             if m["ref"] in resolved:

@@ -1256,11 +1256,19 @@ def people_problems(conn, term: str = PEOPLE_TERM) -> list:
         got = {r["row_key"] for r in db.rows(conn, "select row_key from pub.groups where group_id = %s", (gid,))}
         if not hand or not set(hand) <= got:
             out.append(f"the people graph drew {nid} for rows that are not that group's")
-        names = db.rows(conn, "select n.view, n.key, n.name_filed from pub.groups g join pub.names n on n.ref = g.row_key "
+        names = db.rows(conn, "select n.view, n.key, n.name_filed, n.kind from pub.groups g join pub.names n on n.ref = g.row_key "
                               "where g.group_id = %s order by g.row_key", (gid,))
         shown = [" ".join(x["name_filed"].split()) for x in names if x["name_filed"] and x["name_filed"].strip() and not (
             x["view"] in cat.BY_NAME and (r := search.row(conn, x["view"], x["key"])) and panes.is_suppressed(cat.BY_NAME[x["view"]], r))]
-        best = max(shown, key=lambda x: (len(x.split()), len(x), -shown.index(x)), default="")     # read apart from people.fullest
+        person = any(x["kind"] == "person" for x in names)
+
+        def bare(x):     # read apart from people.counted: a title word, and a bracketed number at the end, are not counted (ruling 183)
+            ws = x.split()
+            ws = ws[:-1] if len(ws) > 1 and ws[-1][1:-1].isdigit() and ws[-1][0] + ws[-1][-1] == "()" else ws
+            kept = [w for i, w in enumerate(ws) if i == len(ws) - 1 or w.lower().strip(".,") not in
+                    ("hon", "honourable", "dr", "sir", "dame", "rt") ] if person else ws
+            return kept or ws
+        best = max(shown, key=lambda x: (len(bare(x)), len(bare(x)) == len(x.split()), len(x), -shown.index(x)), default="")
         if best and n["title"] != best:
             out.append(f"the people graph labels {nid} other than the fullest filed name of its rows")
     for nid, r in refs.items():

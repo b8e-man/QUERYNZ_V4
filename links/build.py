@@ -770,7 +770,7 @@ def declared_links(conn, s: str) -> dict:
 
 
 def donor_links(conn, s: str) -> dict:
-    """Four near rules on the donation registers, each naming its evidence.
+    """Four rules on the donation registers, each naming its evidence.
     `coupled-name@1` (ruling 73): a coupled donor row ("Craig & Shayne
     Greenlees") to each of its part rows, one per person the filed name
     names (`links.rows.part_records`); the other rules then read a part as
@@ -781,8 +781,8 @@ def donor_links(conn, s: str) -> dict:
     `own-return@1`: a donor row on a candidate's own return in the
     candidate's name. `member-and-party-donor@1`: a member's name on a donor
     row (a party return's Part A, a declaration) to the member's own party,
-    dated in the term. Every one is near: the rows name a circumstance,
-    and whether any may confirm is Arthur's (the decision queue)."""
+    dated in the term. The last two confirm (ruling 183); the first two are
+    near."""
     out = {}
     conn.execute(f"""
         INSERT INTO {s}.links (row_a, row_b, rule, evidence, grade, reason)
@@ -814,10 +814,10 @@ def donor_links(conn, s: str) -> dict:
         SELECT least(d.ref COLLATE "C", c.ref), greatest(d.ref COLLATE "C", c.ref), %(rule)s,
                jsonb_build_object('return', c.ref, 'election', c.election, 'electorate', c.electorate,
                                   'as_filed', jsonb_build_array(d.name_filed, c.name_filed), 'registers', jsonb_build_array('candidate_returns', 'candidate_returns')),
-               'near', %(reason)s
+               'confirmed', NULL
         FROM {s}.rows d JOIN {s}.rows c ON c.ref = d.entity_ref AND c.view = 'candidate_return_totals' AND c.fl_key = d.fl_key
         WHERE d.view = 'candidate_return_donors' AND d.kind = 'person' AND NOT (d.has_middle AND c.has_middle AND d.full_key <> c.full_key)
-        ON CONFLICT DO NOTHING""", {"rule": rules.RULE_OWN_RETURN, "reason": rules.NEAR_OWN_RETURN})
+        ON CONFLICT DO NOTHING""", {"rule": rules.RULE_OWN_RETURN})
     out[rules.RULE_OWN_RETURN] = _count(conn, s, rules.RULE_OWN_RETURN)
     conn.execute(f"""
         INSERT INTO {s}.links (row_a, row_b, rule, evidence, grade, reason)
@@ -826,7 +826,7 @@ def donor_links(conn, s: str) -> dict:
                jsonb_build_object('party', coalesce(pr.party, ds.party), 'year', coalesce(pr.year, extract(year FROM ds.given_on)::int),
                                   'politician', p.view, 'election', p.election, 'term', jsonb_build_array(p.started_on, p.ended_on),
                                   'as_filed', jsonb_build_array(d.name_filed, p.name_filed), 'registers', jsonb_build_array(d.register, 'house')),
-               'near', %(reason)s
+               'confirmed', NULL
         FROM {s}.rows d
         LEFT JOIN pub.party_return_donors pr ON coalesce(d.part_of, d.ref) = 'party_returns:' || pr.key
         LEFT JOIN pub.disclosures ds ON coalesce(d.part_of, d.ref) = 'disclosures:' || ds.key
@@ -834,7 +834,7 @@ def donor_links(conn, s: str) -> dict:
         JOIN pub.members m ON p.ref = 'house:' || m.key AND m.party_registered = coalesce(pr.party, ds.party) AND m.party_registered <> ''
              AND d.started_on <= coalesce(m.ended_on, m.to_by, 'infinity'::date) AND coalesce(d.ended_on, d.started_on) >= m.from_on
         WHERE d.kind = 'person' AND d.register IN ('party_returns', 'disclosures') AND NOT (d.has_middle AND p.has_middle AND d.full_key <> p.full_key)
-        ON CONFLICT DO NOTHING""", {"rule": rules.RULE_PARTY_DONOR, "reason": rules.NEAR_PARTY_DONOR})
+        ON CONFLICT DO NOTHING""", {"rule": rules.RULE_PARTY_DONOR})
     out[rules.RULE_PARTY_DONOR] = _count(conn, s, rules.RULE_PARTY_DONOR)
     conn.commit()
     return out
@@ -1236,14 +1236,26 @@ def office_ok(conn, s: str) -> bool:
     return not got or any("office" in d for (d,) in got)
 
 
+def counted_name_sql(col: str) -> str:
+    """A person's name without what ruling 183 does not count: a title (links.rows.MEMBER_TITLES) wherever it sits and a
+    bracketed number at the end. The same reading as `products.board.people.counted`."""
+    titles = "|".join(t.replace(".", r"\.").replace(" ", r"\s+") for t in sorted(lrows.MEMBER_TITLES, key=len, reverse=True))
+    bare = rf"regexp_replace({col}, '\s*\([0-9]+\)\s*$', '')"
+    cut = rf"regexp_replace({bare}, '(^|[\s,])({titles})\.?(?=\s)', '\1', 'gi')"
+    out = rf"btrim(regexp_replace({cut}, '\s+', ' ', 'g'))"
+    return f"CASE WHEN {out} = '' THEN {col} ELSE {out} END"
+
+
 def build_entities(conn, s: str, log=print) -> dict:
     """Rebuild `<schema>.entities` whole from the groups and the rows (ruling
-    123): one row per entity, a group or a row in no group (never a lone row a text reader's model read: it is cited
+    123): one row per entity, a group or a row in no group (a coupled donation's part row in no
+    group is in its donation's entity, ruling 183) (never a lone row a text reader's model read: it is cited
     evidence of its own tier, not an entity, 1 November 2026). The display name
     is chosen by the one ordering every reader shares (pane.md): among the
     entity's rows of `<schema>.rows`, an unsuppressed name before a suppressed
-    one (ruling 142: `suppressed` says the name shown is one), then the filed name with the most words,
-    then the most characters (whitespace folded to one space), then the
+    one (ruling 142: `suppressed` says the name shown is one), a donation as filed before a person it names,
+    then the filed name with the most words (a person's titles and a bracketed number at the end not counted, ruling 183),
+    one with nothing to leave out, then the most characters (whitespace folded to one space), then the
     smallest ref by bytes; a group holding no such row (two bodies joined by
     their official number) takes its name from `<schema>.bodies` the same
     way, and is an organisation. The kind is the kind of the row that gives
@@ -1256,10 +1268,12 @@ def build_entities(conn, s: str, log=print) -> dict:
         WITH member AS (
             SELECT g.group_id AS entity_id, g.row_key AS ref, g.contested FROM {s}.groups g
             UNION ALL
-            SELECT r.ref, r.ref, false FROM {s}.rows r WHERE NOT EXISTS (SELECT 1 FROM {s}.groups g WHERE g.row_key = r.ref)
-                                                          AND NOT (r.view = ANY(%(model_views)s))),
+            SELECT coalesce(dg.group_id, r.part_of, r.ref), r.ref, coalesce(dg.contested, false)
+            FROM {s}.rows r LEFT JOIN {s}.groups dg ON dg.row_key = r.part_of
+            WHERE NOT EXISTS (SELECT 1 FROM {s}.groups g WHERE g.row_key = r.ref) AND NOT (r.view = ANY(%(model_views)s))),
         named AS (
-            SELECT m.entity_id, m.ref, m.contested, r.kind, r.politician, r.ref IS NOT NULL AS filed, coalesce(r.suppressed, false) AS suppressed,
+            SELECT m.entity_id, m.ref, m.contested, r.kind, r.politician, r.ref IS NOT NULL AS filed,
+                   r.part_of IS NOT NULL AS part, coalesce(r.suppressed, false) AS suppressed,
                    btrim(regexp_replace(coalesce(r.name_filed, b.name, ''), '\\s+', ' ', 'g')) AS name,
                    split_part(m.ref, ':', 1) {links.ORDER} AS register
             FROM member m
@@ -1267,9 +1281,9 @@ def build_entities(conn, s: str, log=print) -> dict:
             LEFT JOIN {s}.bodies b ON r.ref IS NULL AND b.entity_ref = m.ref),
         chosen AS (
             SELECT DISTINCT ON (entity_id) entity_id, name, kind, suppressed
-            FROM named
-            ORDER BY entity_id, filed DESC, suppressed, array_length(string_to_array(name, ' '), 1) DESC NULLS LAST, length(name) DESC,
-                     ref {links.ORDER}),
+            FROM (SELECT n.*, CASE WHEN n.kind = 'person' THEN {counted_name_sql('n.name')} ELSE n.name END AS counted FROM named n) n
+            ORDER BY entity_id, filed DESC, suppressed, part, array_length(string_to_array(counted, ' '), 1) DESC NULLS LAST, counted <> name,
+                     length(name) DESC, ref {links.ORDER}),
         counted AS (
             SELECT entity_id, count(*) AS rows, array_agg(DISTINCT register ORDER BY register) AS registers,
                    bool_or(contested) AS contested, coalesce(bool_or(politician), false) AS politician

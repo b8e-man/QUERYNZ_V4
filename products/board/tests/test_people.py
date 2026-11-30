@@ -111,6 +111,11 @@ def test_without_groups_every_row_is_lone_and_the_rows_graph_is_unchanged(monkey
 def test_the_fullest_name_is_most_words_then_most_letters_then_first():
     assert people.fullest(["Jane Hart", "Jane Mary Hart", "Jane Marie Hart", ""]) == "Jane Marie Hart"
     assert people.fullest(["A B", "A B"]) == "A B" and people.fullest([]) == ""
+    # ruling 183: a person's title and a bracketed number at the end are not counted; an organisation's words all are
+    assert people.fullest(["Little, Hon Andrew", "Andrew James Little"], person=True) == "Andrew James Little"
+    assert people.fullest(["Roe, Kim (2)", "Roe, Kim"], person=True) == "Roe, Kim"
+    assert people.fullest(["ROE LIMITED", "ROE LIMITED (2)"]) == "ROE LIMITED (2)"
+    assert people.fullest(["Hon Pat Roe"], person=True) == "Hon Pat Roe"       # a title is left uncounted, the name is as a register printed it
 
 
 def test_the_people_answer_carries_the_state_its_entities_and_their_open_hrefs(reads):

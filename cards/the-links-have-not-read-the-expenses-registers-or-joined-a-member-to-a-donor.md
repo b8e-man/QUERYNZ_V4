@@ -27,3 +27,8 @@ the term) and `own-return@1` (1), each with its evidence. The site's
 (`may-a-donation-rows-circumstance-confirm-a-link`, default no; the
 recommendation keeps these two near). Owner from here: Arthur's ruling,
 then site.
+
+30 November 2026, Arthur: "confirm" (ruling 183). `member-and-party-donor@2` (114) and `own-return@2` (1) confirm. Measured on 30 November's links before
+the build: 113 donor rows to 35 members' groups, none to two members; 95 donor rows were in no group; 13 were in six groups of their own, which join too and bring
+one charity officer row, one society officer row and seven diary attendee rows with them. In 81 of the 114 neither side files a middle name. Open: the
+build, then the site reads the group into `donations_made`.

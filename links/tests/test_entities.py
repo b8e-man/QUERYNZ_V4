@@ -58,7 +58,8 @@ def test_the_build_makes_the_entities_after_the_groups_in_the_job_and_the_module
         assert src.index("build_groups(") < src.index("build_entities("), fn.__name__
     src = inspect.getsource(build.build_entities)
     assert "DELETE FROM {s}.entities" in src and "DISTINCT ON (entity_id)" in src
-    assert "array_length(string_to_array(name, ' '), 1) DESC NULLS LAST, length(name) DESC" in src   # the most words, then the most characters
+    assert "array_length(string_to_array(counted, ' '), 1) DESC NULLS LAST, counted <> name" in src   # the most words, titles not counted (ruling 183)
+    assert "length(name) DESC, ref" in src                                                         # then the most characters
     assert "ref {links.ORDER}" in src                                                              # then the smallest ref, bytes
     assert "array_agg(DISTINCT register ORDER BY register)" in src                                 # the registers sorted
 
@@ -90,11 +91,11 @@ def test_the_check_counts_the_published_entities_against_the_groups_and_the_lone
                   "FROM pub.decisions": (0,), "FROM links.decisions": (0,)})
     published = check.check_published(conn, "links")
     assert [r["check"] for r in published][-1] == "pub.entities answers with the table's count" and all(r["ok"] for r in published)
-    good = (7, 3, 4, 0, 0, 0, 10, 6, 0, 0)       # 7 entities = 3 groups + 4 lone rows; 10 rows = 6 grouped + 4 lone
+    good = (7, 3, 4, 0, 0, 0, 10, 6, 0, 0, 0)       # 7 entities = 3 groups + 4 lone rows; 10 rows = 6 grouped + 4 lone
     out = check.check_entities(_Conn({"information_schema.views": (1,), "WITH g AS": good}), "links")
     assert out[0]["ok"] and out[0]["entities"] == 7 and out[0]["rows_grouped_plus_lone"] == 10
-    for bad in ((8, 3, 4, 0, 0, 1, 10, 6, 0, 0), (7, 3, 4, 1, 0, 0, 10, 6, 0, 0), (7, 3, 4, 0, 0, 0, 11, 6, 0, 0),
-                (7, 3, 4, 0, 0, 0, 10, 6, 1, 0), (7, 3, 4, 0, 0, 0, 10, 6, 0, 1)):
+    for bad in ((8, 3, 4, 0, 0, 1, 10, 6, 0, 0, 0), (7, 3, 4, 1, 0, 0, 10, 6, 0, 0, 0), (7, 3, 4, 0, 0, 0, 11, 6, 0, 0, 0),
+                (7, 3, 4, 0, 0, 0, 10, 6, 1, 0, 0), (7, 3, 4, 0, 0, 0, 10, 6, 0, 1, 0)):
         assert not check.check_entities(_Conn({"information_schema.views": (1,), "WITH g AS": bad}), "links")[0]["ok"], bad
     assert check.check_entities(_Conn({"information_schema.views": None}), "links")[0] == {
         "check": "pub.entities is the groups plus the lone rows", "ok": False, "note": "view missing"}
@@ -184,6 +185,58 @@ def test_the_entities_are_the_groups_and_the_lone_rows_named_by_the_shared_order
             ok = check.check_entities(conn, s, f"{s}_pub")[0]
             assert ok["ok"] and ok["entities"] == 6 and ok["groups"] == 4 and ok["lone_rows"] == 2, ok
             conn.execute(f"DELETE FROM {s}.entities WHERE entity_id = 'x:B'")
+            assert not check.check_entities(conn, s, f"{s}_pub")[0]["ok"]
+        finally:
+            raw.rollback()
+
+
+@pytest.mark.slow
+def test_a_couples_part_rows_sit_in_the_donation_and_titles_are_not_counted():
+    """Ruling 183, on the real engine: a coupled donation's part row in no group is in its donation's entity (the
+    donation's group, where it has one), under the donation's name; a grouped part is where its group is; a person's
+    title and a bracketed number are not counted as words of the name, an organisation's are; the check agrees, and
+    fails when a part is an entity of its own."""
+    import support.db as db
+    if not os.path.exists(os.path.join(db.CRED_DIR, "v4.env")):
+        pytest.skip("no credential file on this box")
+    s = "scratch_links_couples_test"
+    with db.connect(db.OWNER_KEY, "querynz_v4_sample") as raw:
+        conn = _NoCommit(raw)
+        try:
+            conn.execute(f"CREATE SCHEMA {s}")
+            conn.execute(f"CREATE SCHEMA {s}_pub")
+            conn.execute(links.ddl(s))
+            conn.execute(links.publish_ddl(s, f"{s}_pub"))
+            rows = [    # ref, kind, name_filed, part_of
+                ("disclosures:a", "person", "Ann & Bo Roe", None),
+                ("disclosures:a#1", "person", "Ann Very Long Middle Roe", "disclosures:a"),
+                ("disclosures:a#2", "person", "Bo Roe", "disclosures:a"),
+                ("disclosures:b", "person", "Cy & Di Poe", None),
+                ("disclosures:b#1", "person", "Cy Poe", "disclosures:b"),
+                ("disclosures:b#2", "person", "Di Poe", "disclosures:b"),
+                ("house:m/1", "person", "Doe, Hon Kim", None),
+                ("societies:s/1", "person", "Doe, Kim", None),
+                ("companies:x", "organisation", "Zed (2)", None),
+                ("companies:y", "organisation", "Zed", None),
+            ]
+            for ref, kind, name, part_of in rows:
+                reg, key = ref.split(":", 1)
+                conn.execute(f"""INSERT INTO {s}.rows (ref, register, view, key, kind, name_filed, name_key, politician, part_of)
+                                 VALUES (%s, %s, 'v', %s, %s, %s, %s, false, %s)""", (ref, reg, key, kind, name, name.lower(), part_of))
+            for a, b in (("disclosures:b", "disclosures:b#1"), ("house:m/1", "societies:s/1"), ("companies:x", "companies:y")):
+                a, b = links.pair(a, b)
+                conn.execute(f"INSERT INTO {s}.links (row_a, row_b, rule, evidence, grade) VALUES (%s, %s, 'r@1', '{{}}', 'confirmed')", (a, b))
+            quiet = lambda *_: None
+            build.build_groups(conn, s, log=quiet)
+            build.build_entities(conn, s, log=quiet)
+            e = {r[0]: r[1:] for r in conn.execute(f"SELECT entity_id, display_name, rows FROM {s}.entities").fetchall()}
+            assert e == {"disclosures:a": ("Ann & Bo Roe", 3),                     # both parts, under the donation's own name
+                         "disclosures:b": ("Cy & Di Poe", 3),                      # the group's, the lone part in it
+                         "house:m/1": ("Doe, Kim", 2), "companies:x": ("Zed (2)", 2)}
+            ok = check.check_entities(conn, s, f"{s}_pub")[0]
+            assert ok["ok"] and ok["coupled_parts_in_a_donation"] == 3, ok
+            conn.execute(f"INSERT INTO {s}.entities (entity_id, kind, display_name, rows, registers, contested, politician, built_at) "
+                         "VALUES ('disclosures:a#2', 'person', 'Bo Roe', 1, '{disclosures}', false, false, now())")
             assert not check.check_entities(conn, s, f"{s}_pub")[0]["ok"]
         finally:
             raw.rollback()

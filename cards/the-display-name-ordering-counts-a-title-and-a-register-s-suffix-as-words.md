@@ -20,3 +20,6 @@ Built as ruled, in one place every reader shares; the fix is one line in
 `build.build_entities` and `pane.md` if Arthur rules that a title
 (`rows.MEMBER_TITLES`) and a bracketed suffix are folded before the words
 are counted. Not worked. Owner: links.
+
+30 November 2026, Arthur: "yes" (ruling 183). Built: `links.build.counted_name_sql`, read the same way by the board (`people.counted`; 4,643 live names
+compared, none differ). An organisation's number in brackets is still counted. Open until the links build that runs it.

@@ -319,8 +319,9 @@ def check_entities(conn, s: str, pub: str = "pub") -> list:
         return [{"check": f"{pub}.entities is the groups plus the lone rows", "ok": False, "note": "view missing"}]
     row = conn.execute(f"""
         WITH g AS (SELECT group_id, count(*) AS n FROM {s}.groups GROUP BY group_id),
-             lone AS (SELECT r.ref FROM {s}.rows r WHERE NOT EXISTS (SELECT 1 FROM {s}.groups x WHERE x.row_key = r.ref)
+             alone AS (SELECT r.ref, r.part_of FROM {s}.rows r WHERE NOT EXISTS (SELECT 1 FROM {s}.groups x WHERE x.row_key = r.ref)
                                                        AND NOT (r.view = ANY(%(model_views)s))),
+             lone AS (SELECT ref FROM alone WHERE part_of IS NULL),
              e AS (SELECT entity_id, kind, display_name, rows FROM {pub}.entities)
         SELECT (SELECT count(*) FROM e), (SELECT count(*) FROM g), (SELECT count(*) FROM lone),
                (SELECT count(*) FROM g WHERE NOT EXISTS (SELECT 1 FROM e WHERE e.entity_id = g.group_id)),
@@ -329,15 +330,16 @@ def check_entities(conn, s: str, pub: str = "pub") -> list:
                                         AND NOT EXISTS (SELECT 1 FROM lone WHERE lone.ref = e.entity_id)),
                (SELECT coalesce(sum(rows), 0) FROM e), (SELECT coalesce(sum(n), 0) FROM g),
                (SELECT count(*) FROM e WHERE kind NOT IN ('person', 'organisation', 'estate', 'office')),
-               (SELECT count(*) FROM e WHERE btrim(display_name) = '')""", {"model_views": sorted(rows.MODEL_VIEWS)}).fetchone()
-    n, groups, lone, groups_missing, lone_missing, neither, rows_sum, grouped_rows, other_kinds, blank = (int(x) for x in row)
+               (SELECT count(*) FROM e WHERE btrim(display_name) = ''),
+               (SELECT count(*) FROM alone WHERE part_of IS NOT NULL)""", {"model_views": sorted(rows.MODEL_VIEWS)}).fetchone()
+    n, groups, lone, groups_missing, lone_missing, neither, rows_sum, grouped_rows, other_kinds, blank, parts = (int(x) for x in row)
     return [{"check": f"{pub}.entities is the groups plus the lone rows, one row each (ruling 123)",
              "entities": n, "groups": groups, "lone_rows": lone, "groups_without_an_entity": groups_missing,
              "lone_rows_without_an_entity": lone_missing, "entities_that_are_neither": neither,
-             "rows_counted": rows_sum, "rows_grouped_plus_lone": grouped_rows + lone,
+             "rows_counted": rows_sum, "rows_grouped_plus_lone": grouped_rows + lone + parts, "coupled_parts_in_a_donation": parts,
              "kinds_outside_the_three": other_kinds, "blank_display_names": blank,
              "ok": n == groups + lone and groups_missing == 0 and lone_missing == 0 and neither == 0
-                   and rows_sum == grouped_rows + lone and other_kinds == 0 and blank == 0}]
+                   and rows_sum == grouped_rows + lone + parts and other_kinds == 0 and blank == 0}]
 
 
 def check_model_tier(conn, s: str) -> list:

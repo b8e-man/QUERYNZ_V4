@@ -5,8 +5,9 @@ and the module docstring in `__init__.py` for the pieces. Build order:
 `links.rows` → `links.build` → `links.old` (the copy of the old ledgers brought level, mapped, promoted) → `links.pairs` →
 `links.measure`; `links.build_all` runs them. `links.check` is the outside check.
 `links.rows --register <lane>` refills one register's rows alone (rule 10); the links are built whole over the rows.
-The rules: two confirm by name (`rules.py`); `seat-and-window@1` and `declared-directorship@1` confirm by a register's own structure;
-the rest (`filed-name`, `own-return`, `member-and-party-donor`, `company-name`, `candidate-name-form`, `organisation-name`, `coupled-name`) are near, each with its reason.
+The rules: two confirm by name (`rules.py`); `seat-and-window@1` and `declared-directorship@1` confirm by a register's own structure,
+`own-return@2` and `member-and-party-donor@2` by a name with the return or the party and term (ruling 183);
+the rest (`filed-name`, `company-name`, `candidate-name-form`, `organisation-name`, `coupled-name`) are near, each with its reason.
 Ruling 106: `organisation-sole-company@1` and `candidate-same-party@1` confirm; `successor-name@1` is the one rule of the third grade, `related`
 ("succeeded by" between two companies, never an identity; `components` walks confirmed links only).
 Ruling 107: `organisation-one-live-company@1` confirms a donation row to the one of several companies of its name live in the
