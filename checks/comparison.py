@@ -596,8 +596,8 @@ def _side_rows(doc, side: str, year: str = None, source: str = "party") -> list:
 
 def _disclosure_verdict(d, ctx):
     """A donor page one side has whose rows are large-donation
-    declarations: the frozen site read the donor's name off the scan, the
-    lane takes the Commission's table, so the names and the pages differ."""
+    declarations: the two sides title the page differently (the frozen site
+    folds over return spellings), the Commission's name on both."""
     doc = d.get("old_doc") or d.get("new_doc") or {}
     side = "old" if d.get("old_doc") else "new"
     rows = _side_rows(doc, side, None, "disclosure")
@@ -899,8 +899,8 @@ CAUSES = [
     dict(id="frozen-reattributed-a-vehicle", card="the-frozen-site-moved-a-vehicle-s-donation-to-its-owner", right="new", owner="site",
          why="the frozen site's vehicle fold put a company's or trust's donation on its owner's page (Rank Group's money on Graeme Hart's); ruling 253 withdrew that: a donation is from the donor the Commission's return names, so the rebuilt site keeps the row under the filed name and the two pages' years differ by it",
          match=lambda d, ctx: False),
-    dict(id="disclosure-donor-names-read-differently", card="the-frozen-site-read-declaration-donor-names-off-the-scans", right="new", owner="disclosures",
-         why="the frozen site took a large declaration's donor name from its own OCR of the scan and some are mangled (five Toorak Chambers pages, 'Charles Dave' with no party); the disclosures lane takes the name from the Commission's table, so a declaration-only donor page sits under another name on each side",
+    dict(id="disclosure-donor-names-read-differently", card="the-frozen-site-read-declaration-donor-names-off-the-scans", right="new", owner="site",
+         why="page titling: on 275 of the frozen site's 282 large-declaration lines the donor is the name the Commission's table prints, on both sides (measured 20 October 2026), but the frozen site titles a page from its fold over candidate-return and party-return spellings (five Toorak Chambers pages each carrying the one $34,000 declaration; 'Warwick and Averil Norman' beside 'Warwick & Averil Norman'), so a declaration-only donor page sits under another title on each side; the other seven lines the frozen site read off scans the table does not link, or counted twice",
          match=lambda d, ctx: False),
     dict(id="national-2023-counted-twice", card="national-2023-the-frozen-site-counts-one-declaration-twice", right="new", owner="disclosures",
          why="", match=lambda d, ctx: "disclosed/2023" in d["figure"] and _fig_party(d) == "The New Zealand National Party"),
