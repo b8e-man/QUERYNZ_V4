@@ -24,5 +24,5 @@ Blocks: nothing.
 
 1 December 2026, checked (the card asked): the frozen site does show them. Release 2026-11-30T0617, person pages' `interests_extra`, each row's text looked up in
 `pub.mp_interests` for its last edition: 3,469 rows, 3,309 found, 3,242 under the page's member, 49 under another member only (text over 14 letters, one holder),
-on 9 members' pages, editions 2006 to 2023: 45 in editions to 2018, 1 in 2019, 3 in 2023 (rows of the 2023 register under the member before). The 160 not found and
+on 8 members' pages, editions 2006 to 2023: 45 in editions to 2018, 1 in 2019, 3 in 2023 (rows of the 2023 register under the member before). The 160 not found and
 the 18 left over were not looked at. `interests_tree` was not compared. Arthur's: a published figure wrong (hard limit 19).
