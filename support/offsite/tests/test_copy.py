@@ -153,6 +153,19 @@ def test_a_killed_run_resumes_and_does_not_send_twice(tmp_path):
     assert stale.stamp != r.stamp
 
 
+def test_a_full_cut_at_its_deadline_is_carried_on_night_after_night(tmp_path):
+    spool, night = str(tmp_path), dt.timedelta(days=1)
+    r = tree_run(spool, MONDAY, full=True)
+    r.save_progress()
+    monday = tree_run(spool, MONDAY + night)
+    assert monday.stamp == r.stamp and monday.full
+    monday.save_progress()
+    tuesday = tree_run(spool, MONDAY + 2 * night)
+    assert tuesday.stamp == r.stamp and tuesday.full
+    nothing_since = tree_run(spool, MONDAY + 2 * night + dt.timedelta(hours=C.RESUME_HOURS + 1))
+    assert nothing_since.stamp != r.stamp
+
+
 def test_summary_names_a_frozen_table_that_moved():
     man = {"stamp": "S", "kind": "nightly", "sent": True, "trees": {},
            "databases": {"extractions": {"frozen": True, "stamp": "S"}, "q": {"frozen": False, "stamp": "S"}},
