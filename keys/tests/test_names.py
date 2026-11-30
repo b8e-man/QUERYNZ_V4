@@ -167,3 +167,27 @@ def test_the_crown_bodies_the_rebuild_still_filed_as_people_are_organisations():
 def test_a_person_sign_is_a_known_given_name_first_and_never_te():
     assert n.person_sign("Hon David Parker") and n.person_sign("Christopher Stevenson – Partner")
     assert not n.person_sign("Family Violence") and not n.person_sign("Te Puna Ora o Mataatua") and not n.person_sign("RNZ")
+
+
+def test_the_honourable_and_a_judges_title_come_off_and_a_bare_justice_stays():
+    assert n.person_name("The Honourable Justice Geoffrey John Venning").full == "Geoffrey John Venning"
+    assert n.strip_honorifics("The Rt Hon Dame Helen Winkelmann") == "Helen Winkelmann"
+    assert n.strip_honorifics("Hon Justice Venning") == "Justice Venning"      # one word left: a surname alone is no name
+    assert n.strip_honorifics("Justice Venning") == "Justice Venning"
+    assert n.strip_honorifics("Justice Hone Smith") == "Justice Hone Smith"    # Justice is a given name too
+    assert n.strip_honorifics("Theo Hon Smith") == "Theo Hon Smith"
+
+
+def test_a_bare_post_nominal_comes_off_in_capitals_and_kc_stays():
+    assert n.person_key("Robert Smellie QC") == n.person_key("Robert Smellie")
+    assert n.strip_honorifics("Jane Smith QSM JP") == "Jane Smith"
+    assert n.strip_honorifics("Ram KC") == "Ram KC"                            # a Nepali surname
+    assert n.strip_honorifics("Anna Jp") == "Anna Jp"
+    assert n.strip_honorifics("Smith QC") == "Smith QC"
+
+
+def test_the_crown_is_an_office():
+    for x in ("The Crown", "Crown", "Her Majesty the Queen", "The King"):
+        assert n.is_office(x), x
+    for x in ("Crown Worldwide", "King", "Queen Smith", "Martin Crown"):
+        assert not n.is_office(x), x

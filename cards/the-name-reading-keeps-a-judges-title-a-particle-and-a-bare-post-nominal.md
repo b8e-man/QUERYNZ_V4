@@ -24,3 +24,7 @@ Gazette appointments and the House's rows into `pub.names` (links-2):
 For keys/ (a fix session): add the titles to the honorific list, keep a
 particle with the family name, and strip a bare post-nominal. The links
 read every name through this one function and need no change.
+
+30 November 2026: built in keys/names.py: the honourable and a judge's title after it, and a bare post-nominal in capitals, when two words remain.
+Not done, on measurement: bare "Justice X" (18,853 court rows leave one word), bare KC (a surname), particles (one printing order alone would stop
+rows meeting; "Van" and "Le" are middle names). Proved by the 1 December links build.

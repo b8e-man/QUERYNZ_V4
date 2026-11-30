@@ -394,6 +394,10 @@ ROLE_VIEWS = {"parliament_written_questions",      # one view row, two people: t
 MEMBER_TITLES = ("the rt hon", "rt hon", "rt. hon", "right honourable", "the hon", "hon", "honourable", "dr", "sir", "dame")
 MEMBER_POST_NOMINALS = ("kc", "qc", "mp", "jp", "onzm", "cnzm", "dnzm", "knzm", "gnzm", "mnzm", "qso", "qsm")
 #: the donation views, where a coupled filed name is one donor joined to each person it names (ruling 73)
+PARTY_VIEWS = frozenset({"court_judgment_parties", "commerce_commission_parties", "fma_parties", "worksafe_parties",
+                         "overseas_investment_parties"})
+#: a website printed as a party's name (55 of the 322 FMA rows read as people, 30 November 2026): it names no person or body
+_WEBSITE = re.compile(r"(?i)^(https?://|www\.)?[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(/\S*)?$")
 DONATION_VIEWS = {"party_return_donors", "candidate_return_donors", "disclosures", "disclosure_items"}
 #: the views whose names a model read out of a document's text (the four text readers), not a register's filing. Their
 #: rows are cited evidence of their own tier (Arthur, 1 November 2026: "are you comfortable that we arent polluting the
@@ -552,6 +556,10 @@ def row_record(register: str, view: str, r: tuple, catch: dict = None) -> tuple 
         if catch is not None:
             catch[reason] = catch.get(reason, 0) + 1
         return None
+    if view == "fma_parties" and _WEBSITE.match(name.strip()):
+        if catch is not None:
+            catch["a website, not a name"] = catch.get("a website, not a name", 0) + 1
+        return None
     if view in MEMBER_DAY_VIEWS:
         # a member, as printed: the row keeps the printed name and is keyed with the titles off; never an organisation
         bare = member_name(name)
@@ -572,8 +580,8 @@ def row_record(register: str, view: str, r: tuple, catch: dict = None) -> tuple 
     if (kind == "person" and view in REGISTER_KIND_VIEWS and len(r) > 12 and r[12] == "organisation"
             and not kn.person_sign(name)):
         kind = "organisation"
-    if kind == "person" and view in DONATION_VIEWS and kn.is_joint_name(name) is True:
-        # one donor, two people: read as nobody alone; its part rows carry the people (part_records)
+    if kind == "person" and view in (DONATION_VIEWS | PARTY_VIEWS) and kn.is_joint_name(name) is True:
+        # two people on one line: read as nobody alone; a donor's part rows carry the people (part_records)
         read = {"given": None, "middle": None, "family": None, "name_key": kn.person_key(name),
                 "fl_key": None, "full_key": None, "has_middle": False}
     elif kind == "person":

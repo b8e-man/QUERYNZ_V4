@@ -416,3 +416,13 @@ def test_a_diary_attendee_its_register_calls_an_organisation_stays_one_unless_it
     assert kind("RNZ", "organisation") == "organisation"
     assert kind("Christopher Stevenson – Partner", "organisation") == "person"
     assert kind("Family Violence", "person") == "person", "only the register's organisation is kept"
+
+
+def test_a_website_is_no_party_and_a_joint_party_line_is_keyed_to_nobody():
+    def r(view, name):
+        return rows.row_record("x", view, ("k", name) + (None,) * 10, {})
+    assert r("fma_parties", "www.some-broker.com") is None and r("fma_parties", "somebroker.co.nz") is None
+    assert r("fma_parties", "John Smith") is not None
+    joint = r("overseas_investment_parties", "Craig & Shayne Greenlees")
+    assert joint[10] is None and joint[11] is None and rows.part_records(joint) == []
+    assert r("court_judgment_parties", "The Crown")[4] == "office"

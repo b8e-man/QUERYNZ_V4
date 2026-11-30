@@ -28,3 +28,6 @@ Measured 30 November 2026, and the title above is out of date: `keys.names.name_
 Sampled `person` rows that are people: FMA 0 of 15 (trading names, websites), Commerce 6 of 15, overseas investment 8 of 15, WorkSafe 14 of 15,
 courts 19 of 25. Near links that are wrong: joint names read as one person; bodies on the person rule. Goes with the name-reading tranche
 (it re-keys links): the Crown as an office, FMA websites skipped, joint lines split. Trading names with no company word: not small.
+
+30 November 2026: built: the Crown is an office, FMA websites are no row (55 of 322 read as people), joint lines keyed to nobody (1,323 in the five
+views). Splitting a joint line into its people is ruling 73's rule, for donors; for these views it needs Arthur's 20 pairs. Proved by the 1 December build.

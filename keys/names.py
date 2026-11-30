@@ -39,8 +39,9 @@ from dataclasses import dataclass
 
 HONORIFICS = ("rt hon", "right honourable", "hon", "honourable", "dr", "sir", "dame",
               "mr", "mrs", "ms", "miss", "prof", "professor")
-_HON = re.compile(r"^((" + "|".join(HONORIFICS) + r")[\s.]+)+", re.I)
+_HON = re.compile(r"^((the\s+)?(" + "|".join(HONORIFICS) + r")[\s.]+)+((chief\s+)?(justice|judge)\s+(?=\S+\s+\S))?", re.I)
 _POST = re.compile(r"(,\s*(kc|qc|mp|jp|onzm|cnzm|dnzm|knzm|mnzm|qso|qsm)\b\.?)+\s*$|\s+mp\s*$", re.I)
+_POST_BARE = re.compile(r"(?<=\S)(?<!,)(?:\s+(?:QC|JP|[OCDKM]NZM|QSO|QSM)\b\.?)+\s*$")
 _STATUS = re.compile(r"(?i)\s*\(?\b(deceased|dec'?d)\b\)?\s*$")
 _VIA = re.compile(r"(?i)\s+via\s+(.+)$")
 _ESTATE = re.compile(r"\bestate\s+of\b|,\s*estate\s+of\b", re.I)
@@ -91,7 +92,9 @@ def squash(s: str) -> str:
 def strip_honorifics(name: str) -> str:
     """'Rt Hon Dr Winston Peters' → 'Winston Peters'; 'Hon Judith Collins, KC' → 'Judith Collins'."""
     s = _HON.sub("", squash(name))
-    return _POST.sub("", s).strip()
+    s = _POST.sub("", s).strip()
+    bare = _POST_BARE.sub("", s).strip()
+    return bare if len(bare.split()) > 1 else s          # "Smith QC" stays: a surname alone is no name
 
 
 def strip_trailing_comma(name: str) -> str:
@@ -224,7 +227,7 @@ OFFICE_WORDS = re.compile(
     r"director[- ]general (of|for)|registrar[- ]general|registrar (of|for)|secretary (of|for|to)|chief (judge|justice|coroner|"
     r"executive)\b|principal [a-z ]*judge|ombudsman|privacy commissioner|children'?s commissioner|health and disability "
     r"commissioner|commissioner of police|prime minister|deputy prime minister|speaker of the house|governor[- ]general|"
-    r"official assignee|valuer[- ]general|surveyor[- ]general|chief electoral officer|electoral commission)\b", re.I)
+    r"official assignee|crown|(his|her) majesty the (king|queen)|(?<=the )(king|queen)|valuer[- ]general|surveyor[- ]general|chief electoral officer|electoral commission)\b", re.I)
 
 
 _OFFICE_TAIL = re.compile(r"^\s*($|(of|for|to|responsible|in)\b|[,;(])", re.I)

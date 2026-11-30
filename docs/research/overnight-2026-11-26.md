@@ -176,3 +176,8 @@ docs/research/curation-plan.md. One line a close, the time first.
   (a-charity-officer-check-may-clear…, the-site-build-drops-every-disclosure…). Owed: publish party_returns after row 8998 reads the amended ALCP
   return (publishing first would hide the original); rows 8997 (33 candidate returns) and 9005 (18 disclosures) read tonight; workers' restart on
   both boxes (node1 only after the offsite copy ends); the compare and site build tomorrow; the Companies Office statistics page.
+- 30 Nov, 22:00. Name-reading tranche. `keys.names`: "The Honourable", and "Justice"/"Judge" after it, come off when two words remain; a bare QC,
+  JP or honour comes off in capitals when two words remain; the Crown, the Queen and the King are offices. Left: bare "Justice X" (18,853 court rows
+  have one word left), bare KC (a surname), surname particles ("Van" and "Le" are middle names). Links: FMA websites are no row; a joint line in the
+  five party views is keyed to nobody (splitting it into people is a new rule, Arthur's 20 pairs); 707001d merged. Applied by the 07:45 links build.
+  Also: the Companies Office statistics position, provider request 30c, node1's leak search. The presence checks on node1 are refused by the safety hook.

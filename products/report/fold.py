@@ -12,10 +12,11 @@ HONORIFICS = ("rt hon", "right honourable", "hon", "honourable", "dr", "sir", "d
               "mr", "mrs", "ms", "miss", "prof", "professor")
 
 
-_HON = re.compile(r"^((" + "|".join(HONORIFICS) + r")[\s.]+)+", re.I)
+_HON = re.compile(r"^((the\s+)?(" + "|".join(HONORIFICS) + r")[\s.]+)+((chief\s+)?(justice|judge)\s+(?=\S+\s+\S))?", re.I)
 
 
 _POST = re.compile(r"(,\s*(kc|qc|mp|jp|onzm|cnzm|dnzm|knzm|mnzm|qso|qsm)\b\.?)+\s*$|\s+mp\s*$", re.I)
+_POST_BARE = re.compile(r"(?<=\S)(?<!,)(?:\s+(?:QC|JP|[OCDKM]NZM|QSO|QSM)\b\.?)+\s*$")
 
 
 _STATUS = re.compile(r"(?i)\s*\(?\b(deceased|dec'?d)\b\)?\s*$")
@@ -35,7 +36,9 @@ def squash(s: str) -> str:
 def strip_honorifics(name: str) -> str:
     """'Rt Hon Dr Winston Peters' → 'Winston Peters'; 'Hon Judith Collins, KC' → 'Judith Collins'."""
     s = _HON.sub("", squash(name))
-    return _POST.sub("", s).strip()
+    s = _POST.sub("", s).strip()
+    bare = _POST_BARE.sub("", s).strip()
+    return bare if len(bare.split()) > 1 else s          # "Smith QC" stays: a surname alone is no name
 
 
 def strip_trailing_comma(name: str) -> str:
