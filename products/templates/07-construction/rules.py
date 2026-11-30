@@ -348,7 +348,7 @@ def _subject_hub(report) -> list:
 
 def _failures(report, companies: list, grades=("confirmed",)) -> dict:
     """{company ref: {'company', 'date', 'kind', 'evidence', 'notice'}} for each company that failed: an insolvency (a notice, or
-    the status alone, undated) or a removal. 'date' is the earliest failure date a notice gives; an insolvency outranks a removal."""
+    the status alone, undated) or a removal (not an intention that lapsed). 'date' is the earliest failure date a notice gives; an insolvency outranks a removal."""
     by_ref = {it["ref"]: it for it in companies}
     out = {}
     for it in companies:
@@ -358,7 +358,8 @@ def _failures(report, companies: list, grades=("confirmed",)) -> dict:
         c = n.get("via") or _company_of(n)
         if c not in by_ref:
             continue
-        kind = "insolvency" if _insolvency(n) else "removal" if _removal(n) else None
+        # an intention to remove a company the file still calls going lapsed (it filed, or someone objected): it is no failure
+        kind = "insolvency" if _insolvency(n) else "removal" if _removal(n) and _ending(by_ref[c]) != "going" else None
         if not kind:
             continue
         e = out.setdefault(c, {"company": by_ref[c], "date": None, "kind": kind, "evidence": [c], "notice": None})

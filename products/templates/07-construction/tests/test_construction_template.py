@@ -348,10 +348,15 @@ def properties(mod) -> list:
     if rl("phoenix_signature")(person(phoenix=[FAILED, NEWCO], gazette=[], office=[]))["severity"] == "red" and \
             rl("phoenix_signature")(person(phoenix=[FAILED, NEWCO], gazette=[], office=[]))["status"] == "fired":
         bad.append("an undated failure (status only) raised the phoenix flag red: no window can be measured")
-    removal_only = person(phoenix=[dict(OLDCO, ref="companies:companies/5", row=dict(OLDCO["row"], key="companies/5")), NEWCO],
+    removal_only = person(phoenix=[dict(OLDCO, ref="companies:companies/5", row=dict(OLDCO["row"], key="companies/5", status="Removed")), NEWCO],
                           gazette=[dict(REMOVAL, via="companies:companies/5", row=dict(REMOVAL["row"], register_key="companies/5"))])
     if rl("phoenix_signature")(removal_only)["severity"] == "red":
         bad.append("a removal from the register raised the phoenix flag red: a removal is not an insolvency")
+    if rl("phoenix_signature")(removal_only)["status"] != "fired":
+        bad.append("a removed company's removal notice is no failure")
+    lapsed = person(phoenix=[OLDCO, NEWCO], gazette=[REMOVAL])   # OLDCO is Registered: the intention of 2020 lapsed
+    if rl("phoenix_signature")(lapsed)["status"] == "fired":
+        bad.append("an intention to remove that lapsed (the company is Registered) counted as a failure")
     ceased_only = person(phoenix=[OLDCO, NEWCO], gazette=[CEASED])
     if rl("phoenix_signature")(ceased_only)["status"] == "fired":
         bad.append("a receiver's ceasing to act dated a failure: it ends a receivership and dates nothing")
@@ -425,7 +430,8 @@ MUTANTS = (
      '    if False:\n        return _of_notice(report, rule, (view,)'),
     ("a clear is given though past roles are not held", "    if HISTORY:\n        return flag(rule, V, \"clear\"",
      "    if True:\n        return flag(rule, V, \"clear\""),
-    ("a removal is an insolvency", 'kind = "insolvency" if _insolvency(n) else "removal" if _removal(n) else None',
+    ("a lapsed intention to remove is a failure", '"removal" if _removal(n) and _ending(by_ref[c]) != "going" else None', '"removal" if _removal(n) else None'),
+    ("a removal is an insolvency", 'kind = "insolvency" if _insolvency(n) else "removal" if _removal(n) and _ending(by_ref[c]) != "going" else None',
      'kind = "insolvency" if _insolvency(n) or _removal(n) else None'),
     ("a receiver ceasing dates a failure", ' and "ceas" not in (r.get("action") or "").lower()', ""),
     ("a revoked prohibition is counted", "live = [it for it in items(report, (view,)) if not it.get(\"suppressed\")]", "live = list(items(report, (view,)))"),
