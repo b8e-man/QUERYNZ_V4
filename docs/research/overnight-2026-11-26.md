@@ -168,3 +168,5 @@ docs/research/curation-plan.md. One line a close, the time first.
   judgments, eleven expense workbooks, a held-or-not question on seven councils. Left out: the 60 court and ERA
   addresses (Arthur's "once we have cleared the deck"), InfoCouncil (a table is due 1 December), the District Court
   (our own walk), the party cancellations. The batch 2 and 3 agents are running.
+- 30 Nov. Arthur: "yes. always." (Hansard) and "sure. lets move ahead" (the 60 court and ERA addresses): both sent as
+  estate-small-gaps@2026-11-30b.

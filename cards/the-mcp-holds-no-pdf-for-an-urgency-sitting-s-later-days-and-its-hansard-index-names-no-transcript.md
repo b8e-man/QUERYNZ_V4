@@ -37,3 +37,6 @@ the night it arrives (`qv4-hansard-load`), with no change.
 
 30 November 2026: asked for 11 to 13 December 2024 only (Arthur's word named December 2024), section
 `hansard-december-2024` of estate-small-gaps@2026-11-30. The seven other sittings and the index question are not asked.
+
+30 November 2026, later (Arthur: "yes. always."): the seven other sittings and the index question asked too,
+estate-small-gaps@2026-11-30b. Hansard gaps go to the provider without asking him first.

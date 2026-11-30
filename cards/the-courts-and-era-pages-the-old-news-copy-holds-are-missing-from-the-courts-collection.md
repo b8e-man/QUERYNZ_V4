@@ -23,3 +23,6 @@ another address or does not hold them; if not, ask it to collect them.
 
 30 November 2026: 60 missing (determinations.era 50, courtsofnz 9, environmentcourt 1). Not sent: Arthur's "once we
 have cleared the deck" is not confirmed met.
+
+30 November 2026, later (Arthur: "sure. lets move ahead"): the 60 addresses sent, section `court-and-era-addresses`
+of estate-small-gaps@2026-11-30b.
