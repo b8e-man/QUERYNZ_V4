@@ -37,3 +37,12 @@ Rules:
 - **Nothing from outside the article.** If the article does not say who "the chief executive" is, nobody does.
 - **Things named after people** (Eden Park, Ryman Healthcare) are their own kind, never a person.
 - **Captions are labelled as captions**, under `traps`, when the text carries them.
+
+## The judged items: `judged.jsonl`
+
+One line per point Arthur judged the model right on, with no note of his own (Arthur, 30 November 2026: "The ones
+judged correct that dont have notes should find their way into the golden sample"): the set, the card, the article,
+the kind, the model's answer, his choice, and the card's ask and context as he saw them. A judged item is one point
+(this role, this speaker, this tone, this office, these subjects), never a whole article, so it is kept apart from
+`labels/` and a scorer never reads a judged article as fully labelled. Rebuilt by `python -m registers.news.gold.judged`
+from the review sets and the exported answers (`python -m products.board.review --export SET`).

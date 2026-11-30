@@ -150,3 +150,8 @@ docs/research/curation-plan.md. One line a close, the time first.
   25 Nov), but a piece that never changes was refreshed only by the full, and the bucket removes objects at 45 days
   (the newest manifest names objects from 10 November: 25 December). Fixed in f427bd7: 30 hours from the start or the
   last resume, so tonight carries on Sunday's full.
+- 30 Nov. Arthur: read every judged news sample and its notes; the ones judged correct without notes go into the golden
+  sample. 175 notes read: the gold 1-7 notes are in the live read's prompts (roles, quotes, tones, by tranche); not yet
+  acted on: a claim's "those"/"the tag" left unresolved, several speakers at once, a quote's first word, a commenter on
+  a stub. registers/news/gold/judged.jsonl (registers.news.gold.judged): 723 items judged right with no note, gold
+  1-7 667, offices 26, subjects 20, office-rule 10; kept apart from labels/ (a point, not a whole article).
