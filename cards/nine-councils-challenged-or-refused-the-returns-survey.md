@@ -13,3 +13,7 @@ manager). Nothing is solved or got around. The same s 112F(2)(c) request as
 the four held councils (queue item) would get their returns as files; until
 then each is a known-limits line. A council that drops its challenge is
 picked up by re-running the survey for it.
+
+30 November 2026: asked the provider only whether it holds seven of the nine (our pull shows records at addresses
+matching Carterton's and Mackenzie's hosts; not opened), section `council-returns-pages` of
+estate-small-gaps@2026-11-30. No read past a challenge was asked for.

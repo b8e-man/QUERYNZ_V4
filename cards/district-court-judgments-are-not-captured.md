@@ -18,3 +18,6 @@ Online stays out (the Ministry letter is Arthur's).
 listing, against 321 the MCP holds), and the estate's own capture of JDO (`registers/courts/own.py`, job
 `qv4-courts-jdo-capture`, nightly from 22:00) walks it third, after the High Court and the Court of Appeal. The card
 closes when the walk has finished the District Court's years and the load has read them with `courts-nzdc-judgment`.
+
+30 November 2026: not asked of the provider; 1,933 documents carry the NZDC profile. Whether the walk has finished
+is not measured here.

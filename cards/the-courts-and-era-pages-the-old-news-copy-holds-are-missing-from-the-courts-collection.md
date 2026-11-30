@@ -20,3 +20,6 @@ news_private.articles whose url_key is in none of load.ELSEWHERE_SOURCES.
 Next: once the current news work is cleared (Arthur, 20 November: "we will ask once we have cleared the deck of the
 current work"), send the provider the missing addresses and ask whether its courts collection holds them under
 another address or does not hold them; if not, ask it to collect them.
+
+30 November 2026: 60 missing (determinations.era 50, courtsofnz 9, environmentcourt 1). Not sent: Arthur's "once we
+have cleared the deck" is not confirmed met.

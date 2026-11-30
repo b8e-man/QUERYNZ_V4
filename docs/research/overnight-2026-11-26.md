@@ -148,7 +148,7 @@ docs/research/curation-plan.md. One line a close, the time first.
   4.5-hour deadline). A cut run was to resume, but only within 20 hours of its start and the next night is 24 hours
   on, so each started over as a nightly. The nightlies were whole and restorable (rehearsal from the bucket equal on
   25 Nov), but a piece that never changes was refreshed only by the full, and the bucket removes objects at 45 days
-  (the newest manifest names objects from 10 November: 25 December). Fixed in f427bd7: 30 hours from the start or the
+  (corrected 30 Nov: the oldest object in use is from 5 November, so about 20 December). Fixed in f427bd7: 30 hours from the start or the
   last resume, so tonight carries on Sunday's full.
 - 30 Nov. Arthur: read every judged news sample and its notes; the ones judged correct without notes go into the golden
   sample. 175 notes read: the gold 1-7 notes are in the live read's prompts (roles, quotes, tones, by tranche); not yet
@@ -163,3 +163,8 @@ docs/research/curation-plan.md. One line a close, the time first.
 - 30 Nov. Cards: four agents triaged the 166 open. On Arthur's yes, after rechecking: 11 closed, 7 accepted;
   two-charity-rows stays open (it asks him for the rule). The plan for the 54 that need neither him nor big work:
   docs/research/card-closing-plan-2026-11-30.md. Nothing in it is started.
+- 30 Nov. Arthur: "yes on both" (batches 1 to 3, one provider request). Batch 1: 11 of 12 done (5ec4946); party rules
+  waits for the parties lane. The request went as estate-small-gaps@2026-11-30: Hansard 11-13 December 2024 only, 79
+  judgments, eleven expense workbooks, a held-or-not question on seven councils. Left out: the 60 court and ERA
+  addresses (Arthur's "once we have cleared the deck"), InfoCouncil (a table is due 1 December), the District Court
+  (our own walk), the party cancellations. The batch 2 and 3 agents are running.

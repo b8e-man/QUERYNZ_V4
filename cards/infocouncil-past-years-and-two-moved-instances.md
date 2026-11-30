@@ -12,3 +12,6 @@ opened: 2026-10-22
 2. `kapiticoast.infocouncil.biz` and `hawkesbay.infocouncil.biz` answered 404 on 22 October 2026 (the old estate's
    last Kāpiti minutes are June 2025). Find each council's new meetings address from its own site, name the host in
    the platform's position if it is still InfoCouncil, and clear the hold.
+
+30 November 2026: not asked again. The provider's 78-council table (platform, earliest meeting, landed) is due
+1 December under estate-council-minutes@2026-11-13 and covers both moved instances.

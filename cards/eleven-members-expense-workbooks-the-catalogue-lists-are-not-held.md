@@ -24,3 +24,7 @@ reads them on its next load with no change.
 The catalogue also lists PDF and HTML releases; see the card
 `expense-releases-published-only-as-pdf-are-not-held`.
 Blocks: nothing.
+
+30 November 2026: the provider took the expenses section on 14 November (every edition, by 31 December) and reported
+on 27 November that nothing has landed. The eleven addresses went to it, section `expenses-eleven-workbooks` of
+estate-small-gaps@2026-11-30.

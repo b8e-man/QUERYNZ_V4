@@ -34,3 +34,6 @@ Next: Arthur asks the provider (a) whether the continuation days' PDFs
 exist and can be added to the debates corpus, and (b) whether the index is
 meant to list the transcript pages or the daily PDFs. The lane takes either
 the night it arrives (`qv4-hansard-load`), with no change.
+
+30 November 2026: asked for 11 to 13 December 2024 only (Arthur's word named December 2024), section
+`hansard-december-2024` of estate-small-gaps@2026-11-30. The seven other sittings and the index question are not asked.

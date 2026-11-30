@@ -29,3 +29,6 @@ notices the Gazette lane holds finds no cancellation of the other five
 (Outdoor Recreation NZ, Jim Anderton's Progressive, Destiny New Zealand,
 New Zealand Family Rights Protection Party, New Zealand People's Party).
 Still needs a capture of those notices, which waits for the switch.
+
+30 November 2026: among the 208,303 notices held, 21 titles name a party cancellation; their text was not searched
+again. The five stay open; not asked of the provider (the Gazette lane is DigitalNZ).

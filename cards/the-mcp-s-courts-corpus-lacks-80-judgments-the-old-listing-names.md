@@ -14,3 +14,6 @@ citation and the hash. The first live load counts them (`old_listing_gap`
 in the load's counts); report the list to the corpus's provider, and
 drop the card when the corpus carries them or the provider says why not.
 Nothing is fetched to fill the gap.
+
+30 November 2026: 79 today (NZCA 36, NZHC 43); the citations went to the provider, section `courts-judgments` of
+estate-small-gaps@2026-11-30.
