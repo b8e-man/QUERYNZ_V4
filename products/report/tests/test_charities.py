@@ -160,3 +160,14 @@ def test_a_companys_charity_is_joined_by_business_number_and_an_officer_by_a_per
     sec = [s for s in r["sections"] if s["name"] == "charities"][0]
     assert [it["ref"] for it in sec["items"]][:1] == ["charities:charities/CC9"] and sec["confirmed"] == 1 and sec["near"] == 2
     assert r["problems"] == [] and "ACME CHARITABLE TRUST: registered charity CC9" in memo.text(r)
+
+
+def test_the_check_takes_a_linked_officer_s_grade_and_only_a_by_name_row_must_be_near():
+    """The register is linked: the check called a confirmed officer row a fault, by a premise that has passed."""
+    from products.report import check
+    ref = "companies:companies/1/director/a"
+    by_name = {"grade": "near", "rule": "same-name", "via": ref, "reason": walk.NEAR_CHARITY_OFFICER_BY_NAME}
+    linked = {"grade": "confirmed", "rule": "full-name@1", "via": ref, "reason": None}
+    assert check.officer_name_faults([linked, by_name], ref) == [] and check.officer_name_faults([], ref)
+    assert check.officer_name_faults([dict(by_name, grade="confirmed")], ref) and check.officer_name_faults([dict(by_name, reason="x")], ref)
+    assert "to any other row" not in walk.NEAR_CHARITY_OFFICER_BY_NAME and "never confirmed" in walk.NEAR_CHARITY_OFFICER_BY_NAME

@@ -386,6 +386,19 @@ def routes_3(conn, subject, held: set) -> list:
     return out
 
 
+def officer_name_faults(named: list, ref: str) -> list:
+    """What is wrong with the charity officer rows of a person's name in the person's report. The register is linked (30 November
+    2026), so a row carries its link's grade, confirmed or near; only one matched by name alone must be near, with that reason."""
+    if not named:
+        return ["a charity officer of the director's name is not listed"]
+    same = [it for it in named if it.get("rule") == "same-name"]
+    if any(it["grade"] != "near" for it in same):
+        return ["a charity officer matched by name alone is listed confirmed"]
+    if not all("matched to the subject by name" in (it.get("reason") or "") and it["via"] == ref for it in same):
+        return ["a charity officer matched by name is not near with the by-name reason, via the subject's row"]
+    return []
+
+
 def routes_4(conn, subject, held: set) -> list:
     """The fix-report-2 routes (the cards of 21 October), each on a row
     taken from the tables at run time: a company's charity by business
@@ -425,15 +438,7 @@ def routes_4(conn, subject, held: set) -> list:
         ref = f"companies:{got[0]['key']}"
         r = build.build(conn, ref, subject, held)
         named = [it for it in _items(r, "charity_officers") if cat.fold(it["row"].get("full_name") or "") == cat.fold(got[0]["full_name"])]
-        same = [it for it in named if it.get("rule") == "same-name"]
-        if not named:
-            out.append(f"{ref}: a charity officer of the director's name is not listed")
-        elif any(it["grade"] != "near" for it in named):   # by name, or through the person's own charity: near either way, no link joins the register yet
-            out.append(f"{ref}: a charity officer of the director's name is listed confirmed, and no link rule joins the register yet")
-        elif not all("matched to the subject by name" in (it.get("reason") or "") and it["via"] == ref for it in same):
-            out.append(f"{ref}: a charity officer matched by name is not near with the by-name reason, via the subject's row")
-        elif not same and not any(it.get("via", "").startswith("charities:") for it in named):
-            out.append(f"{ref}: a charity officer of the director's name is listed by neither name nor the person's own charity")
+        out += [f"{ref}: {p}" for p in officer_name_faults(named, ref)]
     else:
         out.append("no director carries a current charity officer's name: the by-name route cannot be checked")
     # a charity start lists its officers and its returns, newest first, each return dated 'period to'
