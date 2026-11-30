@@ -5,7 +5,6 @@ use-case: -
 session: board
 opened: 2026-10-20
 closed: 2026-11-30
-closed:
 
 The register-row contract (1) gives every published row a stable key. The
 expenses lane's `pub.expense_release_totals` carries `release, document,
