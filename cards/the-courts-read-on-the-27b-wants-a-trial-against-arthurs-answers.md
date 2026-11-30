@@ -1,0 +1,28 @@
+# The courts read on the 27B wants a trial against Arthur's answers
+kind: idea
+state: open
+use-case: -
+session: integrator-365efcb
+opened: 2026-11-30
+
+Arthur, 30 November 2026, asked whether qv4-courts-read should move from Flash-Next (text-reader profile,
+by night on node2 only) to Qwen 3.8 27B (by day on all four cards), then: "okay. let's card that."
+
+For the 27B: on news it read quotes 90% right ungated against Flash-Next's 52%, and roles 92% against 85%
+(Arthur's answers, tranches 2-7, 467 articles; profiles.toml, news-reader). Roles (judge, counsel, party)
+are most of a court reading. By day the courts read would not wait for the night shift.
+
+Against: the 26 November spot check found the 27B leaving names out on Hansard, beehive and council minutes,
+which is why those lanes stayed on Flash-Next (commit 21b3400). Courts were not in that check. 122,374
+documents are held, every one read by Flash-Next, so a switch means a re-read or a register read by two
+models. By day the 27B's 16 slots are all on the news read. The wait today is small: about 83 pieces
+queued, cleared in the first night hours.
+
+The trial: about 30 judgments, of the court document profiles in the holding, read by both models into a
+throwaway support.reader.Store, never piece() (lesson
+a-spot-check-of-a-new-model-uses-a-throwaway-store); names compared in both directions; a review set on
+the board's review tab, one claim a card, asking only what is wrong (Arthur's rule for the offices sets).
+Run on node1's 27B by day through its own port, outside the scheduler, as the o4 trial was.
+
+Closes when Arthur has answered the set and ruled: the courts read stays on Flash-Next, or moves to the
+27B with a jobs.toml [standing] change and a courts reader version bump.

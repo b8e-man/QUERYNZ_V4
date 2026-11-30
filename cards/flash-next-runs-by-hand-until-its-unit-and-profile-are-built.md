@@ -1,9 +1,10 @@
 # Flash-Next runs by hand until its unit and profile are built
 kind: finding
-state: open
+state: closed
 use-case: -
 session: integrator-9d788fb
 opened: 2026-10-29
+closed: 2026-11-30
 
 Ruling 121 (29 October): Qwen3.8-Flash-Next, served by Radiance on both of
 node2's cards, replaces Qwen3.6 as the estate's text-reader and review
@@ -30,3 +31,11 @@ accepting Radiance's answers and refusing another model name. The brief
 `flash-next-1` in docs/briefs/next.md says how. Ruling 79 still holds bulk
 reading until node1 returns, so the build proves itself and queues no
 reading. Never the frozen product's units or program (limits 19 to 23).
+
+Closed 30 November 2026 (integrator): every part of what closes it is in place. The unit is
+`qv4-radiance-flash.service` (named `qv4-radiance` until 26 November), installed by support.installer on
+both boxes (`systemctl --user is-enabled`: static on each, started by the card manager). The profile
+`flash-next` in support/scheduler/profiles.toml names Radiance as its own server across both cards, with
+memory and load figures measured (13 November, 10 slots). text-reader and review are views on it, and no
+Qwen3.6 profile is left. The model client reads the served model back and raises WrongModel on another
+name. Since 26 November it stands by night on node2 only (jobs.toml [standing]); the 27B stands by day.
