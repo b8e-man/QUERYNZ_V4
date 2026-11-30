@@ -53,6 +53,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import urllib.robotparser
+import zlib
 from dataclasses import asdict, dataclass, field
 from support import appendline
 
@@ -83,6 +84,7 @@ CHALLENGE_HEADERS = ("x-spa-interstitial",)    # Imperva's interstitial (grants-
 #: a shell outweighs a short article, so size alone never clears a page with a block's title); Christchurch's
 #: InfoCouncil listing, 795,737 bytes with 237 minutes links and "captcha" in a form's script, is content (councils-1)
 CHALLENGE_PAGE_MAX = 64 * 1024
+DECODED_MAX = 256 * 1024 * 1024     # the most a gzip body may decode to (support.fetchgate.decoded)
 REDIRECT_STATUSES = (301, 302, 303, 307, 308)
 
 #: hosts we do not capture from. Matched with every parent domain. (Hard limit 8 and ruling 12, which held the NZME mastheads, are withdrawn: ruling 155.)
@@ -538,6 +540,33 @@ def looks_challenged(status: int, body: bytes, headers: dict = None) -> str:
     return ""
 
 
+def decoded(body: bytes, headers: dict, max_bytes: int = None) -> tuple:
+    """(body, why): the body with a `Content-Encoding: gzip` undone, so a lane lands the document and not its transfer
+    encoding; `why` is '' or why the read failed. Some hosts send gzip unasked. A body that is not gzip whatever its
+    header says is handed back as it came. Never more than DECODED_MAX out, whatever the body claims: past it the read
+    has failed. With `max_bytes` the caller asked for a front piece, so the decoded front is cut there and a stream
+    that ends early is no fault; without it a short or broken stream is a failed read."""
+    said = next((v for k, v in (headers or {}).items() if k.lower() == "content-encoding"), "")
+    if str(said).strip().lower() not in ("gzip", "x-gzip") or (body or b"")[:2] != b"\x1f\x8b":
+        return body, ""
+    bound = min(max_bytes or DECODED_MAX, DECODED_MAX)
+    out, left = bytearray(), body
+    try:
+        while left[:2] == b"\x1f\x8b":                 # a gzip body may be several members end to end
+            d = zlib.decompressobj(wbits=31)
+            out += d.decompress(left, bound + 1 - len(out))
+            if len(out) > bound:
+                if max_bytes:
+                    return bytes(out[:bound]), ""
+                return b"", f"a gzip body larger than {DECODED_MAX} bytes decoded: not read"
+            if not d.eof:
+                return (bytes(out), "") if max_bytes else (b"", "a gzip body that ends early: not read")
+            left = d.unused_data
+    except zlib.error as exc:
+        return b"", f"a gzip body that does not decode ({str(exc)[:80]}): not read"
+    return bytes(out), ""
+
+
 class _NoFollow(urllib.request.HTTPRedirectHandler):
     """urllib follows a 3xx by itself; this hands it back as an HTTPError."""
 
@@ -571,6 +600,7 @@ def open_url(url: str, *, timeout: int = 30, headers: dict = None, pacer: Pacer 
     A redirect that stays on the host asked is followed without asking, up to
     `same_host_hops` (the host was judged; http to https and a trailing slash
     are the common cases); set it to 0 to see those too.
+    A body sent with `Content-Encoding: gzip` comes back decoded (`decoded`).
     The answer's headers come back on `headers`, so a lane can keep an ETag
     and send it as If-None-Match; a 304 then comes back `unchanged`, no body.
     `fetch(url, timeout) -> (status, body, final[, headers])` is injectable."""
@@ -602,10 +632,11 @@ def open_url(url: str, *, timeout: int = 30, headers: dict = None, pacer: Pacer 
             continue
         if status == 304:
             body = b""
+        body, undecoded = decoded(body, hdrs, max_bytes)
         blocked = looks_challenged(status, body, hdrs)
         if blocked and status not in CHALLENGE_STATUSES and persist:
             hold(dec.host, f"{blocked[:200]} on {url[:200]}", ledger_dir=ledger_dir)
-        return Fetched(asked, status, body, final, blocked, loc, dict(hdrs))
+        return Fetched(asked, status, body, final, blocked or undecoded, loc, dict(hdrs))
 
 
 def pace(url_or_host: str, pacer: Pacer = None) -> float:

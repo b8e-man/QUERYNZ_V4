@@ -428,3 +428,48 @@ def test_a_304_is_unchanged_with_no_body_and_not_a_block_on_the_real_transport(g
         assert again.headers.get("ETag") == "\"v1\"" and seen == [None, "\"v1\""]
     finally:
         srv.shutdown()
+
+
+# ── a gzip body is decoded in the gate, bounded (card open-url-follows-a-redirect…, 30 November) ─────────
+
+GZ = {"Content-Encoding": "gzip"}
+
+
+def _sent(gated, body, headers=GZ, **kw):
+    return fg.open_url("https://www.elections.nz/z", fetch=lambda u, t: (200, body, u, headers), **gated, **kw)
+
+
+def test_a_gzip_body_comes_back_decoded_and_a_challenge_inside_it_is_seen(gated):
+    import gzip
+    for h in (GZ, {"content-encoding": "GZIP"}, {"Content-Encoding": "x-gzip"}):
+        got = _sent(gated, gzip.compress(b"{\"n\": 1}"), h)
+        assert got.body == b"{\"n\": 1}" and got.blocked == ""
+    assert _sent(gated, gzip.compress(b"one ") + gzip.compress(b"two")).body == b"one two"
+    assert "pardon our interruption" in _sent(gated, gzip.compress(INTERSTITIAL)).blocked
+
+
+def test_a_document_that_is_itself_gzip_and_a_body_that_is_not_are_left_as_they_came(gated):
+    import gzip
+    z = gzip.compress(b"a file")
+    assert _sent(gated, z, {"Content-Type": "application/gzip"}).body == z
+    assert _sent(gated, b"plain after all").body == b"plain after all"
+
+
+def test_a_gzip_body_past_the_bound_or_broken_is_a_failed_read(gated, monkeypatch):
+    import gzip
+    monkeypatch.setattr(fg, "DECODED_MAX", 1000)
+    got = _sent(gated, gzip.compress(b"0" * 1001))
+    assert got.body == b"" and "larger than 1000" in got.blocked
+    assert _sent(gated, gzip.compress(b"0" * 1000)).body == b"0" * 1000
+    whole = gzip.compress(os.urandom(500))
+    assert "ends early" in _sent(gated, whole[:200]).blocked
+    assert "does not decode" in _sent(gated, whole[:10] + b"\xff" * 40).blocked
+    assert fg.refusals(gated["ledger_dir"]) == {}                                    # our fault or the body's: no hold
+
+
+def test_a_front_piece_of_a_gzip_body_is_the_decoded_front(gated):
+    import gzip
+    z = gzip.compress(bytes(range(256)) * 40)
+    assert _sent(gated, z, max_bytes=100).body == bytes(range(100))
+    cut = _sent(gated, z[:150], max_bytes=150)
+    assert cut.blocked == "" and cut.body and (bytes(range(256)) * 40).startswith(cut.body)
