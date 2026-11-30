@@ -1,9 +1,10 @@
 # Overseas investment statements on the view still carry street-shaped text
 kind: finding
-state: open
+state: closed
 use-case: 12
 session: fix-registers-overseas-investment-1
 opened: 2026-10-23
+closed: 2026-11-30
 
 Hidden until the lane's check could run under the session reader (it was
 denied the private twin every morning since the lane merged). Run bare on
@@ -22,3 +23,5 @@ only and nothing feeds the public site, but it is a published table. Next:
 a fix session on registers/overseas_investment widens `read.STREET` to the
 shapes `check.STREET` catches (or narrows the check where a match is proven
 not an address), with the sample's hard cases, and reloads. Owner: the lane.
+
+Closed 30 November 2026 (integrator, the card-closing plan, Arthur: "yes on both"): live: 679 statements, 2 considerations and 2 statuses flagged; the check reports no address fault. (It is red on 28 decisions not captured: another matter.)

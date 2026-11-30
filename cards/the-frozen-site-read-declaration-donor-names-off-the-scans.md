@@ -49,3 +49,5 @@ What it still needs: the site lane (with links) to say which page title is
 right for each of those pages; the cause text in `checks/comparison.py`
 ("read the donor's name off the scan") should be corrected to page titling,
 owner site. Left open for that.
+
+30 November 2026: wording and owner changed (2ea5dff). The matcher also explains away a build that drops rows (270 on 30 November, from 305 disclosures whose listing is not in the frozen release's): the cause of the refused build, to be looked at first.

@@ -39,3 +39,6 @@ links lane joins them, and change the check to expect the joined rows.
 Carried here 30 November 2026 from charity-officers-and-organisation-rows-are-not-in-the-names-table (closed):
 the officers are in `pub.names` now (588,660 rows, read live). Whether the organisation views (`companies`,
 `societies`, `charities`, `parties`) should be there too is what is left of it.
+
+30 November 2026: the report's by-name lookup of charity officers stays (nine reports built without it: four lost rows); its stale reason and the
+check that called a confirmed officer a fault are fixed (ea8b2da). The links half is not started.

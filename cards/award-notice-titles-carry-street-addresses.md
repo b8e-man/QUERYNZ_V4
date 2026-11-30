@@ -1,9 +1,10 @@
 # Award notice titles carry street addresses
 kind: finding
-state: open
+state: closed
 use-case: 10 tender and award intelligence
 session: scan-templates-1
 opened: 2026-10-21
+closed: 2026-11-30
 
 `pub.award_notices.title` is the agency's own title of the tender. 754 of
 the 29,874 are address-shaped by the scan's presentation rule 7 (a number
@@ -18,3 +19,5 @@ To decide, owner tenders: keep the title out of `pub` (the RFx ID finds it
 on GETS), or publish it with address-shaped titles withheld and counted.
 Read the 754 by eye first: how many name a dwelling. Nothing here was
 printed beyond the count.
+
+Closed 30 November 2026 (integrator, the card-closing plan, Arthur: "yes on both"): live: 754 of 29,874 notices flagged title_address_shaped; the lane check is green.

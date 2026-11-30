@@ -1,9 +1,10 @@
 # A coupled donor's part ref is found through pub.names
 kind: finding
-state: open
+state: closed
 use-case: 1
 session: coupled-1
 opened: 2026-10-21
+closed: 2026-11-30
 
 Ruling 73 is built in links (coupled-1): a donation row filed as two people
 ("Greenlees, Craig & Shayne") gains one part row per person, ref
@@ -19,3 +20,5 @@ reaches a part shows nothing where the coupled donation should be. Fix: read
 a ref through `pub.names` (`view`, `key`) or `part_of` before `split_ref`.
 Owner: report and board (and the site, if a person page is to show the
 coupled donation; the donor page is unchanged, the donor row keeps its key).
+
+Closed 30 November 2026 (integrator, the card-closing plan, Arthur: "yes on both"): live, two part refs resolve through pub.names; board restarted on the release.

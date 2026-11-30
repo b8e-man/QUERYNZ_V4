@@ -1,9 +1,10 @@
 # The promoter register's people are counted differently
 kind: finding
-state: open
+state: closed
 use-case: 1
 session: comparison-2
 opened: 2026-10-20
+closed: 2026-11-30
 
 The home page's promoter section counts the people named on the register
 of promoters and the promoters named in it: 247 people and 7 named on the
@@ -24,3 +25,5 @@ with party-finance.
 Counted 30 November 2026 (measuring agent, both held pages, both parsers): 303 is entries (2020: 174, 2023: 129, read live), 246 distinct
 names ours, 247 frozen; the one name more is a name the old parser cut at a tag. 7 is the 2023 filers with a figure, 21 every filer. Ours
 reads a name with a space inside a word where a tag splits it (2023, block 8). Open until that reading is fixed.
+
+Closed 30 November 2026 (integrator, the card-closing plan, Arthur: "yes on both"): the one name split by a tag is whole, reloaded and published (246 distinct names live); the site counts 303 entries, the cause text says so.

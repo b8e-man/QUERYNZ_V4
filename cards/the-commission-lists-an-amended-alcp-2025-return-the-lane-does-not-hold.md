@@ -14,3 +14,5 @@ lane cannot replace it. Logged at stage `amendment` against the listing.
 Fix: the file is captured by the old estate's fetchers or by hand (the
 Commission's pages are behind a challenge; no route around it). The lane
 then replaces the original on its next load with no change.
+
+30 November 2026: the archive pattern takes it; staged (15 amendments, 14 before). Not published: its 14 pages are unread and the original would show replaced. Row 8998 reads them.

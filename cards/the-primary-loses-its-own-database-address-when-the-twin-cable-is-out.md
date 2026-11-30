@@ -31,3 +31,5 @@ NetworkManager reloaded, the profile and the floating address back with
 the cable still out, the static hostname set to node2. What remains is the
 new estate's half: both boxes by the installer and node1's setup card, and
 the checks-board item.
+
+30 November 2026: merged: `support.installer network` reports the drop-in. Placing it on node1 needs root (Arthur); the board item and node1's setup card are not done.

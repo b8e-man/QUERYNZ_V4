@@ -48,3 +48,5 @@ the accounting above is what the flag is told for). Asked of the
 `products/published_site` module: compare money by cited row, not by
 page key, so a fold is not a fall and a vanished row is; and compare
 against the last accepted version, not the newest refused one.
+
+30 November 2026: merged (66c46b8) and released; closes on one daily build. 1 to 3 November replayed: the false red is gone.

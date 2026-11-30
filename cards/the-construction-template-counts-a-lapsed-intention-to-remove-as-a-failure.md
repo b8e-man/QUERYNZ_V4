@@ -1,9 +1,10 @@
 # The construction template counts a lapsed intention to remove as a failure
 kind: finding
-state: open
+state: closed
 use-case: 7 construction and phoenix detection
 session: property-1
 opened: 2026-10-21
+closed: 2026-11-30
 
 `products/templates/07-construction/rules.py`, `_failures` (main and
 session/construction-2 alike): a Gazette company notice of kind "removal"
@@ -20,3 +21,5 @@ A fix in the construction folder: count a removal only where the
 company's `_ending` is not "going", as `products/templates/12-property/
 rules.py` `_failures` does, with a fixture of a Registered company carrying
 an old intention and a mutant for it.
+
+Closed 30 November 2026 (integrator, the card-closing plan, Arthur: "yes on both"): live, a Registered company with an intention to remove of 2000 lists it as a register event and as no failure.

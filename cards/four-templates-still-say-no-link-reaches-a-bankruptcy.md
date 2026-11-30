@@ -1,9 +1,10 @@
 # Four templates still say no link reaches a Gazette bankruptcy, and block a check that can run
 kind: finding
-state: open
+state: closed
 use-case: 2 legal; 3 banking; 4 agriculture; 13 ownership
 session: construction-1
 opened: 2026-10-21
+closed: 2026-11-30
 
 Since links-2 (20 October), `pub.names` carries 64,747 bankruptcy rows and
 the person rules join them: measured 2026-10-21, 8,031 confirmed
@@ -28,3 +29,5 @@ confirmed, name-only near); an annulled one is withheld"; (c) the rule's
 text "no link rule joins one to a person yet" removed. Legal:
 `products/templates/02-legal/rules.py` and `limits.md`; banking:
 `03-banking`; agriculture: `04-agriculture`; ownership: `13-ownership`.
+
+Closed 30 November 2026 (integrator, the card-closing plan, Arthur: "yes on both"): live, a director start clears in all four (legal, banking, agriculture, ownership) only when links are built and every link was read; a company start only when every officer was followed too. Template 08 carries the same stale guard and text and is not on this card.

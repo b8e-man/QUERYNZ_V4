@@ -33,3 +33,5 @@ two: `NZ` read as New Zealand and a trailing `Incorporated` dropped before
 the core arm (`Animal Justice Party Aotearoa NZ Incorporated`), `and` read
 as `&` (`New Zealand Outdoors and Freedom Party`). The view takes them at
 the parties lane's next load with no change there.
+
+30 November 2026: merged (299d761); the party_returns staging check shows the two Maori Party rows joined. Publishes with the amended ALCP return, after its pages are read.

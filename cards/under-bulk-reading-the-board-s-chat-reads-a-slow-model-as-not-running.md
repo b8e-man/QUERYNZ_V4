@@ -22,3 +22,5 @@ Owner: board. Next: the chat tells a timeout from a refused connection
 check's chat item accepts a busy model as up, and the limit is measured
 against the queue's depth rather than fixed at 60 s. Until then the gate is
 rerun.
+
+30 November 2026: merged: busy is told from down; released. The 60 s limit against queue depth is not done, and no real reply under load has been seen (the chat is off).

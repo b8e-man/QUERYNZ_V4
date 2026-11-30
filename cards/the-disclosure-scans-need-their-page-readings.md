@@ -29,3 +29,5 @@ Two pieces, neither inside the lane's fence:
    lane replays by globbing the store (`form.stored`), so nothing breaks;
    the fix belongs in `support/docread` (one settings shape for the page
    reader, or a lookup that accepts a reading made under a superset).
+
+30 November 2026: the scan reader now lists its own pieces and the load queues it; row 9005 queued by hand for the 18 (the load ran before node1's worker took the new list). Reading twice under two stamps is accepted: at most 46 pages.

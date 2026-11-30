@@ -17,3 +17,5 @@ party's page. One figure today; the block's total follows it.
 Which side is right: the frozen one, where the label is a registered
 party's name in another form. Owner: parties (the same join as
 `three-party-labels-resolve-to-no-registration`, for declarations).
+
+30 November 2026: loaded live: 0 of 549 declarations with no party (the lane check green). Closes when the comparison and the site build have run on it.

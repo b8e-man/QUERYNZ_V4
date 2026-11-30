@@ -1,9 +1,10 @@
 # The gate's open_url follows a redirect to another host without asking the gate, and hands back gzip undecoded
 kind: finding
-state: open
+state: closed
 use-case: -
 session: windowed
 opened: 2026-10-18
+closed: 2026-11-30
 
 Found building track E's capture. Two things in `support.fetchgate.open_url`:
 
@@ -25,3 +26,5 @@ The two windowed hosts did not redirect on any page read on 18 October.
 from another host and land nothing from it (`Run.get`, tested). That keeps
 such a page out of the store but not out of the read: the gate fix above is
 still the one that keeps a held host from being read at all.
+
+Closed 30 November 2026 (integrator, the card-closing plan, Arthur: "yes on both"): the gzip half: the gate decodes a Content-Encoding gzip body, bounded at 256 MB; released on both boxes.

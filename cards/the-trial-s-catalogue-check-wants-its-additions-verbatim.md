@@ -1,9 +1,10 @@
 # The trial's catalogue check wants its additions verbatim, so the shipped profiles cannot change
 kind: finding
-state: open
+state: closed
 use-case: Follow the Money (step 3, the page-reader trial: its additions to the scheduler's catalogue)
 session: fix-support-scheduler-1
 opened: 2026-10-19
+closed: 2026-11-30
 
 `support.trials.catalogue.merged_text` decides whether the shipped
 `support/scheduler/profiles.toml` and `jobs.toml` already hold the trial's
@@ -31,3 +32,5 @@ additions by their table names, not their text: `merged_text` appends only
 the `[profiles.x]` / `[jobs.x]` blocks whose table the shipped file does not
 declare, and `patch()` follows. A test: a shipped file holding a trial
 profile with one extra key still merges clean.
+
+Closed 30 November 2026 (integrator, the card-closing plan, Arthur: "yes on both"): additions matched by table name; the trials suite is green on the release.

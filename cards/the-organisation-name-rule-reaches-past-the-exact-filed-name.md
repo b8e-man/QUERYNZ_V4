@@ -20,3 +20,5 @@ What the shape needs from the links: the rule's reason to say which fold
 matched (legal ending, "NZ", exact), or a second, stricter rule for the
 exact filed name, so a template can choose. Owner: links; the decision
 queue already holds "may a company name alone confirm a donor".
+
+30 November 2026: built (branch commit 707001d), not merged: it changes the reason on every near link, so it goes with the name-reading tranche and one links build.

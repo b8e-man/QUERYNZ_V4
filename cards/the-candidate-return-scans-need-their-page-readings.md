@@ -28,3 +28,5 @@ as an image (a scanner's layer is itself a reading), stored under profile
 with the prompt "OCR" under a candidate-return profile). Pages 1 and 2
 first if the time is short. Then rebuild, measuring with `replay run` and
 `compare` first.
+
+30 November 2026: 33 queued with --every-page (row 8997); the four of 2011 to 2017 are outside ruling 347 and are left.

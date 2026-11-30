@@ -170,3 +170,9 @@ docs/research/curation-plan.md. One line a close, the time first.
   (our own walk), the party cancellations. The batch 2 and 3 agents are running.
 - 30 Nov. Arthur: "yes. always." (Hansard) and "sure. lets move ahead" (the 60 court and ERA addresses): both sent as
   estate-small-gaps@2026-11-30b.
+- 30 Nov, evening. Batches 2 and 3: the measuring agent's report (11 cards) and two code branches merged (21 commits but the links wording 707001d,
+  held for the name-reading tranche). Released a34b8ff on both boxes; suites green with real exit codes. Expenses, party finance and parties staged,
+  checked and published; tenders, overseas, disclosures and Gazette loads done and read live. Closed 15 more; opened 2
+  (a-charity-officer-check-may-clear…, the-site-build-drops-every-disclosure…). Owed: publish party_returns after row 8998 reads the amended ALCP
+  return (publishing first would hide the original); rows 8997 (33 candidate returns) and 9005 (18 disclosures) read tonight; workers' restart on
+  both boxes (node1 only after the offsite copy ends); the compare and site build tomorrow; the Companies Office statistics page.
