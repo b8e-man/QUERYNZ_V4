@@ -46,6 +46,9 @@ from products.report import fold as kn
 LIMITS = {"members": 300, "links": 400, "star": 400, "related_people": 20, "roles": 200, "entities": 40, "second": 300, "expand": 12,
           "officers": 12, "officer_rows": 40, "office": 20, "chain": 4, "chain_holders": 25, "chain_companies": 40,
           "beside": 12}   # the people beside a followed officer on each of the officer's other companies (2 November 2026)
+#: the limits a template may raise, each with its ceiling (template.toml `[walk]`). Measured 30 November 2026 on the banking
+#: template's two busiest checkpoint directors: 5 s and 33 s at 40/12, 20 s and 50 s at 160/40
+RAISABLE = {"entities": 160, "expand": 40}
 SETTINGS = {"hub_roles": 50, "hub_holdings": 50, "busy_address": 50, "thousand_address": 1000,
             "through_people": "near"}   # design: a connection through more than one person is near, never confirmed
 BUCKETS = ("members", "confirmed", "near", "roles", "pointing", "second", "named", "officers", "office", "chain", "beside",
@@ -1161,7 +1164,8 @@ def above_company(conn, cv: cat.View, crow: dict, it: dict, d: int, allowed: set
     return out
 
 
-def walk(conn, ref: str, allowed: set, depth: int = 2, buckets=None, chain_depth: int = 0, near_links: bool = True) -> dict:
+def walk(conn, ref: str, allowed: set, depth: int = 2, buckets=None, chain_depth: int = 0, near_links: bool = True,
+         limits: dict | None = None) -> dict:
     """The walk from one row. `allowed`: the published views the template
     names. `depth`: 1 = the group and the entities it sits on; 2 = also the
     other rows on those entities (near). `buckets`: the walk's buckets some
@@ -1172,7 +1176,10 @@ def walk(conn, ref: str, allowed: set, depth: int = 2, buckets=None, chain_depth
     near link is listed or followed, no row is matched by a name or an
     office, and no holder is resolved by name; each near link met is
     counted into `near_set_aside` (and `name_reads_skipped` says the name
-    searches did not run), so the report can say what waits for stage 2."""
+    searches did not run), so the report can say what waits for stage 2.
+    `limits`: the entities listed and expanded, where the template raises
+    them (`RAISABLE`, its ceilings held when the template is loaded)."""
+    lim = {**LIMITS, **{k: v for k, v in (limits or {}).items() if k in RAISABLE}}
     cache = {}
     aside = []
     wanted = set(BUCKETS if buckets is None else buckets)
@@ -1182,7 +1189,7 @@ def walk(conn, ref: str, allowed: set, depth: int = 2, buckets=None, chain_depth
     sv, sr = hit
     skipped = []
     sev, se = rows.entity_of(conn, sv, sr)
-    out = {"found": True, "start": item(sv, sr, rows.title(sev, se) if se else None), "settings": dict(SETTINGS), "limits": dict(LIMITS), "skipped": skipped,
+    out = {"found": True, "start": item(sv, sr, rows.title(sev, se) if se else None), "settings": dict(SETTINGS), "limits": dict(lim), "skipped": skipped,
            "members": [], "confirmed": [], "near": [], "entities": [], "roles": [], "pointing": [], "second": [], "named": [], "hubs": [],
            "officers": [], "office": [], "chain": [], "beside": [], "chain_stats": {}, "related": [],
            "officers_followed": 0, "officers_omitted": 0, "officers_omitted_current": 0, "officers_listed": None, "officers_suppressed": 0, "office_companies": 0, "office_listed": 0}
@@ -1291,8 +1298,8 @@ def walk(conn, ref: str, allowed: set, depth: int = 2, buckets=None, chain_depth
         if have is None or (have["grade"] == "near" and eit["grade"] == "confirmed"):
             seen_entities[eit["ref"]] = eit
     entities = list(seen_entities.values())
-    out["entities"] = entities[:LIMITS["entities"]]
-    out["entities_omitted"] = max(0, len(entities) - LIMITS["entities"])
+    out["entities"] = entities[:lim["entities"]]
+    out["entities_omitted"] = max(0, len(entities) - lim["entities"])
     start_office = None
     for eit in out["entities"]:
         ev = cat.BY_NAME[eit["view"]]
@@ -1312,7 +1319,7 @@ def walk(conn, ref: str, allowed: set, depth: int = 2, buckets=None, chain_depth
         if ev.name in EXPAND_ONLY_AS_START and eit["ref"] not in members:   # the subject's own filing is expanded; one it is merely filed in is context
             eit["context_only"] = True
             continue
-        if expanded >= LIMITS["expand"]:
+        if expanded >= lim["expand"]:
             eit["not_expanded"] = True
             continue
         expanded += 1

@@ -39,8 +39,8 @@ the card that would lift it is named.
   the company; `shared-boards` fires info on a name seen on two of those
   companies, two rows that share a name and never one person.
   (`a-company-start-follows-its-officers-one-step`)
-- **Every company of a busy director.** The walk lists 40 companies and
-  reads the notices and officers of 12; past those, a status shows and the
+- **Every company of a busy director.** The walk lists 160 companies and
+  reads the notices and officers of 40; past those, a status shows and the
   rest is unread. The flag `walk-coverage` fires and the clears that need
   them block. (`the-walk-reads-twelve-companies-and-lists-forty`)
 - **A bankruptcy.** A bankruptcy row is reached by the person rules

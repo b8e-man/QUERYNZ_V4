@@ -177,3 +177,50 @@ def test_the_stable_address_of_a_report_on_a_row():
     assert contract.report_url("companies:companies/9429037782269") == "/report/companies:companies/9429037782269"
     assert contract.report_url("party_returns:abc/A/3", "http://10.0.0.2:8440", "08-recruitment") == "http://10.0.0.2:8440/report/party_returns:abc/A/3?template=08-recruitment"
     assert contract.report_url("x:a b", "", "subject") == "/report/x:a%20b"
+
+
+def test_a_template_raises_the_walks_entities_and_expand_under_the_ceiling_and_nothing_else():
+    d = tempfile.mkdtemp()
+    write_template(d, GOOD)
+    assert tpl.load(d).walk_limits == {}
+    write_template(d, GOOD + "[walk]\nentities = 160\nexpand = 40\n")
+    assert tpl.load(d).walk_limits == {"entities": 160, "expand": 40}
+    for bad in ("entities = 161", "expand = 41", "expand = 3", "expand = true", "links = 900", 'expand = "40"'):
+        write_template(d, GOOD + f"[walk]\n{bad}\n")
+        with pytest.raises(ValueError, match="walk"):
+            tpl.load(d)
+    assert tpl.by_name("banking").walk_limits == {"entities": 160, "expand": 40} and tpl.by_name("subject").walk_limits == {}
+
+
+def test_the_builder_passes_a_raised_limit_and_the_walk_lists_and_expands_to_it(monkeypatch):
+    from products.report import connections, stage1, walk
+    asked = []
+
+    def stop(conn, ref, allowed, **kw):
+        asked.append(kw.get("limits"))
+        return {"found": False, "why": "stopped"}
+    monkeypatch.setattr(walk, "walk", stop)
+    build.build(None, "companies:x", tpl.by_name("banking"), held=set())
+    build.build(None, "companies:x", tpl.by_name("subject"), held=set())
+    for stage in (1, 2):
+        build.build(None, "companies:x", tpl.by_name("banking"), held=set(), walker=connections.walker({}, None, stage=stage))
+    stage1.walk1(None, "companies:x", set(), limits={"expand": 20})
+    raised = {"entities": 160, "expand": 40}
+    assert asked == [raised, None, raised, raised, {"expand": 20}]
+    monkeypatch.undo()
+    # the walk itself: 50 companies a person sits on, 40 listed and 12 expanded by the shape; a raise lists and expands more
+    rows_ = {f"companies:d/{n}": ("directors", {"key": f"d/{n}", "entity_key": f"c/{n}", "full_name": "Jane Ann ROE", "in_latest": True}) for n in range(50)}
+    monkeypatch.setattr(walk, "resolve", lambda conn, ref, cache: (tpl.cat.BY_NAME[rows_[ref][0]], rows_[ref][1]) if ref in rows_ else None)
+    monkeypatch.setattr(walk, "group_of", lambda conn, ref: {"built": True, "why": "", "group_id": 1, "contested": False, "settings": None, "rows": list(rows_),
+                                                           "size": 50, "omitted": 0})
+    monkeypatch.setattr(walk.rows, "entity_of", lambda conn, v, r: (tpl.cat.BY_NAME["companies"], {"key": r["entity_key"], "name": r["entity_key"], "status": "Registered"}))
+    none = {"built": True, "omitted": 0, "confirmed": [], "near": [], "related": []}
+    monkeypatch.setattr(walk, "links_of", lambda conn, refs: {k: (list(v) if isinstance(v, list) else v) for k, v in none.items()})
+    for f in ("named_rows", "roles_on", "pointing_at", "number_joined"):
+        monkeypatch.setattr(walk, f, lambda *a, **k: [])
+    monkeypatch.setattr(walk, "name_joined", lambda *a, **k: ({}, 0))
+    monkeypatch.setattr(walk, "flag_people", lambda conn, people: None)
+    for limits, listed, expanded in ((None, 40, 12), (raised, 50, 40), ({"links": 1}, 40, 12)):
+        w = walk.walk(None, "companies:d/0", {"directors", "companies"}, limits=limits)
+        assert (len(w["entities"]), sum(1 for e in w["entities"] if not e.get("not_expanded"))) == (listed, expanded), limits
+        assert w["entities_omitted"] == 50 - listed and w["limits"]["links"] == walk.LIMITS["links"]

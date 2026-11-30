@@ -345,11 +345,12 @@ def hub_lines(conn, c: dict, start: str) -> list:
     return out
 
 
-def walk1(conn, ref: str, allowed: set, depth: int = 2, buckets=None, chain_depth: int = 0, settings: dict | None = None) -> dict:
+def walk1(conn, ref: str, allowed: set, depth: int = 2, buckets=None, chain_depth: int = 0, settings: dict | None = None,
+          limits: dict | None = None) -> dict:
     """The walk for the one report's first stage: the diagnostic walk with no near link, and the confirmed web in the bucket
     `stage1`, its counts in `stage1_stats` (copied to report['walk']['stage1']), the hubs it did not follow as lines in
     `hub_lines`. `settings`: the connections pane's (connections.py), which tell the web what not to walk on from."""
-    w = walk.walk(conn, ref, allowed, depth=depth, buckets=buckets, chain_depth=chain_depth, near_links=False)
+    w = walk.walk(conn, ref, allowed, depth=depth, buckets=buckets, chain_depth=chain_depth, near_links=False, limits=limits)
     if not w.get("found"):
         return w
     own = [ref] + [m["ref"] for m in w["members"] if m["grade"] == "confirmed"]

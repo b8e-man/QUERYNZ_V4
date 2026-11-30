@@ -456,11 +456,11 @@ def base_hub_line(conn, w: dict, kind: dict, settings: dict, reached: dict, ref:
 def walker(settings: dict, kind: dict | None, stage: int = 1, today: dt.date | None = None):
     """walk.walk's signature: the walk for the template's stage, told the settings, then pruned, then the base
     configuration's reaches and hub line added; w['connections'] carries what the pane shows."""
-    def run(conn, ref, allowed, depth=2, buckets=None, chain_depth=0):
+    def run(conn, ref, allowed, depth=2, buckets=None, chain_depth=0, limits=None):
         if stage == 1:
-            w = stage1.walk1(conn, ref, allowed, depth=depth, buckets=buckets, chain_depth=chain_depth, settings=settings)
+            w = stage1.walk1(conn, ref, allowed, depth=depth, buckets=buckets, chain_depth=chain_depth, settings=settings, limits=limits)
         else:
-            w = walk.walk(conn, ref, allowed, depth=depth, buckets=buckets, chain_depth=chain_depth)
+            w = walk.walk(conn, ref, allowed, depth=depth, buckets=buckets, chain_depth=chain_depth, limits=limits)
         if not w.get("found"):
             return w
         reached = party_donations(conn, w, settings, today) if kind and kind["subject"] == "party" else {}

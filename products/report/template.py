@@ -17,7 +17,8 @@ the catalogue does not know is refused when loaded. A section draws on the
 walk's buckets it names (`sources`; the walk runs only the buckets some
 section names, so a template that wants an organisation start's officers
 followed, the companies at its office, or the holding chain above it names
-`officers`, `office` or `chain`, and `chain_depth` says how far), and may
+`officers`, `office` or `chain`, and `chain_depth` says how far; `[walk]`
+raises the entities listed and expanded, up to a ceiling), and may
 keep only the start's own rows or only its people's (`own`), only
 companies of some statuses (`statuses`), or only what changed between the
 monthly files (`changed`).
@@ -54,6 +55,7 @@ USE_CASE_TEMPLATES = os.path.join(os.path.dirname(HERE), "templates")   # produc
 STATUSES, SEVERITIES = contract.STATUSES, contract.SEVERITIES
 BUCKETS = ("members", "confirmed", "near", "roles", "pointing", "second", "named", "officers", "office", "chain", "beside", "stage1")   # walk.BUCKETS, held by a test
 CHAIN_MAX = 4   # walk.LIMITS["chain"], held by a test
+WALK_RAISABLE = {"entities": (40, 160), "expand": (12, 40)}   # (walk.LIMITS, walk.RAISABLE), held by a test: a template raises, never lowers
 PARAM_KINDS = ("integer", "text", "date")   # what a declared parameter's value is read as
 #: names a parameter may not take: the report's own keys, and the page's and the command line's own arguments
 RESERVED_PARAMS = frozenset({"template", "title", "version", "owner", "reads", "ref", "as_of", "built_at", "since", "new", "cannot_say", "found",
@@ -109,6 +111,7 @@ class Template:
     params: tuple = ()            # the reader's settings the template's rules read, declared so a surface can offer and refuse them
     superseded_not_held: tuple = ()   # (key, register) for each not-held key the template cites that a lane has since published
     stage: int = 0                # 1: the one report's first stage (products/report/stage1.py): no near link followed, the confirmed web added
+    walk_limits: dict = field(default_factory=dict)   # the walk's entities/expand limits the template raises (`[walk]`, to WALK_RAISABLE's ceilings)
 
     @property
     def param_names(self) -> tuple:
@@ -186,6 +189,15 @@ def load(folder: str) -> Template:
         raise ValueError(f"{folder}: stage is 0 (the walk as it is) or 1 (the one report's first stage)")
     if chain_depth < 0 or chain_depth > CHAIN_MAX:
         raise ValueError(f"{folder}: chain_depth is 0 to {CHAIN_MAX}")
+    walk_limits = t.get("walk", {})
+    if not isinstance(walk_limits, dict):
+        raise ValueError(f"{folder}: [walk] is a table of limits")
+    for k, v in walk_limits.items():
+        if k not in WALK_RAISABLE:
+            raise ValueError(f"{folder}: [walk] names {k!r}; a template may raise {sorted(WALK_RAISABLE)}")
+        low, high = WALK_RAISABLE[k]
+        if not isinstance(v, int) or isinstance(v, bool) or not low <= v <= high:
+            raise ValueError(f"{folder}: [walk] {k} is {low} to {high}")
     params = []
     for p in t.get("params", []):
         name = str(p.get("name") or "")
@@ -203,7 +215,7 @@ def load(folder: str) -> Template:
         params.append(Param(name, p["kind"], default, str(p["means"])))
     return Template(t["name"], t["title"], str(t["version"]), t["owner"], folder, reads, tuple(sections), tuple(t.get("limits", [])),
                     int(t.get("depth", 2)), _load_rules(folder), bool(t.get("common_rules", True)), chain_depth, tuple(params), tuple(superseded),
-                    stage)
+                    stage, dict(walk_limits))
 
 
 def read_param(kind: str, value):

@@ -192,7 +192,8 @@ def build(conn, ref: str, t: tpl.Template, held: set = None, since: dt.date | st
                                       f"{', '.join('pub.' + v.name for v in cat.views_of(reg))})" for key, reg in t.superseded_not_held],
               "views_not_published": sorted(t.views - held), "problems": []}
     walker = walker or (stage1.walk1 if t.stage == 1 else walk.walk)
-    w = walker(conn, ref, allowed, depth=t.depth, buckets=t.buckets, chain_depth=t.chain_depth)
+    w = walker(conn, ref, allowed, depth=t.depth, buckets=t.buckets, chain_depth=t.chain_depth,
+               **({"limits": t.walk_limits} if t.walk_limits else {}))
     if not w.get("found"):
         report["why"] = w.get("why", "not found")
         return report

@@ -90,6 +90,7 @@ def test_a_per_category_expense_line_is_never_listed_and_a_crown_body_is_a_hub()
     assert not walk.crown_body("RANK GROUP LIMITED") and not walk.crown_body("")
     assert walk.name_hub("HEALTH NEW ZEALAND")["kind"] == "crown" and walk.company_holder({"shareholder_type": "company"}) and not walk.company_holder({"shareholder_type": "individual"})
     assert walk.SETTINGS["hub_holdings"] == 50 and walk.LIMITS["chain"] == tpl.CHAIN_MAX and tuple(walk.BUCKETS) == tpl.BUCKETS
+    assert tpl.WALK_RAISABLE == {k: (walk.LIMITS[k], walk.RAISABLE[k]) for k in walk.RAISABLE}
 
 
 GOOD = '''
