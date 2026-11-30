@@ -520,3 +520,11 @@ def test_the_api_count_takes_one_night_per_month_never_every_window_asked(env):
     assert check.against_api(env.conn, L) == [("Insolvency", 173, 173)], "every window summed would say 335"
     env.conn.execute(f"DELETE FROM {L}.search_seen WHERE estate >= 900150")
     assert check.against_api(env.conn, L) == [("Insolvency", 173, 150)]
+
+
+def test_a_night_that_got_no_answer_after_landing_something_queues_its_load_and_a_block_does_not():
+    base = {"ok": False, "estates_seen": 0, "details": 3}
+    assert capture.night_exit({**base, "no_answer": True}) == 0
+    assert capture.night_exit({**base, "no_answer": False}) == 1
+    assert capture.night_exit({**base, "details": 0, "no_answer": True}) == 1
+    assert capture.night_exit({**base, "ok": True}) == 0

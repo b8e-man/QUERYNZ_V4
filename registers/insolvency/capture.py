@@ -393,6 +393,14 @@ def details_wanted(conn, schema: str = SCHEMA, today: dt.date = None) -> list:
         (today - dt.timedelta(days=DETAIL_EVERY_DAYS),)).fetchall()]
 
 
+def night_exit(out: dict) -> int:
+    """The night's exit code: 0 also when a read got no answer after something landed, so the load that follows publishes
+    it (Arthur, 30 November 2026). The run is still recorded as failed; a block, a challenge or any other status exits 1."""
+    if out["ok"] or (out.get("no_answer") and (out["estates_seen"] or out["details"])):
+        return 0
+    return 1
+
+
 def run_night(conn, schema: str = SCHEMA, *, budget_s: float = 3300, anytime: bool = False, today: dt.date = None,
               now=now_nz, log=print, **gate) -> dict:
     """The search walked month by month from the cursor (back to SEARCH_FROM on the first nights), the latest RECENT_DAYS
@@ -411,7 +419,7 @@ def run_night(conn, schema: str = SCHEMA, *, budget_s: float = 3300, anytime: bo
 
     def bad(a):
         conn.commit()
-        return {**counts, "ok": False, "stopped": f"a failed read: {a.blocked or f'HTTP {a.status}'}"}
+        return {**counts, "ok": False, "stopped": f"a failed read: {a.blocked or f'HTTP {a.status}'}", "no_answer": transport_failed(a)}
 
     for register in ("Insolvency", "DRO"):
         row = conn.execute(f"SELECT value FROM {schema}.cursor WHERE what = %s", (f"search/{register}",)).fetchone()
@@ -489,10 +497,10 @@ def main(argv=None) -> int:
             started = jobrun.now()
             budget = float(argv[argv.index("--budget-s") + 1]) if "--budget-s" in argv else 3300
             out = run_night(conn, budget_s=budget, anytime="--anytime" in argv)
-            detail = ", ".join(f"{k} {v}" for k, v in out.items() if k != "ok")
+            detail = ", ".join(f"{k} {v}" for k, v in out.items() if k not in ("ok", "no_answer"))
             print("insolvency night: " + detail)
             jobrun.record(JOB_NIGHT, out["ok"], detail, started, {})
-            return 0 if out["ok"] else 1
+            return night_exit(out)
         if "--lookup" in argv:
             for e, status, sha in lookup(conn, argv[argv.index("--lookup") + 1:]):
                 print(f"estate {e}: HTTP {status}" + (f", landed {sha[:12]}" if sha else ""))

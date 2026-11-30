@@ -184,3 +184,5 @@ docs/research/curation-plan.md. One line a close, the time first.
 - 30 Nov, 22:10. Two failed captures read and fixed: companies-history ended on one entity's HTTP 400 (now skipped, three in a row still stop; a block
   stops at once), fma-capture counted three pages the provider does not hold as host failures (now set aside; asked as 2026-11-30d). Site build: the
   disclosures table cites the old folder's copy when both read the same (card the-site-build-drops-every-disclosure…).
+- 30 Nov, late. Arthur on the four rulings: review sets same-body-1 (137 charity groups) and joint-lines-1 (20) put on the review tab
+  (`links/pairs_review.py`); the insolvency capture switched on and a no-answer stop queues its load; the expense totals dug into (card). Worker restarts still owed.

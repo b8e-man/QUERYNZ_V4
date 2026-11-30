@@ -29,3 +29,9 @@ Blocks: nothing.
 - internal-affairs: 72 release tables; the grand total equals the rows in 64; a column differs in 13.
 
 Examples, printed against our row sums: 2016-10-01..2016-12-31 Domestic Air Travel 255,918.71 against 254,415.55; 2020-10-01..2020-12-31 Sub Total Internal Costs 658,332.00 against 661,981.22. Arthur, 25 November: "card this for review". The choice is unchanged: the known-limits page (both figures shown), or a list of known differences the check passes over.
+
+30 November 2026, Arthur: "lets dice deeper". Read from the lane's tables: the 23 set-aside ministers' lines ($521,461.85 of categories) are not on
+pub.minister_expenses. In 10 (seven releases) every category column's printed total equals the rows, and the printed grand total equals those
+columns, so the minister's own sub total is the misprint ($178,910.67). In 6 the categories tie but the grand total does not agree with the columns. In 7 a category column
+differs, so which figure is wrong is not shown. The red has one more cause: the check sums the ministers' own sub totals, misprints included, against the grand total.
+Arthur has not ruled.

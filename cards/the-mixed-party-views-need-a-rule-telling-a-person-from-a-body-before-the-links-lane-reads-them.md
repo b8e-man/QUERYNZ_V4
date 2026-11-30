@@ -31,3 +31,5 @@ courts 19 of 25. Near links that are wrong: joint names read as one person; bodi
 
 30 November 2026: built: the Crown is an office, FMA websites are no row (55 of 322 read as people), joint lines keyed to nobody (1,323 in the five
 views). Splitting a joint line into its people is ruling 73's rule, for donors; for these views it needs Arthur's 20 pairs. Proved by the 1 December build.
+
+30 November 2026: Arthur, "yes" to the 20 joint lines: the review set joint-lines-1 (8 court, 6 overseas investment, 5 Commerce Commission, 1 WorkSafe).

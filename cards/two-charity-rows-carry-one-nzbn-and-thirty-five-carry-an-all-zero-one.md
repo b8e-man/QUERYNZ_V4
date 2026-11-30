@@ -19,3 +19,7 @@ two bodies", red from the data):
 
 The check stays red on its "no NZBN names two bodies" line until both are
 settled.
+
+30 November 2026: both halves were built on 30 October (881de08, which says the card closed): an all-zero NZBN is none, and every charity row of one NZBN
+is one body. No ruling of Arthur's for the second was found. It is wider than one pair: 956 NZBNs are on two or more rows. Arthur: "this needs to go into
+a new kind of review": the review set same-body-1 (`links/pairs_review.py`), 137 cards, this pair first. Closes on his answers.

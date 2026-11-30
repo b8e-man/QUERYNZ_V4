@@ -21,3 +21,7 @@ Two questions for Arthur:
 
 To resume: answer both questions, set `enabled` back (or remove the line), release, and enqueue `qv4-insolvency-capture`.
 Blocks: nothing else; the insolvency views stay at 25 November's load until then.
+
+30 November 2026, Arthur ("yes"), read as yes to what was recommended to Arthur: (1) a night that stops on a read with no answer, after landing something,
+exits 0 so its load runs; the run is still recorded as failed; a block, a challenge or another status exits 1 as before; (2) four such nights are not
+throttling. `enabled = false` removed. Closes when a night has run and its load has followed it.
