@@ -1,9 +1,10 @@
 # The two readings of the party expense returns disagree on which reconcile
 kind: finding
-state: open
+state: closed
 use-case: 1
 session: comparison-2
 opened: 2026-10-20
+closed: 2026-11-30
 
 The home page's party-spend section counts the expense returns whose own
 total, as read, differs from the Commission's tabulated figure. The frozen
@@ -20,3 +21,7 @@ site-3 (2026-10-20): the shape counts the `pub.party_expense_returns` rows
 whose read total differs from the Commission's figure, as the lane publishes
 that check, and adds nothing of its own; 4 figures today, unchanged. The
 2023 return is the lane's to open; the card stays with party-finance.
+
+Closed 30 November 2026 (integrator, the card-closing plan, Arthur: "yes on both"): the rebuilt side is right. New Zealand Loyal 2023, page 1 opened by the measuring agent: A 300,476.58 + B 59,996.65 = 360,473.23, the
+Commission's figure and the lane's (read live, parts-sum). A 200 dpi reading says 380,473.23, $20,000 more; that the frozen side took
+it is inferred from the amount. checks/comparison.py says right="new".

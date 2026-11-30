@@ -23,3 +23,8 @@ the board, which is the honest state.
 
 Not worked by the links fix ruling 114 launched (fix-links-3), which takes
 the eight split people views and the three organisation registers.
+
+Measured 30 November 2026, and the title above is out of date: `keys.names.name_kind` is applied and all five views are in links.rows.
+Sampled `person` rows that are people: FMA 0 of 15 (trading names, websites), Commerce 6 of 15, overseas investment 8 of 15, WorkSafe 14 of 15,
+courts 19 of 25. Near links that are wrong: joint names read as one person; bodies on the person rule. Goes with the name-reading tranche
+(it re-keys links): the Crown as an office, FMA websites skipped, joint lines split. Trading names with no company word: not small.

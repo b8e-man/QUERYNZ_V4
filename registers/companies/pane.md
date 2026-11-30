@@ -20,3 +20,8 @@ first, each dated by the register's own date where it states one, else "seen on 
 the monthly file stopped listing shows the end the interface gives it. A sole trader whose name the register
 withholds reads "name withheld by the register". No address of a sole trader, partnership, trust, director or
 shareholder is shown.
+
+## Known limits
+
+- A shareholder that is a company carries no business number: the bulk files have no column for it, so `holder_nzbn` is empty on every row
+  (card `a-company-holder-carries-no-business-number`).
