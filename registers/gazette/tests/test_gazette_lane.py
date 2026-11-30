@@ -1092,7 +1092,8 @@ def test_each_bankruptcy_case_reads_as_its_comment_says_and_no_address_is_publis
     for b in filled["bankruptcies"]:
         ppl.setdefault(b["notice"], []).append(b)
     assert all(notice[n]["format"] in check.BANKRUPTCY for n in notice if "-ba" in n)
-    assert notice["2018-ba414"]["status"] == "set aside"
+    assert notice["2018-ba414"]["status"] == "read" and ppl["2018-ba414"][0]["kind"] == "annulment"   # set aside until 30 November 2026
+    assert ppl["2018-ba414"][0]["withheld_by"] == "2018-ba414"
     assert ppl["2000-ba5766"][0]["withheld_by"] == "2000-ba5766" and ppl["2000-ba5766"][0]["kind"] == "annulment"
     assert ppl["2000-ba5071"][0]["occupation"] and len(ppl["2000-ba5451"]) == 3
     assert {b["kind"] for b in ppl["2014-ba250"]} == {"adjudication"} and len(ppl["2014-ba250"]) >= 3
