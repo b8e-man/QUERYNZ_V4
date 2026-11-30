@@ -89,23 +89,71 @@ def test_the_commission_gate_reads_the_table_again_and_sees_a_wrong_figure(built
     assert not gates.commission(vdir, {"years": [2017]})[0]
 
 
+def _first_row(o, **change):
+    o["history"][0].update(change)
+    o["totals"]["total"] = sum(r["amount"] for r in o["history"] if r["counts"])
+
+
 def test_the_compare_gate_refuses_a_fall_unless_allowed(built, tmp_path):
+    import shutil
     out, vdir = built
     prev = str(tmp_path / "prev")
-    import shutil
     shutil.copytree(vdir, prev)
     assert gates.compare(vdir, {"previous": prev})[0]
-    plant(prev, paths.path("donor", "Jane Q Donor"), lambda o: o["totals"].update({"total": 99999.0}))
+    page = paths.path("donor", "Jane Q Donor")
+    plant(prev, page, lambda o: _first_row(o, amount=99999.0))
     ok, line = gates.compare(vdir, {"previous": prev})
-    assert not ok and "1 total(s) fell ($99,399.00)" in line
+    assert not ok and "0 row(s) gone, 1 fell" in line, line
     ok, line = gates.compare(vdir, {"previous": prev, "allow_drop": True})
     assert ok and "(--allow-drop)" in line
     assert gates.compare(vdir, {})[0]
+    assert not gates.compare(vdir, {"previous": str(tmp_path / "nothing")})[0]
+    # a row that vanished is a fall though another row makes the page's total up
+    shutil.rmtree(prev)
+    shutil.copytree(vdir, prev)
+    plant(vdir, page, lambda o: o["history"][0].update({"ref": "party_returns:another"}))
+    ok, line = gates.compare(vdir, {"previous": prev})
+    assert not ok and "1 row(s) gone, 0 fell" in line and "1 new" in line, line
+
+
+def test_the_compare_gate_passes_a_fold_and_a_renamed_page_and_never_a_total_its_rows_do_not_make(built, tmp_path):
+    """Four days refused in October: pages renamed and folded, every cited row still there."""
+    import shutil
+    out, vdir = built
+    prev = str(tmp_path / "prev")
+    shutil.copytree(vdir, prev)
+    page, other = paths.path("donor", "Jane Q Donor"), paths.path("donor", "Big Co Limited")
+    with open(os.path.join(vdir, page), encoding="utf-8") as f:
+        jane = json.load(f)
+    os.remove(os.path.join(vdir, page))
+    def fold(o):
+        o["history"] += jane["history"]
+        o["totals"]["total"] += jane["totals"]["total"]
+        o["name_key"] = "big co"
+    plant(vdir, other, fold)
+    ok, line = gates.compare(vdir, {"previous": prev})
+    assert ok and "0 row(s) gone, 0 fell ($0.00 in all)" in line, line
+    plant(vdir, other, lambda o: o["totals"].update({"total": 1.0}))
+    ok, line = gates.compare(vdir, {"previous": prev, "allow_drop": True})
+    assert not ok and "total other than their rows" in line
+
+
+def test_the_compare_gate_takes_a_covered_disclosure_as_sighted_and_an_uncounted_return_row_as_a_fall(built, tmp_path):
+    import shutil
+    out, vdir = built
+    prev = str(tmp_path / "prev")
+    shutil.copytree(vdir, prev)
+    page = paths.path("donor", "Jane Q Donor")
+    for source, fine in (("disclosure", True), ("return", False)):
+        plant(prev, page, lambda o: _first_row(o, source=source, counts=True))
+        plant(vdir, page, lambda o: _first_row(o, source=source, counts=False))
+        ok, line = gates.compare(vdir, {"previous": prev})
+        assert ok is fine, (source, line)
 
 
 def test_a_second_build_compares_against_the_first(built, monkeypatch):
     out, vdir = built
-    plant(vdir, paths.path("donor", "Jane Q Donor"), lambda o: o["totals"].update({"total": 99999.0}))
+    plant(vdir, paths.path("donor", "Jane Q Donor"), lambda o: _first_row(o, amount=99999.0))
     ok, stamp, lines = B.build("2026-10-20T0620", out, stamp="2026-10-20T0901", listings_folder=os.path.join(os.path.dirname(out), "listings"), log=lambda s: None)
     assert not ok and any("FAIL  compare" in l for l in lines)
     rows = [json.loads(l) for l in open(os.path.join(out, "RELEASES.jsonl"))]

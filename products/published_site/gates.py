@@ -282,32 +282,49 @@ def name_keys(version_dir: str, ctx=None) -> tuple:
     return True, f"{keys:,} keys match the name beside them; {strings:,} strings, no residence word in a name field or a path"
 
 
-def donor_totals_of(version_dir: str) -> dict:
-    out = {}
+def donor_rows_of(version_dir: str) -> tuple:
+    """(donor pages, {cited row: (amount, the amount counted)}, [pages whose printed total is not their counted rows' sum])."""
+    pages, rows, off = 0, {}, []
     for rel, obj in payloads(version_dir):
-        if paths.kind_of(rel) == "donor":
-            out[obj.get("name_key") or rel] = float((obj.get("totals") or {}).get("total") or 0)
-    return out
+        if paths.kind_of(rel) != "donor":
+            continue
+        pages += 1
+        counted = 0.0
+        for r in obj.get("history") or []:
+            amount = float(r.get("amount") or 0)
+            # a disclosure the return came to cover is sighted, not lost: the return's own row carries the money
+            kept = amount if r.get("counts") or r.get("source") == "disclosure" else 0.0
+            was = rows.get(r["ref"], (0.0, 0.0))
+            rows[r["ref"]] = (was[0] + amount, was[1] + kept)
+            counted += amount if r.get("counts") else 0.0
+        total = float((obj.get("totals") or {}).get("total") or 0)
+        if abs(total - counted) > 0.005:
+            off.append(f"{rel} prints ${total:,.2f}, its counted rows sum to ${counted:,.2f}")
+    return pages, rows, off
 
 
 def compare(version_dir: str, ctx=None) -> tuple:
-    """The before-and-after arm (4.4): against the version built before this one, a donor page's total that fell
-    is a red unless the build was told to allow a drop. The 2026-10-03 shape: $8,024,342 across 110 donors, every
-    gate green because every gate read one artefact."""
+    """The before-and-after arm (4.4): against the last accepted version, by cited row and never by page key, so a
+    donor fold, a rename or a key change is not a fall and a vanished row is. A row that is gone, whose amount fell
+    or that is no longer counted is a red unless the build was told to allow a drop; a page whose total is not its
+    own rows' sum is a red always, as the rows then do not speak for the totals. The 2026-10-03 shape: $8,024,342
+    across 110 donors, every gate green because every gate read one artefact."""
     prev = (ctx or {}).get("previous")
     if not prev:
         return True, "no earlier version to compare against"
-    o, n = donor_totals_of(prev), donor_totals_of(version_dir)
+    (pages_o, o, _), (pages_n, n, off) = donor_rows_of(prev), donor_rows_of(version_dir)
     if not o or not n:
-        return False, f"comparison impossible: {len(o)} donor page(s) before, {len(n)} now; an empty side passes anything"
-    fell = {k: (v, n.get(k, 0.0)) for k, v in o.items() if n.get(k, 0.0) < v - 0.005}
-    gone = sorted(set(o) - set(n))
-    rose = sum(1 for k, v in o.items() if n.get(k, 0.0) > v + 0.005)
-    lost = sum(b - a for b, a in fell.values())
-    line = f"{len(o):,} → {len(n):,} donor pages; {len(fell)} total(s) fell (${lost:,.2f}), {rose} rose, {len(gone)} page(s) gone"
-    if fell and not (ctx or {}).get("allow_drop"):
-        return False, line + " — a fall is refused unless the build is told --allow-drop for a recorded correction"
-    return True, line + (" (--allow-drop)" if fell else "")
+        return False, f"comparison impossible: {len(o)} cited donor row(s) before, {len(n)} now; an empty side passes anything"
+    if off:
+        return False, f"{len(off)} donor page(s) total other than their rows: " + "; ".join(off[:3])
+    gone = {k: v for k, v in o.items() if k not in n}
+    fell = {k: (v, n[k]) for k, v in o.items() if k in n and (n[k][0] < v[0] - 0.005 or n[k][1] < v[1] - 0.005)}
+    lost = sum(v[0] for v in gone.values()) + sum(max(a[0] - b[0], a[1] - b[1]) for a, b in fell.values())
+    line = (f"{pages_o:,} → {pages_n:,} donor pages; {len(o):,} → {len(n):,} cited rows; {len(gone)} row(s) gone, {len(fell)} fell "
+            f"(${lost:,.2f} in all), {len(set(n) - set(o))} new")
+    if (gone or fell) and not (ctx or {}).get("allow_drop"):
+        return False, line + " — a fall is refused unless the build is told --allow-drop for a recorded correction: " + ", ".join(sorted([*gone, *fell])[:3])
+    return True, line + (" (--allow-drop)" if gone or fell else "")
 
 
 def statements(version_dir: str, ctx=None) -> tuple:
