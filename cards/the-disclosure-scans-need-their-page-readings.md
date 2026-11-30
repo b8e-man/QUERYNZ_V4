@@ -31,3 +31,6 @@ Two pieces, neither inside the lane's fence:
    reader, or a lookup that accepts a reading made under a superset).
 
 30 November 2026: the scan reader now lists its own pieces and the load queues it; row 9005 queued by hand for the 18 (the load ran before node1's worker took the new list). Reading twice under two stamps is accepted: at most 46 pages.
+
+30 November 2026, 23:30: row 9005 read all 18. Staged: no scan needs a reading; 34 (27 before) print no total under the form's label, 11 of the 18 have one.
+Publishes at the 07:40 load; closes when that has run.

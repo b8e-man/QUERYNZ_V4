@@ -300,6 +300,9 @@ class FakeTables:
     def add_item(self, slug, url, card, sha):
         self.items[slug] = card
 
+    def held(self, slug):
+        return slug in self.items
+
     def docs_due(self, days):
         return False
 
@@ -318,8 +321,9 @@ def _run(answers, slugs):
         if isinstance(a, Exception):
             raise a
         body = listing if "page=" in url else (b"<html><title>Just a moment...</title></html>" if a == "shape"
+                                          else b'<article class="node--type-oi-info-release"><p>no table</p></article>' if a == "tableless"
                                                else _summary(BASIC))
-        st = 200 if a == "shape" else a
+        st = 200 if a in ("shape", "tableless") else a
         return types.SimpleNamespace(url=url, status=st, body=body if st == 200 else b"<html>error</html>",
                                      final_url=url, blocked="HTTP 403: a block" if st in (403, 429) else "")
 
@@ -356,6 +360,13 @@ def test_three_failed_reads_in_a_row_stop_the_run():
 def test_a_page_not_of_the_summary_shape_is_not_landed():
     run, out, t, asked, clock = _run([200, "shape", 200], ["a", "b"])
     assert set(t.items) == {"b"} and t.asides[0][0] == "item"
+
+
+def test_a_release_page_with_no_table_is_kept_by_hash_once_and_never_replaces_a_held_copy():
+    run, out, t, asked, clock = _run([200, "tableless", 200], ["a", "b"])
+    assert set(t.items) == {"a", "b"} and not t.asides
+    assert read.read_summary(b'<article class="node--type-oi-info-release"></article>', "0" * 64, "a")["set_aside"][0]["stage"] == "recognise"
+    assert not capture.is_release(b"<html><title>Just a moment...</title></html>") and not capture.is_release(b"<html>other</html>")
 
 
 def test_off_peak_only_unless_asked():

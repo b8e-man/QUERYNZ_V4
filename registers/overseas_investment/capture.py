@@ -206,6 +206,9 @@ class Tables:
                           "ON CONFLICT (slug, sha256) DO UPDATE SET card = EXCLUDED.card, at = now()",
                           (slug, url, card, sha))
 
+    def held(self, slug) -> bool:
+        return self.conn.execute(f"SELECT 1 FROM {self.T('capture_items')} WHERE slug = %s LIMIT 1", (slug,)).fetchone() is not None
+
     def docs_due(self, days) -> bool:
         last = self.conn.execute(f"SELECT max(at) FROM {self.T('capture_docs')}").fetchone()[0]
         return last is None or (dt.datetime.now(dt.timezone.utc) - last).days >= days
@@ -368,8 +371,11 @@ class Run:
                     self.aside(None, url, "item", f"HTTP {f.status}")
                     continue
                 why = read.recognise_summary(f.body)
-                if why:
+                if why and not is_release(f.body):       # a block page or another page: nothing of the office's
                     self.aside(None, url, "item", f"not a summary's shape: {why}; not landed")
+                    continue
+                if why and self.t.held(slug):                 # the copy held reads: a page that does not never takes its place
+                    self.aside(None, url, "item", f"not a summary's shape: {why}; the copy held stays")
                     continue
                 ref, new = self.land(f)
                 self.t.add_item(slug, url, card, ref.sha256)
@@ -384,6 +390,13 @@ class Run:
         except Stop as exc:
             self.stopped = f"stopped: {exc}"
         return {**self.counts, "stopped": self.stopped}
+
+
+def is_release(body: bytes) -> bool:
+    """The office's own information release page, whatever its table: kept by hash, and set aside by the reader when it is
+    not a summary it can read (28 decisions were asked for every night and never kept)."""
+    t = body.decode("utf-8", "replace")
+    return not read._BLOCK.search(t[:4096]) and "node--type-oi-info-release" in t
 
 
 def lst_read(body: bytes) -> dict:

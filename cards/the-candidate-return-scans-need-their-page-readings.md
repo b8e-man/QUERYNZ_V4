@@ -30,3 +30,6 @@ first if the time is short. Then rebuild, measuring with `replay run` and
 `compare` first.
 
 30 November 2026: 33 queued with --every-page (row 8997); the four of 2011 to 2017 are outside ruling 347 and are left.
+
+30 November 2026, 23:30: row 8997 read all 33. Staged: no return is left unread (37 before, the four of 2011 to 2017 among them by readings already held);
+19 become rows, the rest are set aside at `declaration` or `recognise`. Publishes at the 02:40 load (from the provider's copies); closes when that has run.
