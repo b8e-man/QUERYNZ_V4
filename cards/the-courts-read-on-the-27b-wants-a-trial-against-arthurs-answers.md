@@ -14,9 +14,9 @@ are most of a court reading. By day the courts read would not wait for the night
 
 Against: the 26 November spot check found the 27B leaving names out on Hansard, beehive and council minutes,
 which is why those lanes stayed on Flash-Next (commit 21b3400). Courts were not in that check. 122,374
-documents are held, every one read by Flash-Next, so a switch means a re-read or a register read by two
-models. By day the 27B's 16 slots are all on the news read. The wait today is small: about 83 pieces
-queued, cleared in the first night hours.
+rows are in courts.documents; how many are read, and by which model, was not checked, so the size of a re-read
+(or of a register read by two models) is to be measured first. By day the 27B's 16 slots are all on the news read. The wait is not measured (a line count of
+`--pieces` gave 83, its error output included).
 
 The trial: about 30 judgments, of the court document profiles in the holding, read by both models into a
 throwaway support.reader.Store, never piece() (lesson
