@@ -20,10 +20,12 @@ JOIN expenses.lines l ON l.key = f.line
 JOIN expenses.releases r ON r.key = f.release
 WHERE r.publisher = 'internal-affairs' AND l."check" IN ('adds', 'rounding', 'nothing-to-add');
 
--- each release table's grand total, as printed, against the sum of its member lines, per column
+-- each release table's grand total, as printed, against the sum of its member lines, per column; the key is the table,
+-- the total line's place, its label and the column's heading (last: CREATE OR REPLACE VIEW only appends)
 CREATE OR REPLACE VIEW pub.expense_release_totals AS
 SELECT r.key AS release, r.document, r.page, t.line_place AS place, r.publisher, r.period_start, r.period_end,
-       t.label, t.heading, t.total_role, t.printed, t.rows_sum, t.equal
+       t.label, t.heading, t.total_role, t.printed, t.rows_sum, t.equal,
+       concat_ws('/', t.release, t.line_place, t.label, t.heading) AS key
 FROM expenses.totals t
 JOIN expenses.releases r ON r.key = t.release
 WHERE t.widest;

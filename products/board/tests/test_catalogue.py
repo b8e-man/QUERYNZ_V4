@@ -51,6 +51,10 @@ def test_every_published_view_is_in_the_catalogue_once():
     assert set(names) == PUBLISHED_AT_20_OCTOBER
 
 
+def test_a_release_total_is_keyed_by_its_own_row_not_its_release():
+    assert cat.BY_NAME["expense_release_totals"].key_col == "key"
+
+
 def test_every_view_has_a_register_a_title_and_a_search():
     registers = {r for r, _ in cat.REGISTERS}
     for v in cat.VIEWS:

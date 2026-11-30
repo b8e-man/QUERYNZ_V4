@@ -281,4 +281,6 @@ def test_the_published_views_build_on_the_lane_s_tables(filled):
     n = conn.execute(f"SELECT count(*) FROM {schema}.pub_expenses_mp_expenses").fetchone()[0]
     bad = conn.execute(f"SELECT count(*) FROM {schema}.pub_expenses_minister_expenses WHERE line_check = 'differs'").fetchone()[0]
     assert n > 0 and bad == 0
+    rows, keys = conn.execute(f"SELECT count(*), count(DISTINCT key) FROM {schema}.pub_expenses_expense_release_totals").fetchone()
+    assert rows == keys > 0, "a release prints one total per column: its release alone is no key"
     conn.rollback()

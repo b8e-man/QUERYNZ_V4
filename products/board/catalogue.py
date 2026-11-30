@@ -240,7 +240,7 @@ class View:
     parent: tuple = ()              # (label, view, this row's column holding the parent's key)
     note: str = ""                  # a line every pane of this view carries
     default_order: str = "key"
-    key_col: str = "key"             # the stable key (one view, expense_release_totals, has none and uses its release)
+    key_col: str = "key"             # the stable key
     relations: tuple = ()           # Relation: the connections to other rows this view's rows assert
     text: tuple = ()                # (label, column, words when empty): a long text shown whole in the row pane alone, never in a results hit or the table
     title_format: str = ""          # the title as words around its columns ("{sitting_on} · Parliament {parliament}"); where a column it names is empty, the plain title
@@ -516,7 +516,7 @@ VIEWS: tuple[View, ...] = (
          fields=(("publisher", "publisher"), ("heading", "heading"), ("total role", "total_role"),
                  ("printed", "printed"), ("sum of the lane's rows", "rows_sum"), ("equal", "equal")),
          dates=(("period from", "period_start"), ("period to", "period_end")),
-         note="the publisher's own grand total beside the sum of the lane's lines", default_order="release", key_col="release"),
+         note="the publisher's own grand total beside the sum of the lane's lines", default_order="release"),
     # ── gazette (built; pane.md: gazette) ──────────────────────────────────
     View("gazette_notices", "gazette", "document", ("notice", "title"),
          search=("title", "notice"),
