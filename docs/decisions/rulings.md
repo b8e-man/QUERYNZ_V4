@@ -1654,3 +1654,6 @@ off-peak rule (limit 7), that its terms are unread in full and that copying regi
 "let's not ask lets do 1 and 2" (1: widen the hours, up to the day's 15,000; 2: the live companies first). For the NZBN
 interface's backfill only. Unchanged: one call at a time, five seconds apart, the Wednesday maintenance window, nothing
 fetched twice, a refusal stops it.
+
+188. Arthur, 1 December, asked whether the register's public documentation page of the change search may be read once,
+with no login and without our key: "yes". A login or a challenge stops it; the search stays off.

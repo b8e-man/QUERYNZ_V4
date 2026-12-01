@@ -10,7 +10,9 @@ What is held: the interface's own page (`portal.api.business.govt.nz/api/nzbn`, 
 `the-nzbn-interface-has-a-change-search-and-watchlists`): "a search of the NZBN register to return a list of NZBNs that have been updated in
 a specified time period". Its path, parameters, paging and answer are not held. The old estate's client called
 `GET /entities?lastModifiedAfter=`, and its own note (`data-layer/nzbn_canonical/docs/delta-import.md`, dated 19 September 2026) says the
-gateway has no such feed, "only search-by-name and `/entities/{nzbn}` detail". The two differ; nothing held settles it.
+gateway has no such feed, "only search-by-name and `/entities/{nzbn}` detail". The two differ; the portal's
+guide of August 2024 (read once on 1 December 2026, ruling 188) settles it: `GET {base}/entities/changes`, paged, `change-event-type`
+required. The full list of event types and the time zone are still not held.
 
 1. **Is the page open?** Through our own free subscription key, as the entity detail is. Whether that key covers this search is not known.
    A refusal (401, 403), a 429, a 5xx or a challenge is a failed read: the night stops. Watchlists (an e-mail or a push to us) are not used.

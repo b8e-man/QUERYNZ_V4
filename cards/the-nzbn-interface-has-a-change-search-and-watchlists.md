@@ -27,3 +27,13 @@ The change search would cut the calls a watch costs to the entities that
 changed.
 
 1 December 2026, Arthur: "yes" (ruling 186): the change search picks which watched companies are asked. The position page first, then the build.
+
+1 December 2026, ruling 188: one read, through the gate with no key, HTTP 200: the portal's guide "Search for Changes to Entities (Postman)
+August 2024" (sha c0a6453ce187ef0f…, held in scratch/integrator-365efcb, not landed). The search exists: `GET {base}/entities/changes`,
+`change-event-type` required (a comma-separated list; `ALL` allowed), then `entity-type`, `date-time-from`, `date-time-to` (the example
+sends 2024-04-01T00:00:00, no zone), `page`, `page-size`, `sort-by` (NZBN), `sort-order`; the answer is JSON with `totalItems`, `items[]`
+each with `nzbn`. A search may take 2 minutes; "we recommend a daily date range". Event types legible: ALL, NEW, ENTITY, ENTITY_NAME,
+ENTITY_STATUS, ADDRESSES_* (seven), COMPANYDETAILS_* (four seen); the list is cut off in the picture, so whether a director or a shareholder
+change is one is not shown, nor the page-size limit or the time zone. The operation is under the same subscription as the detail.
+A search engine's summary of the portal (not read by us): "not all types of business provide update notifications", and
+COMPANYDETAILS_REMOVALCOMMENCED events are not triggered correctly. The full list is the API definition on the portal.
