@@ -56,6 +56,12 @@ ATTRIB = re.compile(
     r"predicted|revealed|show|shows|showed)\b")
 
 
+#: reader 13 (2 December 2026; GATES stays 2: the name is in the profile ledger, whose new version would key every stored
+#: reading anew): a curly quote mark and the straight one are alike when a quote's words are looked
+#: for (the model prints straight marks where the article has curly ones); one character for one, nothing else folded
+MARKS = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"'})
+
+
 def forms(ents: dict, eid) -> list:
     """Every way the text prints an entity, longest first (one-letter forms left out)."""
     e = (ents or {}).get(eid) or {}
@@ -79,7 +85,7 @@ def quote(q: dict, ents: dict, text: str) -> dict:
     spk = q.get("speaker")
     if not spk or spk == "writer":
         return {"kept": False, "rule": "nobody named as speaking" if not spk else "the writer's own words"}
-    i = text.find(t[:60]) if t else -1
+    i = text.translate(MARKS).find(t[:60].translate(MARKS)) if t else -1
     if i < 0:
         return {"kept": False, "rule": "the words are not in the text"}
     return {"kept": True, "rule": "a speaker named and the words in the text"}   # the 250-character rule: gates 1

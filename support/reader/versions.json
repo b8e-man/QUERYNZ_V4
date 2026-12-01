@@ -309,8 +309,8 @@
    "registers/news/read.py",
    "registers/news/subjects.py"
   ],
-  "reader": "registers.news.read 12",
-  "sha256": "d2be257cd9f61d9f8bee79bbb95f73070f68cdabf2857a8ee014d294c7a82ec1"
+  "reader": "registers.news.read 13",
+  "sha256": "19d3ecec3415bca0b6e883acdd303050a97a11a43c396947b866cc45bf16b4d4"
  },
  "registers/news/subjects.py": {
   "files": [
@@ -319,8 +319,8 @@
    "registers/news/read.py",
    "registers/news/subjects.py"
   ],
-  "reader": "registers.news.subjects 7",
-  "sha256": "82a4b9230a930069a53cb543e2f9a1546a2375fef8c32c7a6006263461fe5001"
+  "reader": "registers.news.subjects 8",
+  "sha256": "9b212cf1486d86e4c7c44507ce90a9ec63082dcf19ac9588787140662747f45a"
  },
  "registers/openlaw/read.py": {
   "files": [
