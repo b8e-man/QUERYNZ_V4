@@ -3,8 +3,8 @@
 The Companies Office's monthly package (a zip of CSVs from its Box.com
 folder) was downloaded by hand by Arthur, loaded into the old estate's
 `nzbn_canonical`, and deleted after the load under the old retention rule
-(`data-layer/nzbn_canonical/docs/bulk-import.md`). No raw file is held
-anywhere on either box. Two packages were loaded: `companies-2026-07`
+(`data-layer/nzbn_canonical/docs/bulk-import.md`). No raw file of
+those two is held; the packages from October 2026 on are (monthly.PACKAGES). Two packages were loaded: `companies-2026-07`
 (14 July 2026) and `companies-2026-08` (16 August 2026). The old loader kept
 the latest file's rows and set a role absent from the next file aside with
 the import day as its end (never carried here: contract dates, 3).
@@ -28,9 +28,12 @@ later package is a new export.
                 each role was in. The NZBN API backfill rows are not the file
   shareholders  `public.shareholder_roles`, the same way
   addresses     every registered office the package gives an entity, current
-                and vanished. Never a person's address: the monthly file
-                carries none, and the old API table that does
-                (`bulk.director_addresses`) is not read
+                and vanished. Never an individual's address: the packages
+                carry none (measured on October's and November's shareholder
+                lines, 1 December 2026: 0 of 2,740,270 individual lines; a
+                "company" or "other" holder's line carries one, read for the
+                private schema only, monthly.package_addresses), and the old
+                API table that does (`bulk.director_addresses`) is not read
 
 Line one of each part is a header (`"t": "export"`) naming the files, the old
 loader's own counts per file (items in, for the catch log) and the part.
@@ -43,7 +46,7 @@ A later package (monthly.py) is held whole: Arthur downloads the zip, it is
 landed once by hash (`--land-package PATH`, which refuses bytes that are not
 the pinned hash in monthly.PACKAGES), and the load reads it from the store.
 
-    latest_package()      (label, sha256) of the latest pinned package in the store, else None
+    packages_held()       [(label, sha256)] of the pinned packages in the store, in order
     python -m registers.companies.capture --land-package PATH    land a pinned package once
 """
 import datetime as dt
@@ -268,31 +271,35 @@ def copy_all(conn, exports: dict = None, log=None) -> tuple:
     return landed, []
 
 
-def latest_package():
-    """(label, sha256) of the latest package monthly.PACKAGES pins whose zip is in the store; None if none is.
-    A pinned package not yet landed is passed over and the load reads the export alone."""
+def packages_held() -> list:
+    """[(label, sha256)] of every package monthly.PACKAGES pins whose zip is in the store, in order. A pinned package
+    not yet landed is passed over."""
     from registers.companies import monthly
-    for label in sorted(monthly.PACKAGES, reverse=True):
-        sha = monthly.PACKAGES[label][1]
-        if os.path.exists(path_for(sha)):
-            return label, sha
-    return None
+    return [(label, p[1]) for label, p in sorted(monthly.PACKAGES.items()) if os.path.exists(path_for(p[1]))]
 
 
 def land_package(path: str, connect=None, log=print) -> str:
-    """Land one pinned package from where it was downloaded, once. Returns its label."""
+    """Land one pinned package from where it was downloaded, once. Returns its label. A download of the whole Box.com
+    folder (the package inside a zip, beside the agreement and the change log) has the package taken out of it by its
+    hash. The download is neither moved nor changed."""
+    import hashlib
+    import zipfile
     from registers.companies import monthly
-    from support.docstore import sha256_file
-    sha = sha256_file(path)
-    label = next((l for l, (_, s, _, _) in monthly.PACKAGES.items() if s == sha), None)
+    pinned = {s: l for l, (_, s, _, _) in monthly.PACKAGES.items()}
+    digest = lambda b: hashlib.sha256(b).hexdigest()
+    with open(path, "rb") as f:
+        data = f.read()
+    if digest(data) not in pinned and zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as z:
+            data = next((b for b in (z.read(n) for n in z.namelist() if n.lower().endswith(".zip"))
+                         if digest(b) in pinned), data)
+    label = pinned.get(digest(data))
     if label is None:
-        raise LookupError(f"{path} hashes to {sha}, which monthly.PACKAGES does not pin")
+        raise LookupError(f"{path} hashes to {digest(data)}, which monthly.PACKAGES does not pin, nor any zip inside it")
     name, _, received, _ = monthly.PACKAGES[label]
     if connect is None:
         from support import db
         connect = lambda: db.connect(db.OWNER_KEY, "querynz_v4")
-    with open(path, "rb") as f:
-        data = f.read()
     with connect() as conn:
         ref, new = land(data, name=name, source=SOURCE, conn=conn, fetched_at=received, content_type="application/zip")
     log(f"companies: {'landed' if new else 'held'} {ref.sha256[:12]} {name} ({label})")

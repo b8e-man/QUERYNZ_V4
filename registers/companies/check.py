@@ -45,6 +45,10 @@ than the monitor's ANSWER_WITHIN is answered by a landed call or set aside
 with its reason; no New Zealand day holds more calls than DAILY_LIMIT (the
 interface states no limit; the limit is ours, docs/status/companies.md).
 
+The latest monthly package is checked against itself (`package_failed`): each CSV's own line count, pinned below,
+against the rows in the latest file plus the catch log's lines for it, and the rows October lists and November does
+not against the difference of the two zips' keys, worked out apart from the load (1 December 2026).
+
 Read-only.
 """
 import datetime as dt
@@ -72,6 +76,19 @@ MONTHS = {
     (2026, 4): (5325, 1497), (2026, 5): (5501, 3525), (2026, 6): (5527, 4529), (2026, 7): (5517, 3285),
     (2026, 8): (5047, 10523), (2026, 9): (5068, 3983),
 }
+
+#: package -> its sha256, its CSVs' own records by the part that reads them (two trading names hold a line break), and the rows the package before it
+#: lists that it does not. Pinned from the zips (1 December 2026). `package`: the files that give no published row
+PACKAGE_LINES = {
+    "companies-2026-11": {
+        "sha256": "13cc88308baaa52a0ece589710fe797545a09f2400bb0782a053c8ccf4ed0af2", "before": "companies-2026-10",
+        "entities": 1836011 + 60412 + 35821 + 2926 + 515, "directors": 1171970, "shareholders": 1576400,
+        "addresses": 756201 + 60412 + 35821 + 515, "insolvencies": 109947, "villages": 515,
+        "package": 232426 + 3718 + 336829 + 351260 + 253998 + 312386 + 65983 + 676128 + 756200 + 996,
+        "vanished": {"entities": 2, "directors": 8884, "shareholders": 15196, "addresses": 11912}},
+}
+_PART_TABLE = {"entities": "entities", "directors": "directors", "shareholders": "shareholders",
+               "addresses": "registered_offices", "insolvencies": "insolvencies", "villages": "villages"}
 
 #: from this quarter end on, the Companies Office's live count leaves out the overseas companies (ASIC, NON_ASIC), and so
 #: does the lane's (Arthur, 2 November 2026: "alright do it"). The evidence, the October package's build: on 30 June 2026
@@ -178,6 +195,37 @@ def monitor_failed(conn, t, now=None) -> list:
     return why
 
 
+def package_failed(conn, t) -> tuple:
+    """(lines to print, reasons it fails): the latest package's own line counts. `t(name)` is a table's full name.
+    October's build logged no repeats of its offices, so it is not counted this way."""
+    latest = conn.execute(f"SELECT max(last_file) FROM {t('entities')}").fetchone()[0]
+    out, why = [], []
+    if latest is None or latest <= "companies-2026-10":
+        return [f"The latest package is {latest}: no line counts to compare."], why
+    want = PACKAGE_LINES.get(latest)
+    if want is None:
+        return out, [f"{latest} has no pinned line counts (PACKAGE_LINES)"]
+    out.append(f"{latest}, each file's lines against the rows and the catch log:")
+    for part, tab in [*_PART_TABLE.items(), ("package", None)]:
+        rows = 0
+        if tab:
+            cond = "last_file = %s" if part in ("insolvencies", "villages") else "in_latest AND last_file = %s"
+            rows = conn.execute(f"SELECT count(*) FROM {t(tab)} WHERE {cond}", (latest,)).fetchone()[0]
+        aside = conn.execute(f"SELECT coalesce(sum(count), 0) FROM {t('set_aside')} WHERE stage = %s AND "
+                             f"starts_with(item, %s) AND reason NOT LIKE '%%is not a real day%%'",
+                             (part, want["sha256"] + "/")).fetchone()[0]
+        out.append(f"  {part}: {want[part]:,} lines, {rows:,} rows, {aside:,} set aside")
+        if rows + aside != want[part]:
+            why.append(f"{latest} {part}: {want[part]:,} lines, {rows + aside:,} accounted for")
+    for part, n in want["vanished"].items():
+        got = conn.execute(f"SELECT count(*) FROM {t(_PART_TABLE[part])} WHERE last_file = %s AND NOT in_latest",
+                           (want["before"],)).fetchone()[0]
+        out.append(f"  {part}: {got:,} in {want['before']} and not in {latest} ({n:,} by the zips)")
+        if got != n:
+            why.append(f"{part}: {got:,} rows left after {want['before']}, {n:,} by the zips")
+    return out, why
+
+
 def report(f: dict) -> list:
     out = [f"The latest file's cut: {f['cut']}. Live companies on a quarter end, the lane against the Companies Office:"]
     for d, got, want in f["quarters"]:
@@ -200,9 +248,10 @@ def main(argv=None) -> int:
         shared = conn.execute("SELECT to_regclass(%s) IS NOT NULL", (table(schema, "entities", True),)).fetchone()[0]
         f = measure(conn, table(schema, "entities", shared))
         mon = monitor_failed(conn, lambda n: table(schema, n, shared))
-    for line in report(f):
+        lines, pkg = package_failed(conn, lambda n: table(schema, n, shared))
+    for line in report(f) + lines:
         print(line)
-    why = failed(f) + mon
+    why = failed(f) + mon + pkg
     for w in why:
         print("FAILS " + w)
     return 1 if why else 0

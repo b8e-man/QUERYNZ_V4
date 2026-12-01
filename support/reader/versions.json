@@ -58,8 +58,8 @@
    "registers/companies/monthly.py",
    "registers/companies/read.py"
   ],
-  "reader": "registers.companies.read 1",
-  "sha256": "488e3f4267c364c80ff31b5038000627070945f6669c49b497f118c41f4c8dea"
+  "reader": "registers.companies.read 2",
+  "sha256": "66964e4c12e16652e201c5038d540b4904e993d469822e50b31581d202a1bb4f"
  },
  "registers/contract_disclosures/read.py": {
   "files": [

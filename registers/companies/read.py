@@ -46,7 +46,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PROPOSED = os.path.join(HERE, "profile-proposed.jsonl")
 PROFILE = "companies-register-export"
 PACKAGE_PROFILE = "companies-monthly-package"
-READER = "registers.companies.read 1"
+READER = "registers.companies.read 2"
 TABLE_OF = {"entities": ("entities", "entity_states"), "directors": ("directors",),
             "shareholders": ("shareholders",), "addresses": ("registered_offices",),
             "insolvencies": ("insolvencies",), "villages": ("villages",)}
@@ -150,18 +150,23 @@ def _wanted(line: dict, only) -> bool:
     return (line.get("nzbn") in only) if line.get("nzbn") else (line.get("number") in only)
 
 
+def packages_of(package) -> list:
+    """One (label, bytes, sha256), or a list of them, as a list in the order of their labels."""
+    return sorted([package] if isinstance(package, tuple) else list(package or ()), key=lambda p: p[0])
+
+
 def read(part: str, data: bytes, sha: str, only=None, entities=None, loaded_at: str = None,
          package=None) -> Result:
     """One export part. `only`: the NZBNs (and register numbers) to read, the
     sample's; None for all. `entities`: the entity keys the entities part
     gave, to log a role or address whose entity the package does not name.
-    `package`: (label, bytes, sha256) of a later monthly package, laid over the export."""
+    `package`: (label, bytes, sha256) of a later monthly package, or a list of them, laid over the export in order."""
     loaded_at = loaded_at or dt.datetime.now().astimezone().isoformat(timespec="seconds")
     out = Result(header=header_of(data))
     source = lines_of(data, only)
     if package:
-        label, pdata, psha = package
-        out.header, source = monthly.merge(part, out.header, source, pdata, psha, label)
+        for label, pdata, psha in packages_of(package):
+            out.header, source = monthly.merge(part, out.header, source, pdata, psha, label)
         if only is not None:
             source = ((n, l) for n, l in source if _wanted(l, only))
     files = out.header["files"]
@@ -313,6 +318,12 @@ def read(part: str, data: bytes, sha: str, only=None, entities=None, loaded_at: 
                                       f"{stated} lines into a line it already held (same company and "
                                       f"{'names and start' if part == 'directors' else 'holder, shares and status' if part == 'shareholders' else 'NZBN'}); "
                                       f"they cannot be recovered from its tables", stated - got))
+    if only is None:
+        for f in files:
+            if out.header["runs"].get(f, {}).get("other_repeats"):
+                n = out.header["runs"][f]["other_repeats"]
+                out.set_aside.append((f"{out.header['runs'][f]['package']}/{f}", stage, f"the package repeats {n} line(s) it "
+                                      f"already gave ({'the same registered office' if part == 'addresses' else 'a body that is not a company'}): one row each", n))
     out.counts.update({"lines": lines, **{t: len(out.rows[t]) for t in tables},
                        "set_aside": len(out.set_aside), "set_aside_lines": from_lines,
                        **{f"in {f}": in_file[f] for f in files if in_file.get(f)},
@@ -323,8 +334,25 @@ def read(part: str, data: bytes, sha: str, only=None, entities=None, loaded_at: 
 def read_package(package, only=None, entities=None, loaded_at: str = None) -> Result:
     """The two files only a monthly package carries, read whole: `package` is (label, bytes, sha256). Every CSV line is
     a row or a catch-log line: a line repeated exactly (every field the same) is one row and a counted catch-log line;
-    an insolvency line with no NZBN, or a village with no number, is set aside."""
-    label, data, sha = package
+    an insolvency line with no NZBN, or a village with no number, is set aside.
+
+    `package` may be a list: the latest is the one read. A line keeps the key the first package that lists it gave, so a
+    key does not move from month to month; a line an earlier package lists and the latest does not as it was (a village's
+    changed line, an appointment whose dates were filled in or that was taken off) is a catch-log line."""
+    earlier = packages_of(package)
+    label, data, sha = earlier.pop()
+
+    def plain(r):
+        return json.dumps({k: v for k, v in r.items() if not k.startswith("_") and k != "last_file"}, sort_keys=True, default=str)
+
+    first = {}              # (part, the line without its file) -> (the first package that lists it, its item)
+    last = {}               # -> the last earlier package that lists it
+    for lab, d, psha in earlier:
+        for part, got in (("insolvencies", monthly.insolvency_lines(d, lab, psha)), ("villages", monthly.village_lines(d, lab, psha))):
+            for r in got:
+                if only is None or (r.get("nzbn") if part == "insolvencies" else r.get("number")) in only:
+                    first.setdefault((part, plain(r)), lab)
+                    last[(part, plain(r))] = (lab, f"{psha}/{r['_place']}")
     loaded_at = loaded_at or dt.datetime.now().astimezone().isoformat(timespec="seconds")
     out = Result(header={"files": [label]})
     b = {"document": sha, "page": 1, "read_from": "text", "reader": READER, "profile": PACKAGE_PROFILE,
@@ -345,11 +373,13 @@ def read_package(package, only=None, entities=None, loaded_at: str = None) -> Re
                 ek = entity_key("retirement_village", None, r.get("number"))
                 if only is not None and r.get("number") not in only:
                     continue
+            p = (part, plain(r))
+            last.pop(p, None)
             if ek is None:
                 aside += 1
                 out.set_aside.append((item, part, "no NZBN and no register number: no key", 1))
                 continue
-            content = json.dumps(r, sort_keys=True, default=str)
+            content = json.dumps({**r, "last_file": first.get(p, label)}, sort_keys=True, default=str)
             if content in seen:
                 aside += 1
                 out.set_aside.append((item, part, f"the same line as {seen[content]}: one row", 1))
@@ -368,4 +398,7 @@ def read_package(package, only=None, entities=None, loaded_at: str = None) -> Re
         if n != wanted:
             raise AssertionError(f"companies {part} does not reconcile: {len(got)} lines, {made} rows, {aside} set aside")
         out.counts.update({f"{part}.lines": n, table: made, f"{part}.set_aside": aside})
+    for (part, _), (lab, item) in sorted(last.items(), key=lambda kv: kv[1]):
+        out.set_aside.append((item, part, f"listed in {lab}, not in {label} as it was", 1))
+    out.counts["not_in_the_latest"] = len(last)
     return out
