@@ -19,3 +19,7 @@ f427bd7 (30 November) carried the full on each night, so 29 and 30 November wrot
 
 Right: send each file again by age (within 28 days of its last sending, a part each night, with its own sealed file per part), not all of it on Sunday. That
 changes ruling 21's weekly full for this tree. Blocks: an off-site copy that restores whole after 9 December. Owner: support/offsite, on Arthur's word.
+
+1 December, ruling 184 ("fix any problems. get it up to date. get it stable. make it efficient"). Built: a tree's files are read in disk order for a fixed time and
+the rest left for the next night; no tree is read whole again; an object nearing 28 days is sent again from the spool; the job runs on node2, whose disk it is;
+a record is not ok past 40 days. Open: the first run.

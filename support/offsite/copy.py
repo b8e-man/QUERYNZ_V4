@@ -49,6 +49,9 @@ RECORD = os.path.join(LIVE, "checks", "offsite-copy-last.json")
 JOB = "qv4-offsite-copy"
 RESUME_HOURS = 20
 STATEMENT_S = 7200
+TREE_BUDGET_S = 7200      # a night's reading of one tree's changed files; the files left over are the next night's
+REFRESH_STOP_S = 13500    # no object's re-sending begins after this long in the run, 45 minutes before the job's deadline
+WARN_DAYS = 40            # an object the newest copy needs, last sent longer ago than this: the record is not ok
 CHUNK = 1 << 20
 REPEATABLE_READ = 3   # psycopg.IsolationLevel.REPEATABLE_READ, without importing the driver here
 # A table bigger than this on disk is cut into ranges of heap pages, each
@@ -189,6 +192,7 @@ class Run:
         self.prev = load_json(os.path.join(self.spool, "manifest.json"))
         self.man = self._resume() or self._fresh(full)
         self.warnings = self.man.setdefault("warnings", [])
+        self.refreshed = {}
 
     # ── the manifest ────────────────────────────────────────────────────
     def _fresh(self, full):
@@ -404,36 +408,90 @@ class Run:
 
     # ── file trees ──────────────────────────────────────────────────────
     def copy_tree(self, tree: str, root: str, exclude=()) -> None:
+        """The tree's new and changed files as one sealed object, read in the disk's order (inode: four times as fast
+        as by name, 1 December 2026), for at most TREE_BUDGET_S; the files it did not reach keep
+        their earlier copy, or wait for the next night (`left`). A tree is never read whole again: an object that nears
+        the bucket's age limit is sent again as it is (`refresh`)."""
         if self.man["trees"].get(tree, {}).get("stamp") == self.stamp:
             return
         old = (self.prev or {}).get("trees", {}).get(tree, {}).get("files", {})
         now = scan_tree(root, exclude)
         files, changed = {}, []
-        for rel, (size, mtime) in now.items():
+        for rel, (size, mtime, ino) in now.items():
             o = old.get(rel)
-            if not self.full and o and o[0] == size and o[1] == mtime:
-                files[rel] = o
+            if o and o[0] == size and o[1] == mtime:
+                files[rel] = [o[0], o[1], known_sha(rel, o[2]), o[3]]
             else:
-                changed.append(rel)
+                changed.append((ino, rel))
+        changed.sort()
         name = object_name(f"tree:{tree}") + ".tar.zst.gpg"
-        meta = {}
+        meta, sent, left = {}, 0, 0
         if changed:
+            t0 = time.monotonic()
             out = Sealed(self.object_path(self.stamp, name), self.env["OFFSITE_PASSPHRASE"])
             try:
                 with tarfile.open(fileobj=out, mode="w|", format=tarfile.PAX_FORMAT) as tar:
-                    for rel in changed:
+                    for n, (_ino, rel) in enumerate(changed):
+                        if time.monotonic() - t0 > TREE_BUDGET_S:
+                            left = len(changed) - n
+                            for _i, later in changed[n:]:
+                                if later in old:
+                                    files[later] = old[later]
+                            break
                         got = add_file(tar, root, rel)
                         if got is None:
                             self.warnings.append(f"{tree}/{rel}: changed or unreadable while copying; next run")
                             continue
-                        files[rel] = [got[0], got[1], got[2], self.stamp]
+                        files[rel] = [got[0], got[1], known_sha(rel, got[2]), self.stamp]
+                        sent += 1
             finally:
                 meta = out.close()
             self.send(name)
-        self.man["trees"][tree] = {"root": root, "stamp": self.stamp, "files": files,
-                                   "sent_files": len(changed), "object": name if changed else None, **meta}
-        self.log(f"  tree {tree}: {len(files):,} files, {len(changed):,} copied tonight")
+        self.man["trees"][tree] = {"root": root, "stamp": self.stamp, "files": files, "left": left,
+                                   "sent_files": sent, "object": name if changed else None, **meta}
+        self.log(f"  tree {tree}: {len(files):,} files, {sent:,} copied tonight, {left:,} left for the next night")
         self.save_progress()
+
+    # ── what the bucket would let go ────────────────────────────────────
+    def refresh(self, started: float, databases=None, trees=None) -> dict:
+        """Send again, under its own name, each object the newest copy needs whose last sending is P.REFRESH_DAYS old,
+        the oldest first: the bucket counts its 45 days from a sending. The bytes are the sealed object kept in the
+        spool, so nothing is read or sealed again and a restore finds it where the manifest says. After the manifest,
+        so a copy is complete whatever this reaches. `sent_again.json` in the spool holds when each was last sent."""
+        from support.offsite.restore import objects_needed
+        path = os.path.join(self.spool, "sent_again.json")
+        again = load_json(path) or {}
+        rows, missing = [], 0
+        for stamp, name in set(objects_needed(self.man)):
+            last = dt.datetime.fromisoformat(again[f"{stamp}/{name}"]) if f"{stamp}/{name}" in again else stamp_time(stamp)
+            rows.append((last, stamp, name))
+        rows.sort()
+        out = {"objects": 0, "bytes": 0}
+        for n, (last, stamp, name) in enumerate(rows):
+            if self.now - last < dt.timedelta(days=P.REFRESH_DAYS) or time.monotonic() - started > REFRESH_STOP_S:
+                break
+            local = self.object_path(stamp, name)
+            if not os.path.exists(local):
+                missing += 1
+                continue
+            self.put(stamp, name, local)
+            again[f"{stamp}/{name}"] = self.now.isoformat(timespec="seconds")
+            rows[n] = (self.now, stamp, name)
+            write_json(path, again)
+            out["objects"] += 1
+            out["bytes"] += os.path.getsize(local)
+        needed = {f"{s}/{o}" for _, s, o in rows}
+        write_json(path, {k: v for k, v in again.items() if k in needed})
+        out.update(missing=missing, due=sum(self.now - r[0] >= dt.timedelta(days=P.REFRESH_DAYS) for r in rows),
+                   oldest_days=max(((self.now - r[0]).days for r in rows), default=0))
+        self.log(f"  sent again: {out['objects']} objects, {out['bytes'] / 1e9:.2f} GB; {out['due']} still due, "
+                 f"{missing} not in the spool; the oldest the copy needs was sent {out['oldest_days']} days ago")
+        return out
+
+    def put(self, stamp: str, name: str, local: str) -> None:
+        if self.client is None:
+            self.client = s3_client(self.env)
+        upload(self.client, self.env["OFFSITE_BUCKET"], f"{PREFIX}/{stamp}/{name}", local)
 
     # ── the whole run ───────────────────────────────────────────────────
     def run(self, databases=None, trees=None) -> dict:
@@ -449,6 +507,7 @@ class Run:
             return self._run(databases, trees)
 
     def _run(self, databases=None, trees=None) -> dict:
+        started = time.monotonic()
         self.log(f"offsite copy {self.stamp}: {self.man['kind']}{' (local only)' if self.local_only else ''}")
         for database, conf in (P.DATABASES if databases is None else databases).items():
             self.copy_database(database, conf)
@@ -464,6 +523,8 @@ class Run:
         self.send(name)         # last: a stamp with a manifest is a complete copy
         write_json(os.path.join(self.spool, "manifest.json"), self.man)
         os.remove(os.path.join(self.spool, "current.json"))
+        if not self.local_only:
+            self.refreshed = self.refresh(started)
         return self.man
 
 
@@ -496,8 +557,13 @@ def write_json(path: str, obj) -> None:
     os.replace(tmp, path)
 
 
+def known_sha(rel: str, sha):
+    """The sha256 a manifest keeps for a file: "" where the file's own name is it (the document store)."""
+    return "" if sha == os.path.basename(rel) else sha
+
+
 def scan_tree(root: str, exclude=()) -> dict:
-    """relative path -> (size, mtime_ns) for regular files; links and other
+    """relative path -> (size, mtime_ns, inode) for regular files; links and other
     kinds are left out (a tree here holds documents, not links)."""
     out = {}
     for dirpath, dirnames, filenames in os.walk(root):
@@ -513,7 +579,7 @@ def scan_tree(root: str, exclude=()) -> dict:
             except OSError:
                 continue
             if (st.st_mode & 0o170000) == 0o100000:
-                out[rel] = (st.st_size, st.st_mtime_ns)
+                out[rel] = (st.st_size, st.st_mtime_ns, st.st_ino)
     return out
 
 
@@ -573,7 +639,7 @@ def plan(prev_path: str = None, log=print) -> int:
             f"{k} {v[0]} tables {v[1] / 1e9:.1f} GB, moved {v[2] / 1e9:.1f} GB" for k, v in sorted(fates.items())))
     for tree, (root, fate, _w, exclude) in P.TREES.items():
         files = scan_tree(root, exclude)
-        log(f"tree {tree}: {fate}, {len(files):,} files, {sum(s for s, _ in files.values()) / 1e9:.2f} GB")
+        log(f"tree {tree}: {fate}, {len(files):,} files, {sum(f[0] for f in files.values()) / 1e9:.2f} GB")
     log(f"tables moved since the newest manifest: {total / 1e9:.1f} GB on disk, heap and TOAST")
     return 0
 
@@ -588,9 +654,15 @@ def run_job(argv) -> int:
     except Exception as exc:  # noqa: BLE001 — the record and the alarm carry it
         ok, why = False, f"{type(exc).__name__}: {exc}"[:500]
     rec = summary(man) if man else {}
+    again = r.refreshed if man else {}
+    rec["sent_again"] = again
+    rec["files_left"] = sum(t.get("left", 0) for t in man["trees"].values()) if man else 0
+    if again.get("oldest_days", 0) > WARN_DAYS:
+        ok, why = False, f"an object the copy needs was last sent {again['oldest_days']} days ago (the bucket keeps 45)"
     rec.update({"ok": ok, "why": why, "at": dt.datetime.now().astimezone().isoformat(timespec="seconds")})
     write_json(RECORD, rec)
-    detail = why or f"{rec['kind']} {rec['stamp']}: {rec['copied']} pieces, {rec['sealed_bytes'] / 1e9:.2f} GB sealed"
+    detail = why or (f"{rec['kind']} {rec['stamp']}: {rec['copied']} pieces, {rec['sealed_bytes'] / 1e9:.2f} GB sealed; "
+                     f"{again.get('objects', 0)} objects sent again, {rec['files_left']} files left")
     jobrun.record(JOB, ok, detail, started, {k: rec.get(k) for k in ("stamp", "kind", "copied", "sealed_bytes")})
     print(f"offsite copy: {'ok' if ok else 'FAILED'} {detail}")
     if not ok or rec.get("warnings"):

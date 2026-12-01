@@ -1634,3 +1634,8 @@ couple's part row in no group is put in the donation's own entity, counted once,
 (amends ruling 123). A donation row under a member's name to the member's own party in the term
 (`member-and-party-donor@1`, 114) and a member's own return (`own-return@1`, 1): "confirm", told that a donor who only
 shares the member's name would then be shown as the member.
+
+184. Arthur, 1 December, of the off-site copy: "fix any problems. get it up to date. get it stable. make it efficient. the
+most important thing are the registers, then the documents. Then the extractions. Everything else is thinly relevant".
+Amends ruling 21's weekly full for the file trees: a file is sent when new or changed; a sealed object the copy needs is
+sent again before the bucket's 45 days, not read again. Tables stay whole on Sunday.

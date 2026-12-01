@@ -137,6 +137,61 @@ def test_tree_nightly_then_restore_to_equality(tmp_path, monkeypatch):
     assert rec["bad"] == 1
 
 
+def test_a_sunday_never_reads_the_tree_again_and_a_night_past_its_budget_ends_with_files_left(tmp_path, monkeypatch):
+    """1 December 2026: no full of the document store had ended since 25 October."""
+    root, spool = tmp_path / "tree", str(tmp_path / "spool")
+    root.mkdir()
+    sha = C.hashlib.sha256(b"doc").hexdigest()
+    (root / sha).write_bytes(b"doc")
+    trees = {"t": (str(root), P.SEND, "test", ())}
+    first = tree_run(spool, MONDAY).run(databases={}, trees=trees)
+    assert first["trees"]["t"]["files"][sha][2] == ""          # the name is the hash: not kept twice
+    sunday = tree_run(spool, MONDAY + dt.timedelta(days=6)).run(databases={}, trees=trees)
+    assert sunday["kind"] == "full" and sunday["trees"]["t"]["sent_files"] == 0 and sunday["trees"]["t"]["object"] is None
+    (root / "new.txt").write_bytes(b"new")
+    (root / sha).write_bytes(b"doc 2")
+    os.utime(root / sha, ns=(1, 1))
+    monkeypatch.setattr(C, "TREE_BUDGET_S", -1)
+    late = tree_run(spool, MONDAY + dt.timedelta(days=7)).run(databases={}, trees=trees)
+    t = late["trees"]["t"]
+    assert (t["sent_files"], t["left"]) == (0, 2) and t["files"][sha][3] == first["stamp"] and "new.txt" not in t["files"]
+    monkeypatch.setattr(C, "TREE_BUDGET_S", 7200)
+    after = tree_run(spool, MONDAY + dt.timedelta(days=8)).run(databases={}, trees=trees)
+    assert after["trees"]["t"]["sent_files"] == 2 and after["trees"]["t"]["left"] == 0
+    src = R.Source("local", str(tmp_path / "work"), spool=spool)
+    assert R.restore_tree("t", after["trees"]["t"], src, "test-pass", str(tmp_path / "back"), log=lambda *a: None)["bad"] == 0
+    assert R.restore_tree("t", first["trees"]["t"], src, "test-pass", str(tmp_path / "b2"), log=lambda *a: None)["bad"] == 0
+
+
+def test_an_ageing_object_the_copy_needs_is_sent_again_under_its_own_name_once(tmp_path, monkeypatch):
+    root, spool = tmp_path / "tree", str(tmp_path / "spool")
+    root.mkdir()
+    (root / "one.txt").write_bytes(b"one")
+    trees = {"t": (str(root), P.SEND, "test", ())}
+    sent = []
+
+    def night(days):
+        r = tree_run(spool, MONDAY + dt.timedelta(days=days))
+        r.put = lambda stamp, name, local: sent.append((stamp, name, os.path.getsize(local) > 0))
+        man = r.run(databases={}, trees=trees)
+        return r, man
+    r0, first = night(0)
+    assert sent == [] and r0.refreshed["due"] == 0
+    r1, _ = night(P.REFRESH_DAYS - 1)
+    assert sent == [] and r1.refreshed["oldest_days"] == P.REFRESH_DAYS - 1
+    monkeypatch.setattr(C, "REFRESH_STOP_S", -1)
+    r2, _ = night(P.REFRESH_DAYS + 1)
+    assert sent == [] and r2.refreshed["due"] == 1                        # out of time: said, not sent
+    monkeypatch.setattr(C, "REFRESH_STOP_S", 13500)
+    r3, _ = night(P.REFRESH_DAYS + 2)
+    assert sent == [(first["stamp"], "tree--t.tar.zst.gpg", True)] and r3.refreshed["oldest_days"] == 0
+    night(P.REFRESH_DAYS + 3)
+    assert len(sent) == 1                                                 # once, until it ages again
+    os.remove(os.path.join(spool, "objects", first["stamp"], "tree--t.tar.zst.gpg"))
+    r5, _ = night(2 * P.REFRESH_DAYS + 5)
+    assert r5.refreshed["missing"] == 1 and r5.refreshed["oldest_days"] >= P.REFRESH_DAYS
+
+
 def test_a_local_only_run_keeps_its_own_state(tmp_path):
     r = C.Run(full=True, local_only=True, now=MONDAY, spool=str(tmp_path), env=ENV, log=lambda *a: None)
     assert r.spool == str(tmp_path / "local-only")

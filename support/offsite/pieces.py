@@ -19,8 +19,12 @@ whole schema, pg_dump --schema-only) and `db:@sequences` (every sequence's
 value), so a restore is: schema before data, every table, sequences, schema
 after data.
 
-Cadence. A piece is copied whole at the weekly full checkpoint (ruling 21)
-and on any night its write counters (or its files) moved. A FROZEN database
+Cadence. A table is copied whole at the weekly full checkpoint (ruling 21)
+and on any night its write counters moved; a file on any night it is new or
+changed, and never again (Arthur, 1 December 2026: "get it stable. make it
+efficient"; a whole re-reading of the document store had not ended since 25
+October). An object nearing the bucket's age limit is sent again as it is
+(`copy.Run.refresh`). A FROZEN database
 is the exception: nothing writes it, so it is copied whole only when it
 changed or when its newest full copy is REFRESH_DAYS old, inside the bucket's
 45-day retention. The press graph (`extractions`) is frozen: its last
@@ -102,7 +106,7 @@ TREES = {
     "qv4-docs": ("/mnt/hdd2/qv4-docs", SEND, "the new document store: captured documents by hash", ()),
     "qv4-live": ("/home/user/querynzv4-work/live", SEND,
                  "stored model readings, run records, check records, the freeze patches",
-                 ("llama",)),
+                 ("llama", "site")),
     "qv4-inbox": ("/home/user/querynzv4-work/inbox", SEND, "merge requests and notes a session or Arthur typed", ()),
 }
 # The old estate's trees, read only, no longer sent (11 November 2026, above); support.oldcopy copies them in and

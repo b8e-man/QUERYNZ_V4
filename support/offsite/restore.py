@@ -562,7 +562,7 @@ def restore_tree(tree: str, tm: dict, src: Source, passphrase: str, root: str, l
         zstd.wait()
         gpg.wait()
     for rel, (_size, _mtime, sha, _stamp) in want.items():
-        if got.get(rel) != sha:
+        if got.get(rel) != (sha or os.path.basename(rel)):
             bad.append(rel)
     rec = {"files": len(want), "equal": len(want) - len(set(bad)), "bad": len(set(bad)),
            "seconds": round(time.monotonic() - t, 1)}
