@@ -34,5 +34,5 @@ parse.py` still lists eight party words. The graph claims made from the table we
 
 1 December, ruling 186 ("yes"), prepared and not run: `querynzv4-work/handoff/fix-mp-interests.sql` (537 rows; Russell 2019, Sosene 2025 and Parmar 2017 left out as
 shared wording) and `undo-mp-interests.sql`, rehearsed in a rolled-back scratch copy of the whole table: 537 changed, a second run stopped, the undo put all back. Release
-2026-11-30T0617 cites 160 of the 538 rows first listed (the 537 and Parmar's) on 14 person pages; 12 of the 23 members gaining rows have a page. A session holds no write
+2026-11-30T0617 cites 160 of the 537 rows on 14 person pages; 9 of the members gaining rows have a page (by name). A session holds no write
 login to that database: Arthur runs it. The next daily release (06:17) would show it.
