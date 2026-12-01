@@ -26,3 +26,8 @@ Blocks: nothing.
 `pub.mp_interests` for its last edition: 3,469 rows, 3,309 found, 3,242 under the page's member, 49 under another member only (text over 14 letters, one holder),
 on 8 members' pages, editions 2006 to 2023: 45 in editions to 2018, 1 in 2019, 3 in 2023 (rows of the 2023 register under the member before). The 160 not found and
 the 18 left over were not looked at. `interests_tree` was not compared. Arthur's: a published figure wrong (hard limit 19).
+
+1 December 2026, Arthur: "fix" (ruling 185); the exact change goes to him first. Measured in the old table itself (`mp_interests.interests`, 25,147 rows, read only):
+24,100 rows sit under the member this lane reads, 540 under another member whose text it is alone (2006 to 2026; 42 in 2021 to 2023 and 7 in 2026), 126 whose text several
+members share, 381 not matched; two of the 540 (Russell 2019, Sosene 2025) are one row each and may be a shared wording. `is_member_header` in `ingestion/mp_interests/
+parse.py` still lists eight party words. The graph claims made from the table were not looked at.

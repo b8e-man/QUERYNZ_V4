@@ -1639,3 +1639,7 @@ shares the member's name would then be shown as the member.
 most important thing are the registers, then the documents. Then the extractions. Everything else is thinly relevant".
 Amends ruling 21's weekly full for the file trees: a file is sent when new or changed; a sealed object the copy needs is
 sent again before the bucket's 45 days, not read again. Tables stay whole on Sunday.
+
+185. Arthur, 1 December: the 49 interests the frozen site shows under another member: "fix". An emergency fix (hard
+limit 19); the exact change goes to him before it is made. He also named today's Companies Office download and an
+earlier one in his Downloads folder.

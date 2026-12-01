@@ -20,3 +20,11 @@ is what is held of the July and August files, and it carries no
 residential address. Whether the package's director file has an address
 column at all is not known from here: no copy survives to look at. For
 whichever session takes step 4.3.
+
+1 December 2026, Arthur pointed at his Downloads folder, and this was wrong: two packages are there. `Companies Office Bulk Data October 2026.zip` (saved 2 November;
+files dated 1 October; sha256 99e9ede0dbcb5a16...) and `Companies Office Bulk Data.zip` (saved 1 December; inside, the November 2026 package, files dated 1 and 2
+November; aec7dea116a57926...). Both are before 18 November. Headings read and lines counted, no row read. 19 files each with the same headings: directors 1,170,654 and
+1,171,970 lines, shareholders 1,575,062 and 1,576,400, companies 1,831,255 and 1,836,011. The director file has no address column in either (name, start date,
+ASIC fields), so the package never carried directors' home addresses. The shareholder file carries an address (`SH_ADDRESS_*`), which `registers/companies/capture.py`
+says the package does not. The agreement in the zip (v5, 1 September 2024): research and business use; no sharing, no direct marketing; licence non-transferable;
+Privacy Act. Neither package is in the document store.
