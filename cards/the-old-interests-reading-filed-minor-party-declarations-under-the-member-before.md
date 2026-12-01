@@ -31,3 +31,8 @@ the 18 left over were not looked at. `interests_tree` was not compared. Arthur's
 24,100 rows sit under the member this lane reads, 540 under another member whose text it is alone (2006 to 2026; 42 in 2021 to 2023 and 7 in 2026), 126 whose text several
 members share, 381 not matched; two of the 540 (Russell 2019, Sosene 2025) are one row each and may be a shared wording. `is_member_header` in `ingestion/mp_interests/
 parse.py` still lists eight party words. The graph claims made from the table were not looked at.
+
+1 December, ruling 186 ("yes"), prepared and not run: `querynzv4-work/handoff/fix-mp-interests.sql` (537 rows; Russell 2019, Sosene 2025 and Parmar 2017 left out as
+shared wording) and `undo-mp-interests.sql`, rehearsed in a rolled-back scratch copy of the whole table: 537 changed, a second run stopped, the undo put all back. Release
+2026-11-30T0617 cites 160 of the 538 rows first listed (the 537 and Parmar's) on 14 person pages; 12 of the 23 members gaining rows have a page. A session holds no write
+login to that database: Arthur runs it. The next daily release (06:17) would show it.
