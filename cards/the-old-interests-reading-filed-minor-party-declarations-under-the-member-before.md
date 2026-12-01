@@ -36,3 +36,5 @@ parse.py` still lists eight party words. The graph claims made from the table we
 shared wording) and `undo-mp-interests.sql`, rehearsed in a rolled-back scratch copy of the whole table: 537 changed, a second run stopped, the undo put all back. Release
 2026-11-30T0617 cites 160 of the 537 rows on 14 person pages; 9 of the members gaining rows have a page (by name). A session holds no write
 login to that database: Arthur runs it. The next daily release (06:17) would show it.
+
+1 December, Arthur ran it on node1: `UPDATE 537`, `COMMIT`. Read back: 537 of 537 as intended, 537 saved, 25,147 rows; only the three left out still sit under another member. Open: the 2 December release's pages, and the old graph's claims.
