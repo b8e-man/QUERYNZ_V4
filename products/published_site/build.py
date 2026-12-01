@@ -34,14 +34,43 @@ READ_TRIES = int(os.environ.get("QV4_SITE_READ_TRIES") or 8)
 READ_RETRY_S = float(os.environ.get("QV4_SITE_READ_RETRY_S") or 60)
 
 
+#: what a Commission row of pub.candidate_return_totals leaves empty (its arm in registers/candidate_returns/publish.sql)
+RETURN_READ_COLUMNS = ("donations", "part_a", "part_c", "part_d", "donations_check", "expenses", "part_f", "part_g", "expenses_check", "loans",
+                       "loans_check", "signed", "page", "profile_version", "loaded_at", "donors_check", "issue", "replaced_by")
+
+
+def commission_row(r: dict, listing: pin.Listing):
+    """The Commission's own spreadsheet row under a candidate return that arrived after the listing, where the listing
+    holds the spreadsheet: the view withdraws that row once a return is read, so leaving the return out would leave a
+    candidate whose nil return the Commission lists with no return at all (27 November 2026, nine returns). None where
+    the return is a replaced one or the listing holds no Commission row for it."""
+    key, file = r.get("commission_key"), r.get("commission_file")
+    if r.get("replaced_by") or r.get("status") not in ("current", "unlisted") or not key or not listing.holds(file):
+        return None
+    row = key.rpartition("/")[2]
+    return {**r, **{k: None for k in RETURN_READ_COLUMNS}, "key": key, "document": file, "place": f"row {row}", "status": "current",
+            "placed_by": "spreadsheet row", "read_from": "commission", "reader": "registers.candidate_returns.commission.spreadsheet_rows",
+            "profile": "ec-candidate-returns-summary", "sheet": None, "sheet_row": int(row) if row.isdigit() else None}
+
+
 def pin_tables(tables: read.Tables, listing: pin.Listing) -> dict:
     """Drop, from the money views, every row whose document is not in the
-    listing; return what was left out per view."""
+    listing (a candidate return's place taken by the Commission row the
+    listing holds for it); return what was left out per view."""
     left = {}
     for view in PINNED_VIEWS:
         rows = tables.get(view)
         keep = [r for r in rows if listing.holds(r.get("document"))]
-        left[view] = {"rows": len(rows), "kept": len(keep), "left_out": len(rows) - len(keep)}
+        if view == "pub.candidate_return_totals":
+            have = {r.get("key") for r in keep} | {r.get("commission_key") for r in keep if not r.get("replaced_by") and r.get("status") != "replaced"}
+            for r in rows:
+                if not listing.holds(r.get("document")) and (c := commission_row(r, listing)) and c["key"] not in have:
+                    keep.append(c)
+                    have.add(c["key"])
+        out = sum(1 for r in rows if not listing.holds(r.get("document")))
+        left[view] = {"rows": len(rows), "kept": len(keep), "left_out": out}
+        if len(keep) + out > len(rows):
+            left[view]["commission_rows"] = len(keep) + out - len(rows)   # kept in the place of a left-out return
         tables._cache[view] = keep
     return left
 
@@ -122,7 +151,8 @@ def build(listing_version: str = None, out: str = None, template_path: str = Non
             f"{cm.joined} of {cm.returns} candidate returns joined to a candidate, window {years[0]}–{years[-1]}")
         for view, x in left.items():
             if x["left_out"]:
-                say(f"  {view}: {x['left_out']} of {x['rows']} rows cite a document the listing does not hold and are left out")
+                say(f"  {view}: {x['left_out']} of {x['rows']} rows cite a document the listing does not hold and are left out"
+                    + (f"; {x['commission_rows']} of them shown as the Commission's own row" if x.get("commission_rows") else ""))
 
         hashes = set()
         for view in PINNED_VIEWS:
