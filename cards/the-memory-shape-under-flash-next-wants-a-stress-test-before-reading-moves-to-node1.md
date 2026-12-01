@@ -1,9 +1,10 @@
 # The memory shape under Flash-Next wants a stress test before reading moves to node1
 kind: finding
-state: open
+state: closed
 use-case: -
 session: integrator-9d788fb
 opened: 2026-10-30
+closed: 2026-12-02
 
 Arthur, 30 October, 07:40, on the host-memory bounds for Flash-Next
 beside the database and the jobs: "let's flag this for stress testing".
@@ -40,3 +41,5 @@ What is not measured, and what the test is for:
 Clears when both runs are recorded in `docs/status/flash-next.md` and
 the reserve is set from them. Owner: integrator for node2 now; node1's
 half when node1 returns (ruling 79 and the fence come first).
+
+2 December 2026, Arthur: no test needed provided Flash-Next is not loaded. By day it is not (the 27B stands on both boxes: 81 of 125 GB available on node2, 96 of 125 on node1 at 07:15). node2 loads Flash-Next 22:00 to 05:45, last measured at 32 GB host memory (its table on the spare drive) against 40 GB declared for the 27B's two servers; node1 never loads it (about 83 GB there). Reserve 16 GB, not 24. Reopens if Flash-Next is scheduled on node1 or a job is refused for room.

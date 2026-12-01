@@ -18,3 +18,5 @@ Closes when Arthur's decision (`docs/decisions/queue/whether-the-hdc-decisions-m
 made. If the Commissioner permits: add the `authorised:` line to the position, put the two proposed jobs (spec.md) in
 the catalogue, let the first night run (about 85 listing pages and 1,000 decision pages), then point template 11's
 `hdc-decisions` check at the two views. If not: drop the lane.
+
+2 December 2026: the letter was sent by Arthur on 22 October (docs/letters/hdc-permission-request.md); no answer recorded. Letters shelved (Arthur, 2 December); no chaser is sent.

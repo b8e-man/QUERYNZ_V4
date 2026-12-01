@@ -1,9 +1,10 @@
 # The NZBN API's accepted terms are not held, and copying register contents is the lawyer's question
 kind: finding
-state: open
+state: closed
 use-case: -
 session: societies
 opened: 2026-10-20
+closed: 2026-12-02
 
 The societies lane copies officers from the NZBN API with Arthur's key. The
 API page states no licence and no rate limit and points to
@@ -25,3 +26,5 @@ the terms. Not read: `www.nzbn.govt.nz/about-us/terms-of-use/` (the gate: no pos
 unverified, says the portal's copyright page allows reproduction "for personal or non-commercial use" with credit; that page is about the site, and whether it
 reaches register contents is the lawyer's question above. Asked of Arthur: the accepted text from the portal account, that copyright page, the nzbn.govt.nz terms.
 The change search stays off.
+
+2 December 2026, Arthur: "close". The accepted terms are still not held; he accepted going on without them (ruling 190). Whether register contents may be copied and shown for sale stays with the lawyer's review of the positions (hard limit 9), `docs/legal/positions/nzbn-register-entities.md`. (The line above, "the change search stays off", is out of date: it has been on since 1 December.)

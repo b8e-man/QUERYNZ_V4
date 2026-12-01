@@ -22,3 +22,5 @@ inferred here. The row keeps the table's figures.
 Found by this tranche's text-layer reading: the page reading dropped the
 box. To settle it: the Commission's word (Arthur's), or an amended
 declaration if one is published.
+
+2 December 2026, Arthur: "Shelf the letters". A draft is kept, not sent: `/home/user/querynzv4-work/notes/letters/electoral-commission-two-declarations.md`.

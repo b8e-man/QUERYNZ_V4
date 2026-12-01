@@ -20,3 +20,5 @@ Owner: links, at the end of the plan's build, on Arthur's word then.
 Carried here 30 November 2026 from the-rebuilt-site-splits-one-candidate-across-two-name-forms (closed): the third
 question is what that card waited on. 93 differences of the 30 November comparison are filed under it (a triage
 agent's count). `candidate-name-form@1` shows the pairs as near; the site's one page for a group follows the ruling.
+
+2 December 2026, Arthur: "test" (the third only; the first two stand on their defaults). 20 pairs of one candidate under two printings are to be drawn for the review tab; the model review's pairs are void (ruling 180).

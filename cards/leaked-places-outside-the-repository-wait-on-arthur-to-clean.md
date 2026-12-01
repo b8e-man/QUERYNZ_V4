@@ -33,3 +33,5 @@ What is owed, on node2, at Arthur's keyboard (none of it is a secret):
 
 Owner: Arthur, after each rotation makes the value dead, which is the
 order that matters: a cleaned transcript with a live token helps nobody.
+
+2 December 2026, Arthur: "not yet". The sitting and its rehearsal wait on his word.

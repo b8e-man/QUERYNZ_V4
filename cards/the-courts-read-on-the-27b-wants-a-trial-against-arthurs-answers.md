@@ -26,3 +26,7 @@ Run on node1's 27B by day through its own port, outside the scheduler, as the o4
 
 Closes when Arthur has answered the set and ruled: the courts read stays on Flash-Next, or moves to the
 27B with a jobs.toml [standing] change and a courts reader version bump.
+
+2 December 2026, Arthur: "change to 27b"; no re-read of what Flash-Next read ("4a. no"); a new profile version to track it ("correct?"). Built on branch courts-27b (9fcf512), not merged: 18 profiles' new versions name courts-reader, no reading version moves, 600 of 600 live readings still found.
+
+Trial the same morning (27 judgments in nine profiles, 3 of 30 skipped; throwaway store, names compared by token sets; scripts in scratch courts-trial): Flash-Next named 437, the 27B 361; 90 Flash-Next names the 27B lacked, 89 of them printed in the document; 19 the other way. Missed by role: 24 other, 23 party, 21 agency, 18 company, 4 judge, no counsel. Handing the register names before: 25 of the 90 back, 60 of the 27B's own names lost; asking after: 22 back, 64 of 135 unlisted register names added. Not judged by Arthur. Held for his word.

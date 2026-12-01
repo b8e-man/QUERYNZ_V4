@@ -12,3 +12,5 @@ anywhere. For track H (rotation): move it into the credential folder's
 file for that service, point the unit at it, rotate the password, restart
 the job. Each sitting of track H is on Arthur's word; the deploy token is
 its first item and this is the second.
+
+2 December 2026, Arthur: "not yet". The sitting and its rehearsal wait on his word.

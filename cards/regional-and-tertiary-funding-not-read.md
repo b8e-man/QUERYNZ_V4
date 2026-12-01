@@ -18,3 +18,5 @@ The last two grant sources of step 6.3, surveyed on 22 October 2026 (`registers/
   challenged (Incapsula): a failed read, nothing more asked. A later try at night; if challenged again, a headed
   browser that is shown no challenge; if that is challenged too, the source is out until TEC publishes it
   elsewhere. Education Counts (CC BY 4.0) holds aggregates only.
+
+2 December 2026, Arthur: "Shelf the letters". A draft is kept, not sent: `/home/user/querynzv4-work/notes/letters/kanoa-licence.md`.

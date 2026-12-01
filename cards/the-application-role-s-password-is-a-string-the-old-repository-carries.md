@@ -18,3 +18,5 @@ is why wave two waits for the election by default. Owner: wave two
 (`docs/security/runbooks/database-application-role.md`); the new password
 is minted at random by the sitting's script. Nothing to do before then
 except not repeat the value anywhere.
+
+2 December 2026, Arthur: "not yet". The sitting and its rehearsal wait on his word.

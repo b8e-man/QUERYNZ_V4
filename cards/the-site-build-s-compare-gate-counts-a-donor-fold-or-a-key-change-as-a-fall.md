@@ -1,9 +1,10 @@
 # The site build's compare gate counts a donor fold or a key change as a fall, so the build was refused four days running
 kind: finding
-state: open
+state: closed
 use-case: Follow the Money; step 4.4 (the gates), 4.5 (the comparison's clean days)
 session: integrator
 opened: 2026-10-23
+closed: 2026-12-02
 
 Found on 23 October 2026 reading the worker's journal. `qv4-site-build`
 (08:00 daily) has been refused by a gate every day since 20 October, so
@@ -50,3 +51,5 @@ page key, so a fold is not a fall and a vanished row is; and compare
 against the last accepted version, not the newest refused one.
 
 30 November 2026: merged (66c46b8) and released; closes on one daily build. 1 to 3 November replayed: the false red is gone.
+
+2 December 2026: closed. Arthur ran one build with `--allow-drop` (2026-12-02T0626: 8 rows gone, 0 fell, $567,500.00, each matched one to one); the 08:00 daily build passed the by-row compare with no flag.
