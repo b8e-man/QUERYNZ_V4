@@ -1657,3 +1657,6 @@ fetched twice, a refusal stops it.
 
 188. Arthur, 1 December, asked whether the register's public documentation page of the change search may be read once,
 with no login and without our key: "yes". A login or a challenge stops it; the search stays off.
+
+189. Arthur, 1 December, of the register's technical definition offered on the portal (ruling 188's terms: no login, no
+key, stop if asked for either): "and yes, download it".

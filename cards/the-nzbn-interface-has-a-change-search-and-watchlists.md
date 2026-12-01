@@ -37,3 +37,12 @@ ENTITY_STATUS, ADDRESSES_* (seven), COMPANYDETAILS_* (four seen); the list is cu
 change is one is not shown, nor the page-size limit or the time zone. The operation is under the same subscription as the detail.
 A search engine's summary of the portal (not read by us): "not all types of business provide update notifications", and
 COMPANYDETAILS_REMOVALCOMMENCED events are not triggered correctly. The full list is the API definition on the portal.
+
+1 December 2026, ruling 189 (download the definition): not obtained. The portal page (`/api/nzbn`, read once, HTTP 200) gives no direct link to it, only
+the interactive `/api-details#api=nzbn`. Looking for where that viewer gets it, `/config.json` (360 bytes) was read and the gate failed it as a
+challenge (it contains "captcha"; possibly a setting's name, not looked at further). `portal.api.business.govt.nz` is now held until a person clears it;
+`api.business.govt.nz` is not. What the page says: a change search returns "an array of change items in the same format as a" watchlist
+notification; each gives the type and date of the change and the new value, "when details of a company's directors are updated the
+notification will include the full information for the company directors". So a director change is a notification, and the search shares its
+format; that the search lists it is an inference. Unread: the reference data workbook on the page ("Change event / watchlist notification
+types") and the notification definition (yaml), both plain links.
