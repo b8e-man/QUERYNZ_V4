@@ -196,3 +196,5 @@ docs/research/curation-plan.md. One line a close, the time first.
 **30 November, ruling 181** — National 2023 left as it is on the frozen site; 2017 left out of the rebuilt site. Two cards closed; the queue item folded into the ruling.
 
 **30 November to 1 December, rulings 182 and 183** — party boards on the rebuilt site (plan owed) and Labour's, ACT's and Vision NZ's boards from the held whole-site captures (e982be7, 2,876 to 3,265 rows, published); titles and a bracketed number not counted in a person's display name, a couple's unmatched halves in their donation, a member's donation to their own party confirms. Links code released on both boxes for the 07:45 build; the entities and groups change there. Group 1's rulings are 181.
+
+**1 December, the off-site copy** — row 8980 failed at its deadline, as 29 November's did; f427bd7 taken back so the 21:00 copy is a nightly; blocker card opened (no full of the document store has ended since 25 October; the bucket's 45 days reach that copy's objects on 9 December).

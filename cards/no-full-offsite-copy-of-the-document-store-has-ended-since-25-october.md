@@ -1,0 +1,21 @@
+# No full off-site copy of the document store has ended since 25 October
+kind: blocker
+state: open
+use-case: none
+session: integrator
+opened: 2026-12-01
+
+Every Sunday full since 1 November was stopped at its deadline (the 25 October one ended). Its tables are made and sent; the file tree `qv4-docs`
+(sampled at about 450 GB, 6.2 million files in the newest manifest) is one sealed file made from the start each night. On 29 November it had reached 31 GB
+sealed when stopped.
+
+The bucket removes an object after 45 days (`support/offsite/pieces.py`). The newest complete copy (28 November) stands on 30 nights' objects from 25 October on:
+120,540 of its files are in the 25 October object, 734,716 in 26 October's, 692,542 in 27 October's. Those go 9, 10 and 11 December unless the files are
+sent again. The store itself is on node2's disk and the sealed objects are kept on /mnt/hdd2, so nothing held is lost by it; the off-site copy would no longer
+restore whole.
+
+f427bd7 (30 November) carried the full on each night, so 29 and 30 November wrote nothing off site: the newest complete copy is 28 November. Taken back
+1 December, before the 21:00 run; the stopped copy's 31 GB on /mnt/hdd2 is a partial object, not used.
+
+Right: send each file again by age (within 28 days of its last sending, a part each night, with its own sealed file per part), not all of it on Sunday. That
+changes ruling 21's weekly full for this tree. Blocks: an off-site copy that restores whole after 9 December. Owner: support/offsite, on Arthur's word.

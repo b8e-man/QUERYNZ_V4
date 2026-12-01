@@ -27,11 +27,8 @@ also kept on /mnt/hdd2, so the newest manifest restores from either.
     python -m support.offsite copy --local    seal and keep, send nothing
     python -m support.offsite plan            what tonight would copy, and sizes
 
-A run killed part-way resumes: a run that wrote no manifest and started, or
-last resumed, within RESUME_HOURS is carried on, and its sent pieces are not
-sent again. RESUME_HOURS is over a day, so a Sunday full cut off at its
-deadline is carried on the next night, and the night after, until it ends
-(30 November 2026: at 20 hours no full had ended since 25 October)."""
+A run killed part-way resumes: a run younger than RESUME_HOURS that wrote
+no manifest is carried on, and its sent pieces are not sent again."""
 import datetime as dt
 import hashlib
 import json
@@ -50,7 +47,7 @@ SPOOL = os.environ.get("QV4_OFFSITE_SPOOL") or "/mnt/hdd2/qv4-offsite"
 PREFIX = "qv4"
 RECORD = os.path.join(LIVE, "checks", "offsite-copy-last.json")
 JOB = "qv4-offsite-copy"
-RESUME_HOURS = 30   # over the 24 hours between two nights' runs
+RESUME_HOURS = 20
 STATEMENT_S = 7200
 CHUNK = 1 << 20
 REPEATABLE_READ = 3   # psycopg.IsolationLevel.REPEATABLE_READ, without importing the driver here
@@ -205,11 +202,10 @@ class Run:
         cur = load_json(os.path.join(self.spool, "current.json"))
         if not cur:
             return None
-        age = self.now - dt.datetime.fromisoformat(cur.get("resumed") or cur["started"])
+        age = self.now - dt.datetime.fromisoformat(cur["started"])
         if age > dt.timedelta(hours=RESUME_HOURS):
             return None
         self.log(f"resuming {cur['stamp']} ({cur['kind']}), {len(cur['pieces'])} pieces already done")
-        cur["resumed"] = self.now.isoformat(timespec="seconds")
         return cur
 
     def save_progress(self):
