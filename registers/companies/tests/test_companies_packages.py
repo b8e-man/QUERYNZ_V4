@@ -135,3 +135,25 @@ def test_the_package_check_fails_when_one_line_is_not_accounted_for():
     c.off = 1
     assert check.package_failed(c, lambda n: n)[1] == [
         f"{NOV} directors: {want['directors']:,} lines, {want['directors'] - 1:,} accounted for"]
+
+
+def test_publish_puts_back_another_lane_s_view_on_the_wiped_tables():
+    """1 December 2026: the publish would have taken pub.insolvency_companies, which only its own lane makes again."""
+    from support import db
+    with db.connect(db.OWNER_KEY, "querynz_v4_sample") as conn:
+        conn.execute("CREATE SCHEMA scratch_pub")
+        conn.execute("CREATE SCHEMA scratch_lane")
+        conn.execute("CREATE TABLE scratch_lane.entities (a int)")
+        conn.execute("CREATE VIEW scratch_pub.mine AS SELECT a FROM scratch_lane.entities")
+        conn.execute("CREATE VIEW scratch_pub.theirs AS SELECT a + 1 AS b FROM scratch_pub.mine")
+        conn.execute("COMMENT ON VIEW scratch_pub.theirs IS 'it''s theirs'")
+        conn.execute("GRANT SELECT ON scratch_pub.theirs TO PUBLIC")
+        got = load.other_views(conn, "scratch_lane", own=("scratch_pub.mine",))
+        assert [v[0] for v in got] == ["scratch_pub.theirs"] and got[0][3] == ["GRANT SELECT ON scratch_pub.theirs TO PUBLIC"]
+        conn.execute("ALTER VIEW scratch_pub.theirs RENAME TO theirs_before")
+        load.put_back(conn, got)
+        conn.execute("INSERT INTO scratch_lane.entities VALUES (1)")
+        assert conn.execute("SELECT b FROM scratch_pub.theirs").fetchone()[0] == 2
+        assert conn.execute("SELECT obj_description('scratch_pub.theirs'::regclass, 'pg_class')").fetchone()[0] == "it's theirs"
+        conn.rollback()
+    assert "pub.companies" in load.own_views() and "pub.insolvency_companies" not in load.own_views()

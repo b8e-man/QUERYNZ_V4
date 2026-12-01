@@ -10,6 +10,10 @@ zip, landed once by `capture.py --land-package`), read each, copy the rows in. I
 whose company the package does not name is counted.
 """
 import os
+import re
+
+import psycopg
+import psycopg.sql
 
 from support import jobrun
 from support.docstore.landing import read_bytes
@@ -179,13 +183,54 @@ def load(conn, schema: str, log=print) -> int:
     return counts["entities"]
 
 
+def other_views(conn, schema: str = SCHEMA, own: tuple = ()) -> list:
+    """The views that stand on this lane's tables, straight or through one of the lane's own views, and that are not the
+    lane's own (`own`): wiping the tables takes them too. In the order they were made: name, definition, comment, grants."""
+    names = conn.execute("""WITH RECURSIVE v AS (
+        SELECT r.ev_class AS oid FROM pg_depend d JOIN pg_rewrite r ON r.oid = d.objid
+          JOIN pg_class t ON t.oid = d.refobjid JOIN pg_namespace n ON n.oid = t.relnamespace
+         WHERE d.classid = 'pg_rewrite'::regclass AND d.refclassid = 'pg_class'::regclass AND n.nspname = %s
+           AND t.relkind = 'r' AND r.ev_class <> t.oid
+        UNION SELECT r.ev_class FROM pg_depend d JOIN pg_rewrite r ON r.oid = d.objid JOIN v ON v.oid = d.refobjid
+         WHERE d.classid = 'pg_rewrite'::regclass AND d.refclassid = 'pg_class'::regclass AND r.ev_class <> v.oid)
+        SELECT c.oid, n.nspname || '.' || c.relname FROM v JOIN pg_class c ON c.oid = v.oid
+          JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind = 'v' ORDER BY c.oid""", (schema,)).fetchall()
+    out = []
+    for oid, name in names:
+        if name in own:
+            continue
+        grants = [f"GRANT {priv} ON {name} TO {role}" for priv, role in conn.execute(
+            "SELECT a.privilege_type, CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE quote_ident(r.rolname) END FROM pg_class c, "
+            "aclexplode(c.relacl) a LEFT JOIN pg_roles r ON r.oid = a.grantee WHERE c.oid = %s AND a.grantee <> c.relowner", (oid,)).fetchall()]
+        out.append((name, conn.execute("SELECT pg_get_viewdef(%s::oid)", (oid,)).fetchone()[0],
+                    conn.execute("SELECT obj_description(%s, 'pg_class')", (oid,)).fetchone()[0], grants))
+    return out
+
+
+def own_views() -> tuple:
+    """The views publish.sql makes."""
+    return tuple(re.findall(r"VIEW\s+(pub\.\w+)", sql("publish.sql")))
+
+
+def put_back(conn, views: list) -> None:
+    for name, body, comment, grants in views:
+        conn.execute(f"CREATE VIEW {name} AS {body}")
+        if comment:
+            conn.execute(f"COMMENT ON VIEW {name} IS {psycopg.sql.Literal(comment).as_string(conn)}")
+        for g in grants:
+            conn.execute(g)
+
+
 def publish(conn, staging: str) -> None:
     """The lane's own tables wiped and refilled from the staged ones, and
-    the views refreshed, in one transaction (contract: the lane)."""
+    the views refreshed, in one transaction (contract: the lane); another lane's view on them
+    (pub.insolvency_companies, 1 December 2026) is put back in it."""
     with conn.transaction():
+        others = other_views(conn, SCHEMA, own_views())
         create_tables(conn, SCHEMA)
         for t in TABLES:
             conn.execute(f"INSERT INTO {SCHEMA}.{t} SELECT * FROM {staging}.{t}")
         for t in PRIVATE_TABLES:
             conn.execute(f"INSERT INTO {PRIVATE}.{t} SELECT * FROM {private_of(staging)}.{t}")
         conn.execute(sql("publish.sql"))
+        put_back(conn, others)
