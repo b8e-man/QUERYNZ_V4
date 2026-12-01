@@ -67,7 +67,7 @@ PROPOSED = os.path.join(HERE, "profile-proposed.jsonl")
 SOURCE = "companies"
 API_NOTE = "the NZBN register's entity detail, as it answered"
 PROFILE = "nzbn-entity-detail-any-kind"
-READER = "registers.companies.monitor 3"
+READER = "registers.companies.monitor 4"
 JOB = "qv4-companies-monitor"
 HISTORY_JOB = "qv4-companies-history"
 NZ = ZoneInfo("Pacific/Auckland")
@@ -198,8 +198,8 @@ HOST_JOBS = ("qv4-companies-monitor", "qv4-societies-capture", "qv4-limited-part
 
 def host_jobs_running(conn) -> list:
     """The jobs of HOST_JOBS a worker of either box holds now."""
-    return [r[0] for r in conn.execute("SELECT DISTINCT job FROM scheduler.queue WHERE state = 'leased' AND job = ANY(%s)",
-                                       (list(HOST_JOBS),)).fetchall()]
+    from support.scheduler import queue
+    return queue.jobs_leased(conn, HOST_JOBS)
 
 
 def fetch_entity(nzbn: str, conn, *, key: str = None, fetch=None, pacer=None, positions_dir: str = None,

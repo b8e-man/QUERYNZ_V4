@@ -431,6 +431,12 @@ def set_in_flight(conn, schema: str, qid: int, n: int | None) -> None:
         conn.execute(f"UPDATE {schema}.queue SET in_flight = %s WHERE id = %s", (n, qid))
 
 
+def jobs_leased(conn, jobs, schema: str = "scheduler") -> list[str]:
+    """Which of these jobs a worker of either box holds now."""
+    return [r[0] for r in conn.execute(f"SELECT DISTINCT job FROM {schema}.queue WHERE state = 'leased' AND job = ANY(%s)",
+                                       (list(jobs),)).fetchall()]
+
+
 def pieces_running(conn, schema: str, qid: int) -> list[dict]:
     rows = conn.execute(f"SELECT piece, key, worker, started_at FROM {schema}.pieces WHERE queue_id = %s AND state = 'running' "
                         f"ORDER BY piece", (qid,)).fetchall()
