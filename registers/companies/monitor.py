@@ -35,7 +35,9 @@ monthly reading does not take, are stored as lookups of their own kind.
 The change search (ruling 186; docs/legal/positions/nzbn-change-search.md) is
 ON since 1 December 2026 (ruling 190; CHANGE_SEARCH holds the interface's own
 format, and emptied turns it off). One search a night lists the entities changed
-since the last complete one, and a due watch that no search since its last
+since the last complete one; a company of the monthly files that changed goes to
+`companies.changed_entities`, which the backfill asks first, again where it was
+answered before its change. A due watch that no search since its last
 answer lists is not asked (`search_night`, `narrow`), save in its sweep
 (SWEEP_DAYS). A search that is empty, unavailable or cut short leaves the
 watch schedule as it is; a refusal by the host stops the night. Each search
@@ -77,7 +79,7 @@ PROPOSED = os.path.join(HERE, "profile-proposed.jsonl")
 SOURCE = "companies"
 API_NOTE = "the NZBN register's entity detail, as it answered"
 PROFILE = "nzbn-entity-detail-any-kind"
-READER = "registers.companies.monitor 7"
+READER = "registers.companies.monitor 8"
 JOB = "qv4-companies-monitor"
 HISTORY_JOB = "qv4-companies-history"
 NZ = ZoneInfo("Pacific/Auckland")
@@ -183,6 +185,15 @@ CREATE TABLE IF NOT EXISTS {t} (
     asked        integer NOT NULL,       -- of them, left to ask
     skipped      integer NOT NULL,       -- of them, listed by no search since their last answer
     why_asked    jsonb NOT NULL          -- reason -> count
+);
+"""
+#: the companies the searches listed, each at its newest change (Arthur, 1 December 2026, "yes"): the backfill asks one again
+#: when it changed after its last answer, before anything else. A company not in the monthly files yet waits for them
+CHANGED_DDL = """
+CREATE TABLE IF NOT EXISTS {t} (
+    nzbn       text PRIMARY KEY,
+    changed_at timestamptz NOT NULL,
+    listed_at  timestamptz NOT NULL
 );
 """
 #: the lane's own floor between calls, the same as the gate's FLOORS for the host; the slower one holds
@@ -319,10 +330,10 @@ def search_url(cs: ChangeSearch, start: dt.datetime, end: dt.datetime, page: int
 def search(cs: ChangeSearch, start: dt.datetime, end: dt.datetime, stop_why, **kw) -> dict:
     """The numbers changed in the period, page by page: {pages, listed (a set), outcome, reason}. Only the numbers are
     read; the listing is not landed. `complete` only when the pages held as many as the interface's own total says."""
-    seen, entries, read, pages = set(), set(), 0, 0
+    seen, entries, read, pages, changed = set(), set(), 0, 0, {}
 
     def out(outcome, reason=""):
-        return {"pages": pages, "listed": seen, "outcome": outcome, "reason": reason}
+        return {"pages": pages, "listed": seen, "changed": changed, "outcome": outcome, "reason": reason}
     while True:
         if pages >= SEARCH_MAX_PAGES:
             return out("cut short", f"{SEARCH_MAX_PAGES} pages read and more listed")
@@ -347,6 +358,13 @@ def search(cs: ChangeSearch, start: dt.datetime, end: dt.datetime, stop_why, **k
         read += len(numbers)
         seen.update(numbers)
         entries.update(zip(numbers, times, kinds))
+        for n, t in zip(numbers, times):
+            try:
+                at = dt.datetime.fromisoformat(t)
+                at = at if at.tzinfo else at.replace(tzinfo=NZ)
+            except ValueError:
+                continue
+            changed[n] = max(at, changed.get(n, at))
         if total >= SEARCH_CAP:
             return out("cut short", f"the stated total {total} is at the interface's cap")
         if total == 0 and not numbers:
@@ -406,6 +424,12 @@ def search_night(conn, T, cs: ChangeSearch, due: list, now, stop_why, **kw) -> t
         f"due, asked, skipped, why_asked) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 0, 0, '{{}}') RETURNING id",
         (end, nz_day(end), start, end, got["pages"], len(got["listed"]), sorted(got["listed"] & watching), complete,
          got["outcome"] + (f": {got['reason']}" if got["reason"] else ""), len(due))).fetchone()[0]
+    conn.execute(CHANGED_DDL.format(t=T.changed_entities))
+    with conn.cursor() as cur:
+        cur.executemany(f"INSERT INTO {T.changed_entities} AS c (nzbn, changed_at, listed_at) SELECT %s, %s, %s WHERE EXISTS "
+                        f"(SELECT 1 FROM {T.entities} e WHERE e.nzbn = %s AND e.register = 'companies') ON CONFLICT (nzbn) DO UPDATE SET "
+                        f"changed_at = greatest(c.changed_at, excluded.changed_at), listed_at = excluded.listed_at",
+                        [(n, at, end, n) for n, at in got["changed"].items()])
     stop = f"a failed read at the change search: {got['reason']}" if got["outcome"] == "refused" else ""
     if stop:
         ask, why = [], {}
@@ -1010,7 +1034,7 @@ def run(conn, schema: str = "companies", shared: bool = False, *, budget_s: floa
         due = due_watches(conn, T, now())
         if change_search:
             due = [n for n in due if not today(n)]
-        if change_search and due and not (stopped := stop_why()):
+        if change_search and not (stopped := stop_why()):
             from support import fetchgate
             key = key or api_key()
             try:
@@ -1070,7 +1094,8 @@ def run_history(conn, schema: str = "companies", shared: bool = False, *, budget
     started, t0 = jobrun.now(), time.monotonic()
     version = profile_version()
     conn.execute(_history_ddl(T))
-    counts = {"calls": 0, "answered": 0, "absent": 0, "no answer": 0, "changes": 0}
+    conn.execute(CHANGED_DDL.format(t=T.changed_entities))
+    counts = {"calls": 0, "answered": 0, "absent": 0, "no answer": 0, "changes": 0, "changed": 0}
     stopped = ""
     skipped, in_a_row = set(), 0
 
@@ -1085,7 +1110,11 @@ def run_history(conn, schema: str = "companies", shared: bool = False, *, budget
         return ""
 
     while not stopped:
-        batch = [r[0] for r in conn.execute(
+        again = [r[0] for r in conn.execute(
+            f"SELECT x.nzbn FROM {T.changed_entities} x WHERE NOT EXISTS (SELECT 1 FROM {T.calls} c WHERE c.nzbn = x.nzbn AND "
+            f"c.status IN (200, 404) AND c.at > x.changed_at) AND NOT (x.nzbn = ANY(%s)) ORDER BY x.changed_at LIMIT 100",
+            (sorted(skipped),)).fetchall()]
+        batch = again or [r[0] for r in conn.execute(
             f"SELECT w.nzbn FROM {T.history_wanted} w WHERE NOT EXISTS (SELECT 1 FROM {T.calls} c "
             f"WHERE c.nzbn = w.nzbn AND c.status IN (200, 404)) AND NOT (w.nzbn = ANY(%s)) ORDER BY w.rank LIMIT 100",
             (sorted(skipped),)).fetchall()]
@@ -1104,6 +1133,7 @@ def run_history(conn, schema: str = "companies", shared: bool = False, *, budget
             at = now()
             cid = record_call(conn, T, n, at, got.status, ref.sha256 if ref else None, got.blocked, HISTORY_WHY)
             counts["calls"] += 1
+            counts["changed"] += bool(again)
             if ref:
                 counts["changes"] += apply_answer(conn, T, cid, ref.sha256, at, version)
                 counts["answered"] += 1

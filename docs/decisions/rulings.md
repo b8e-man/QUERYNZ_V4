@@ -1663,3 +1663,6 @@ key, stop if asked for either): "and yes, download it".
 
 190. Arthur, 1 December, told the key's terms are still unread and what a breach would risk (the key, and the live lookups
 that depend on it): "this is too much lets just move ahead with collection". The change search may be asked; nothing else changes.
+
+191. Arthur, 1 December, asked whether the change search should put the changed companies at the front of the register lookups
+and have them asked again: "yes". Same pace and limits.

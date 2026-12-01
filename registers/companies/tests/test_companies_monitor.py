@@ -713,6 +713,38 @@ def test_a_company_that_changed_twice_is_two_entries_and_the_same_entry_twice_is
     assert ask(page(2, entry(N1, "09:00"), entry(N1, "09:00")))["outcome"] == "cut short"
 
 
+def test_a_changed_company_is_asked_again_before_the_rest_and_only_after_its_change(night):
+    conn, T = night["conn"], night["T"]
+    conn.execute(M.CHANGED_DDL.format(t=T.changed_entities))
+    conn.execute(f"DELETE FROM {T.changed_entities}")
+    for n in (N1, N2):
+        night["answers"][n] = _answer(n, addresses=[])
+    _want(night, N1, N2)
+    assert _history(night)["calls"] == 2 and _history(night)["calls"] == 0
+    now = night["clock"]["now"]
+    conn.execute(f"INSERT INTO {T.changed_entities} VALUES (%s, %s, %s), (%s, %s, %s)",
+                 (N2, now + dt.timedelta(seconds=1), now, N1, now - dt.timedelta(days=3), now))
+    night["clock"]["now"] = now + dt.timedelta(minutes=10)
+    out = _history(night)
+    assert (out["calls"], out["changed"]) == (1, 1), "N1 was answered after its change"
+    last = conn.execute(f"SELECT nzbn FROM {T.calls} ORDER BY id DESC LIMIT 1").fetchone()[0]
+    assert last == N2 and _history(night)["calls"] == 0
+
+
+def test_a_search_with_nothing_due_keeps_the_changed_companies_of_the_files_and_no_other_number(night):
+    conn, T = night["conn"], night["T"]
+    known = conn.execute(f"SELECT nzbn FROM {T.entities} WHERE register = 'companies' AND nzbn IS NOT NULL ORDER BY nzbn LIMIT 1").fetchone()[0]
+    entry = lambda n, t: {"nzbn": n, "changeDateTime": t, "items": [{"changeEventType": "ROLES_DIRECTOR", "newValue": []}]}
+    ans = {"totalItems": 2, "items": [entry(known, "2026-10-22T09:00:00.000+1300"), entry(SOLE, "2026-10-22T10:00:00.000+1300")]}
+
+    def fetch(url, timeout):
+        return 200, json.dumps(ans).encode(), url
+    M.run(_NoCommit(conn), T.schema, True, key="K", fetch=fetch, now=lambda: night["clock"]["now"], log=lambda *a: None,
+          change_search=REAL, **night["gate"])
+    rows = conn.execute(f"SELECT nzbn FROM {T.changed_entities} WHERE listed_at = %s", (night["clock"]["now"],)).fetchall()
+    assert known in {r[0] for r in rows} and (SOLE,) not in rows
+
+
 def test_the_night_with_no_search_is_as_it_was(night):
     assert M.CHANGE_SEARCH is None
     _watch(night, N1)
