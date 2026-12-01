@@ -76,6 +76,9 @@ societies. The four answers, read 21 October 2026 and recorded in
    New Zealand day, serial, at least 5 s apart, 22:00 to 01:00 NZ time
    (before the societies lane's 01:00 asks of the same host), never
    Wednesday 21:00 to 23:00; a 403, 429, 5xx or challenge stops the night.
+   The history backfill (its own calls, at most 15,000 a New Zealand day; 1,037,687 entities unasked on 1 December
+   2026) runs every hour but 01:00 to 06:00 (the societies lane) and that window, five seconds apart, waiting while any other job asks the host (Arthur, ruling 187, 1 December 2026,
+   told that the terms are unread in full and that copying is the lawyer's question above; the register was not asked).
 4. **Privacy and statute?** Directors' and shareholders' addresses are
    persons' and go to `companies_private` only; so does every address of a
    sole trader, partnership or trust, and the answer's e-mail, phone and

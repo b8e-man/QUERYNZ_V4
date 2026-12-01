@@ -67,7 +67,7 @@ PROPOSED = os.path.join(HERE, "profile-proposed.jsonl")
 SOURCE = "companies"
 API_NOTE = "the NZBN register's entity detail, as it answered"
 PROFILE = "nzbn-entity-detail-any-kind"
-READER = "registers.companies.monitor 2"
+READER = "registers.companies.monitor 3"
 JOB = "qv4-companies-monitor"
 HISTORY_JOB = "qv4-companies-history"
 NZ = ZoneInfo("Pacific/Auckland")
@@ -86,17 +86,22 @@ DAILY_LIMIT = 300
 #: off-peak hours and the same stop at a failed read; the monitor's limit and its check count the monitor's calls only.
 HISTORY_WHY = "history"
 #: accelerated 2 November 2026 (Arthur: "Accelerate the past roles acquisition"): the approval's ceiling of one request a
-#: second, over both off-peak windows (`history_off_peak`): 3 h + 1 h at 1 s is 14,400; the day's limit leaves a margin
-HISTORY_FLOOR_S = 1.0
+#: second, over both off-peak windows. Ruling 187 (1 December 2026): nineteen hours a day, five seconds apart (the host's
+#: own floor in the fetch gate already held it there): 13,680 at most; the day's limit leaves a margin
+HISTORY_FLOOR_S = 5.0
 HISTORY_DAILY_LIMIT = 15000
 #: a call with no answer at all (a timeout, a reset) is recorded, skipped and asked another night; this many in a row stop
 #: the run (the host is down or refusing). An HTTP 400 for one entity (9429052826788, 29 and 30 November 2026, which ended the night at its
 #: own place in the order) is the same: skipped, asked another night. A block, a challenge or any other status still stops it at once
 HISTORY_NO_ANSWER_RUN = 3
-#: the order the backfill asks in (`companies.history_wanted.rank`): a removed company the Gazette names in a liquidation
-#: notice first, newest removal first (how a company ended, and who ran it, is what a director-history check asks); then
-#: every other removed company removed since 2019, newest first; then every registered company, for its earlier directors
+#: the order the backfill asks in (`companies.history_wanted.rank`): every registered company first (ruling 187,
+#: 1 December 2026: directors' addresses as the register has them now); then a removed company the Gazette names in a liquidation
+#: notice, newest removal first (how a company ended, and who ran it, is what a director-history check asks); then
+#: every other removed company removed since 2019, newest first; nothing is asked twice
 HISTORY_TIERS = (
+    ("a registered company, for its earlier directors",
+     "SELECT e.nzbn, e.registered_on FROM {e} e WHERE e.status <> 'Removed' AND e.nzbn IS NOT NULL "
+     "AND e.entity_type IN ('LTD', 'UNLTD', 'COOP', 'ASIC', 'NON_ASIC') ORDER BY e.registered_on, e.nzbn"),
     ("a removed company the Gazette names in a liquidation notice",
      "SELECT e.nzbn, e.removed_on FROM {e} e WHERE e.status = 'Removed' AND e.nzbn IS NOT NULL "
      "AND e.key IN (SELECT DISTINCT register_key FROM pub.gazette_liquidations WHERE register_key LIKE 'companies/%%') ORDER BY e.removed_on DESC NULLS LAST, e.nzbn"),
@@ -104,9 +109,6 @@ HISTORY_TIERS = (
      "SELECT e.nzbn, e.removed_on FROM {e} e WHERE e.status = 'Removed' AND e.nzbn IS NOT NULL "
      "AND e.entity_type IN ('LTD', 'UNLTD', 'COOP', 'ASIC', 'NON_ASIC') AND e.removed_on >= DATE '2019-01-01' "
      "ORDER BY e.removed_on DESC, e.nzbn"),
-    ("a registered company, for its earlier directors",
-     "SELECT e.nzbn, e.registered_on FROM {e} e WHERE e.status <> 'Removed' AND e.nzbn IS NOT NULL "
-     "AND e.entity_type IN ('LTD', 'UNLTD', 'COOP', 'ASIC', 'NON_ASIC') ORDER BY e.registered_on, e.nzbn"),
 )
 HISTORY_DDL = """
 CREATE TABLE IF NOT EXISTS {t} (
@@ -181,10 +183,23 @@ def off_peak(t: dt.datetime) -> bool:
 
 
 def history_off_peak(t: dt.datetime) -> bool:
-    """The backfill's hours: the monitor's 22:00 to 01:00, and 06:00 to 07:00 after the societies lane's asks of the same
-    host (01:00 to 06:00) end, so the two never ask the host at once; never the Wednesday maintenance window."""
+    """The backfill's hours (Arthur, 1 December 2026, ruling 187: around the clock): every hour but the societies
+    lane's (12:00 to 17:00 UTC, 01:00 to 06:00 NZDT); never the Wednesday maintenance window."""
     nz = t.astimezone(NZ)
-    return off_peak(t) or nz.hour == 6
+    if nz.weekday() == 2 and 21 <= nz.hour < 23:
+        return False
+    return not 12 <= t.astimezone(dt.timezone.utc).hour < 17
+
+
+#: the other jobs that ask the same host. The gate's pacer is one process's, so the backfill waits while one of them runs
+HOST_JOBS = ("qv4-companies-monitor", "qv4-societies-capture", "qv4-limited-partnerships-capture",
+             "qv4-insolvency-capture", "qv4-insolvency-removals")
+
+
+def host_jobs_running(conn) -> list:
+    """The jobs of HOST_JOBS a worker of either box holds now."""
+    return [r[0] for r in conn.execute("SELECT DISTINCT job FROM scheduler.queue WHERE state = 'leased' AND job = ANY(%s)",
+                                       (list(HOST_JOBS),)).fetchall()]
 
 
 def fetch_entity(nzbn: str, conn, *, key: str = None, fetch=None, pacer=None, positions_dir: str = None,
@@ -840,8 +855,8 @@ def queue_history(conn, schema: str = "companies", shared: bool = False, log=pri
 def run_history(conn, schema: str = "companies", shared: bool = False, *, budget_s: float = DEFAULT_BUDGET_S,
                 anytime: bool = False, key: str = None, fetch=None, pacer=None, now=None,
                 daily_limit: int = HISTORY_DAILY_LIMIT, positions_dir: str = None, ledger_dir: str = None, log=print,
-                record: bool = True) -> dict:
-    """One night of the backfill: the wanted entities in rank order that no call has answered (200) or found absent
+                record: bool = True, others=None, pause=time.sleep) -> dict:
+    """One run of the backfill: the wanted entities in rank order that no call has answered (200) or found absent
     (404), one gated call each, until the budget or the backfill's day's limit is spent, off-peak ends, or a read fails."""
     from support import jobrun
     T = Tables(schema, shared)
@@ -872,7 +887,10 @@ def run_history(conn, schema: str = "companies", shared: bool = False, *, budget
             stopped = "nothing wanted is left"
             break
         for n in batch:
-            if (stopped := stop_why()):
+            while not (stopped := stop_why()) and others and others(conn):
+                conn.commit()
+                pause(30)
+            if stopped:
                 break
             key = key or api_key()
             got, ref = fetch_entity(n, conn, key=key, fetch=fetch, pacer=pacer, positions_dir=positions_dir,
@@ -915,7 +933,8 @@ def main(argv=None) -> int:
             if "--queue" in argv:
                 queue_history(conn)
                 return 0
-            return 0 if run_history(conn, budget_s=budget, anytime="--anytime" in argv)["ok"] else 1
+            return 0 if run_history(conn, budget_s=budget, anytime="--anytime" in argv,
+                                    others=host_jobs_running)["ok"] else 1
     if "--night" in argv:
         budget = float(argv[argv.index("--budget-s") + 1]) if "--budget-s" in argv else DEFAULT_BUDGET_S
         with db.connect(db.OWNER_KEY, "querynz_v4") as conn:

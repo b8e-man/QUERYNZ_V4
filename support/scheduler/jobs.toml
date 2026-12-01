@@ -838,7 +838,7 @@ at_utc = "10:30"
 nice = 10
 
 [jobs.qv4-companies-history]
-description = "Companies: the history backfill (Arthur, 1 November 2026). The NZBN register's entity detail for each wanted entity in rank order (removed companies the Gazette names in a liquidation notice first, then other removals since 2019, then registered companies), one gated call at least 5 s apart, off-peak 22:00 to 01:00 NZDT, at most 2,000 calls a day; each answer landed by hash and read into the lookup tables, its roles with the register's own start and end dates. Stops at a failed read."
+description = "Companies: the history backfill (Arthur, 1 November 2026). The NZBN register's entity detail for each wanted entity in rank order (registered companies first, then removed ones), one gated call at least 5 s apart, every hour but 01:00 to 06:00 and the Wednesday maintenance window (ruling 187), at most 15,000 calls a day; each answer landed by hash and read into the lookup tables, its roles with the register's own start and end dates. Stops at a failed read."
 needs = "processor"
 memory_gb = 0.3
 deadline_s = 11400
@@ -846,7 +846,7 @@ query_timeout_s = 300
 class = "due"
 priority = 200   # unique; after every other job (1 November 2026)
 command = ["python", "-m", "registers.companies.monitor", "--history", "--budget-s", "10500"]
-at_utc = ["09:05", "17:02"]   # 22:05 and 06:02 NZDT: the two windows of history_off_peak (accelerated 2 November 2026)
+at_utc = ["17:02", "20:05", "23:05", "02:05", "05:05", "08:05", "11:05"]   # 06:02 to 00:05 NZDT: history_off_peak's nineteen hours (ruling 187, 1 December 2026)
 nice = 10
 
 # ── charities (the register's own OData feed; the copy lands in the document store by hash and the lane reads it) ──

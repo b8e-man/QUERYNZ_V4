@@ -1648,3 +1648,9 @@ earlier one in his Downloads folder.
 his Downloads, stored, the shareholder addresses kept private; (B) the misfiled interests in the old table put under
 the member this lane reads, the old values saved first and the pages that change listed to him before anything goes
 public; (C) the register's change search picks which watched companies are asked, the one-page position first.
+
+187. Arthur, 1 December, of directors' addresses, told that asking the register's interface around the clock changes the
+off-peak rule (limit 7), that its terms are unread in full and that copying register contents is a lawyer's question:
+"let's not ask lets do 1 and 2" (1: widen the hours, up to the day's 15,000; 2: the live companies first). For the NZBN
+interface's backfill only. Unchanged: one call at a time, five seconds apart, the Wednesday maintenance window, nothing
+fetched twice, a refusal stops it.

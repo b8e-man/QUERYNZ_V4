@@ -546,8 +546,16 @@ def test_the_backfill_stops_at_a_failed_read_and_off_peak(night):
     _want(night, N1, N2)
     out = _history(night)
     assert not out["ok"] and out["calls"] == 1 and "failed read" in out["stopped"]
-    night["clock"]["now"] = night["clock"]["now"].replace(hour=12)
+    night["clock"]["now"] = night["clock"]["now"].replace(hour=3)
     assert _history(night)["stopped"] == "off-peak ended"
+
+
+def test_the_backfill_waits_while_another_job_asks_the_same_host(night):
+    night["answers"][N1] = _answer(N1, addresses=[])
+    _want(night, N1)
+    seen, waits = [["qv4-companies-monitor"], ["qv4-companies-monitor"], []], []
+    out = _history(night, others=lambda conn: seen.pop(0), pause=waits.append)
+    assert out["calls"] == 1 and waits == [30, 30]
 
 
 def test_a_call_that_gets_no_answer_is_recorded_skipped_and_asked_another_night(night):
@@ -574,13 +582,15 @@ def test_three_calls_in_a_row_with_no_answer_stop_the_backfill(night, monkeypatc
     assert not out["ok"] and out["calls"] == 2 and "2 calls in a row got no answer" in out["stopped"]
 
 
-def test_the_backfill_s_hours_add_six_to_seven_after_the_societies_asks_and_its_floor_is_a_second():
+def test_the_backfill_s_hours_are_all_but_the_societies_asks_and_the_maintenance_window():
+    """Ruling 187, 1 December 2026."""
     at = lambda d, h, m=0: M.dt.datetime(2026, 10, d, h, m, tzinfo=M.NZ)
-    assert M.history_off_peak(at(20, 23)) and M.history_off_peak(at(21, 0, 30)) and M.history_off_peak(at(21, 6, 30))
-    assert not M.history_off_peak(at(21, 3)) and not M.history_off_peak(at(21, 7)) and not M.history_off_peak(at(21, 12))
-    assert not M.history_off_peak(at(21, 22, 30)), "never the Wednesday maintenance window"
-    assert M.HISTORY_FLOOR_S >= 1.0, "the approval's ceiling: one request a second at most"
-    assert M.FLOOR_S == 5.0, "the monitor keeps its own floor"
+    assert all(M.history_off_peak(at(20, h)) for h in (0, 6, 7, 12, 18, 21, 23)) and M.history_off_peak(at(21, 12))
+    assert not any(M.history_off_peak(at(20, h)) for h in (1, 3, 5)), "the societies lane asks the same host then"
+    assert not M.history_off_peak(at(21, 21, 30)) and not M.history_off_peak(at(21, 22, 30)), "never the Wednesday maintenance window"
+    assert M.HISTORY_FLOOR_S == 5.0 and M.FLOOR_S == 5.0
+    assert 19 * 3600 / M.HISTORY_FLOOR_S <= M.HISTORY_DAILY_LIMIT
+    assert M.HISTORY_TIERS[0][0].startswith("a registered company") and len(M.HISTORY_TIERS) == 3
 
 
 def test_a_withheld_name_and_the_contact_lists_are_kept_for_the_private_twin():
