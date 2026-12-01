@@ -231,6 +231,16 @@ CREATE TABLE IF NOT EXISTS companies_private.package_addresses (
     file       text NOT NULL                                -- the package's label
 );
 
+-- a company's GST number as companies_gst.csv files it: private, no view reads it
+CREATE TABLE IF NOT EXISTS companies_private.gst_numbers (
+    document   text NOT NULL,                               -- the package's sha256
+    place      text NOT NULL,                               -- <csv> line <n>
+    nzbn       text,
+    started_on text,                                        -- as filed
+    gst_number text,
+    file       text NOT NULL                                -- the package's label
+);
+
 -- ── company monitoring (plan 5.5, ruling 19; monitor.py) ─────────────────────────────────────────────────────
 -- The queue and the ledger are KEPT: a load's wipe and the monitor's rebuild never touch them (`requests` and
 -- `watch` are what a product asked for; `calls` indexes the landed answers, which cannot be regenerated). The

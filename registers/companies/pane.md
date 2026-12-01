@@ -11,7 +11,7 @@ the file states none. A holding whose shares changed shows as one holding leavin
 reads "name suppressed"; the row stays.
 
 A person pane lists every role filed under a name, never linked across companies here: that is the links' work. No
-residential address is ever shown; the monthly files carry none.
+residential address is ever shown; the monthly files carry no individual's.
 
 An entity a product has looked up or watches also shows the interface's last answer (`pub.company_lookups`): its kind
 (a sole trader, partnership or trust has a pane of its own kind, which the monthly files lack), its status and the day

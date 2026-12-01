@@ -6,6 +6,9 @@ The Companies Office's monthly package is a zip of CSVs. The July and August
 the document store by hash, is pinned in PACKAGES, and is read from the store,
 never from where it was downloaded.
 
+Several packages are laid in the order of their labels, each over the one
+before, so a role's window is the files that list it.
+
 `merge(part, header, lines, package)` lays one package over the export's lines
 for one part and yields lines in the export's own shape, so read.py reads both
 the same way:
@@ -69,6 +72,22 @@ PACKAGES = {
     "companies-2026-10": ("Companies Office Bulk Data October 2026.zip",
                           "99e9ede0dbcb5a168196546fe23246d44f4c570633d14e35f9604aee0aa37051",
                           "2026-11-02T10:00:11+13:00", "2026-10-01"),
+    # inside the folder zip Arthur downloaded on 1 December (capture.land_package takes it out by its hash). Its CSVs are
+    # dated 2 November 2026 and the last registration day in it is that day
+    "companies-2026-11": ("Companies Office Bulk Data November 2026.zip",
+                          "13cc88308baaa52a0ece589710fe797545a09f2400bb0782a053c8ccf4ed0af2",
+                          "2026-12-01T13:40:00+13:00", "2026-11-02"),
+}
+GST_CSV = "companies_gst.csv"
+#: the package's CSVs no table of this lane takes: counted in the catch log (`unread_lines`); the zip holds them whole
+UNREAD = {
+    "unincorporated_entities_core_data.csv": "sole traders, partnerships and trusts (card: the package carries sole traders)",
+    "maori_business_identifier.csv": "Maori business identifiers",
+    "companies_website.csv": "websites", "companies_trading_name.csv": "trading names",
+    "companies_trading_area.csv": "trading areas", "companies_public_address.csv": "public addresses",
+    "companies_abn.csv": "Australian business numbers",
+    "companies_business_industry_classification.csv": "industry classifications",
+    "companies_address_for_service.csv": "addresses for service",
 }
 NOTE = "read from the Companies Office's monthly package"
 
@@ -217,6 +236,31 @@ def csv_rows(z: zipfile.ZipFile, name: str):
             yield n, row
 
 
+def gst_rows(data: bytes, label: str, sha: str, only=None):
+    """companies_gst.csv's lines for the private twin only: {document, place, nzbn, started_on, gst_number, file}."""
+    z = zipfile.ZipFile(io.BytesIO(data))
+    for n, r in csv_rows(z, GST_CSV):
+        nzbn = _v(r.get("NZBN"))
+        if only is None or nzbn in only:
+            yield {"document": sha, "place": f"{GST_CSV} line {n}", "nzbn": nzbn, "started_on": iso(r.get("START_DATE")),
+                   "gst_number": _v(r.get("GST_NUMBER")), "file": label}
+
+
+def unread_lines(data: bytes) -> list:
+    """[(csv, why, data lines)] for every CSV of the package that gives no published row."""
+    z = zipfile.ZipFile(io.BytesIO(data))
+    taken = {"companies_core_data.csv", "companies_director.csv", SHAREHOLDER_CSV, INSOLVENCY_CSV, *OTHER, *ADDRESSES}
+    out = []
+    for name in z.namelist():
+        if name.endswith("/") or name in taken:
+            continue
+        why = ("kept in the private schema: GST numbers" if name == GST_CSV else
+               f"no table of this lane takes the file ({UNREAD.get(name, 'a file this lane does not know')}); "
+               f"the package is held whole")
+        out.append((name, why, sum(1 for _ in csv_rows(z, name))))
+    return out
+
+
 def director_key(nzbn, first, middle, last, start) -> tuple:
     return (nzbn, _v(first), _v(middle), _v(last), iso(start))
 
@@ -315,11 +359,14 @@ def merge(part: str, header: dict, lines, data: bytes, sha: str, label: str):
         new[k] = line
     head = dict(header)
     head["files"] = list(header["files"]) + [label]
-    head["runs"] = {**header["runs"], label: {**counts, "package": sha}}
-    return head, _merged(part, lines, new, repeats, label)
+    # repeats the file's own line count does not cover (registered offices, the bodies that are not companies): read.py
+    # logs them from here, one line per package
+    other = sum(n for k, n in repeats.items() if part == "addresses" or (part == "entities" and k[0] != "companies"))
+    head["runs"] = {**header["runs"], label: {**counts, "package": sha, "other_repeats": other}}
+    return head, _merged(part, lines, new, label)
 
 
-def _merged(part, lines, new, repeats, label):
+def _merged(part, lines, new, label):
     last_n = 0
     for n, line in lines:
         last_n = n
@@ -343,8 +390,7 @@ def _merged(part, lines, new, repeats, label):
                     "file": line.get("last_file"), "name": line.get("name"), "status": line.get("status"),
                     "type": line.get("type"), "registered_on": line.get("registered_on"),
                     "removed_on": line.get("removed_on")}]
-            if repeats.get(k) and line.get("register", "companies") != "companies":
-                out["also"] = repeats[k]
+            out.pop("also", None)           # an earlier file's repeats are not this one's
             yield n, out
         elif part in ("directors", "shareholders"):
             out = {**line, "files": list(line.get("files") or []) + [label], "last_file": label,
@@ -354,7 +400,5 @@ def _merged(part, lines, new, repeats, label):
         else:
             yield n, {**line, "in_latest": True, "last_file": label, "_doc": got["_doc"], "_place": got["_place"],
                       "_note": got["_note"]}
-    for i, (k, line) in enumerate(new.items(), 1):
-        if part == "entities" and repeats.get(k) and line.get("register") != "companies":
-            line = {**line, "also": repeats[k]}
+    for i, line in enumerate(new.values(), 1):
         yield last_n + i, line

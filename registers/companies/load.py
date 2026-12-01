@@ -4,7 +4,7 @@ this lane's tables under a staging schema of the real database, and
 and refresh the published views. `fill` in sample.py uses the same pieces.
 
 Land the four export parts (never run the export: capture.py was run once),
-and lay the latest monthly package held whole over them (monthly.py: the
+and lay each monthly package held whole over them, in order (monthly.py: the
 zip, landed once by `capture.py --land-package`), read each, copy the rows in. Items in equal items out plus items set aside
 (read.py says how). About 5.6 million rows: the entities first, so a role
 whose company the package does not name is counted.
@@ -20,7 +20,7 @@ SCHEMA = "companies"
 PRIVATE = "companies_private"
 TABLES = ("entities", "entity_states", "directors", "shareholders", "registered_offices", "insolvencies", "villages",
           "files", "set_aside")
-PRIVATE_TABLES = ("residential_addresses", "package_addresses")
+PRIVATE_TABLES = ("residential_addresses", "package_addresses", "gst_numbers")
 _CITE = ("document", "page", "place", "read_from", "reader", "profile", "profile_version", "loaded_at")
 COLUMNS = {
     "entities": ("key", "register", "nzbn", "number", "name", "entity_type", "status", "registered_on", "removed_on",
@@ -85,6 +85,7 @@ def _flat(cols: tuple, rows: list):
         yield tuple(flat.get(c) for c in cols)
 
 
+GST_COLUMNS = ("document", "place", "nzbn", "started_on", "gst_number", "file")
 PACKAGE_ADDRESS_COLUMNS = ("document", "place", "nzbn", "number", "kind", "address", "file")
 
 
@@ -92,29 +93,31 @@ def build(conn, schema: str, exports: list, aside: list, only=None, shared: bool
     """exports: [(part, sha256, name)]; aside: [(item, why)] from capture;
     only: the NZBNs and register numbers to read (the sample's), None for
     all; package: (label, sha256) of the monthly package laid over the
-    export, None for none. Wipes and fills `schema`; returns the counts."""
-    pkg = (package[0], read_bytes(package[1]), package[1]) if package else None
+    export, or a list of them, None for none. Wipes and fills `schema`; returns the counts."""
+    given = [package] if isinstance(package, tuple) else list(package or ())
+    pkgs = [(label, read_bytes(sha), sha) for label, sha in sorted(given)]
     create_tables(conn, schema, shared)
     _copy(conn, table(schema, "set_aside", shared), ("item", "stage", "reason", "count"),
           [(i, "capture", w, 1) for i, w in aside])
     counts, entities = {"not_held": len(aside)}, None
     for part, sha, name in sorted(exports, key=lambda e: capture.PARTS.index(e[0])):
-        res = read.read(part, read_bytes(sha), sha, only=only, entities=entities, package=pkg)
+        res = read.read(part, read_bytes(sha), sha, only=only, entities=entities, package=pkgs or None)
         if part == "entities":
             entities = {r["key"] for r in res.rows["entities"]}
         for t in read.TABLE_OF[part]:
             _copy(conn, table(schema, t, shared), COLUMNS[t], _flat(COLUMNS[t], res.rows[t]))
         _copy(conn, table(schema, "set_aside", shared), ("item", "stage", "reason", "count"), res.set_aside)
         conn.execute(f"INSERT INTO {table(schema, 'files', shared)} VALUES (%s, %s, %s, 'read')", (sha, name, part))
-        if pkg:
+        for label, _, psha in pkgs:
             conn.execute(f"INSERT INTO {table(schema, 'files', shared)} VALUES (%s, %s, %s, 'read')",
-                         (pkg[2], f"{monthly.PACKAGES[pkg[0]][0]} ({part})", part))
+                         (psha, f"{monthly.PACKAGES[label][0]} ({part})", part))
         counts.update({f"{part}.{k}" if k in ("lines", "set_aside", "set_aside_lines", "no_entity") else k: v
                        for k, v in res.counts.items()})
         del res
-    if pkg:
+    if pkgs:
+        pkg = pkgs[-1]
         # the files only the package carries: a company's insolvency appointments, a village's operator and supervisor
-        res = read.read_package(pkg, only=only, entities=entities)
+        res = read.read_package(pkgs, only=only, entities=entities)
         for t in ("insolvencies", "villages"):
             _copy(conn, table(schema, t, shared), COLUMNS[t], _flat(COLUMNS[t], res.rows[t]))
         _copy(conn, table(schema, "set_aside", shared), ("item", "stage", "reason", "count"), res.set_aside)
@@ -129,20 +132,46 @@ def build(conn, schema: str, exports: list, aside: list, only=None, shared: bool
                      f"WHERE o.number = v.operator_number")
         counts.update(res.counts)
         # every other address block the package carries, into the private twin (ruling 142)
-        counts["package_addresses"] = _copy(
-            conn, table(private_of(schema), "package_addresses", shared), PACKAGE_ADDRESS_COLUMNS,
-            (tuple(a[c] for c in PACKAGE_ADDRESS_COLUMNS)
-             for a in monthly.package_addresses(pkg[1], pkg[0], pkg[2], only=only)))
+        # and its GST numbers: the private schema only
+        for t, cols, rows in (("package_addresses", PACKAGE_ADDRESS_COLUMNS, monthly.package_addresses),
+                              ("gst_numbers", GST_COLUMNS, monthly.gst_rows)):
+            counts[t] = 0
+            _copy(conn, table(private_of(schema), t, shared), cols, _counted(counts, t, _latest_first(pkgs, rows, cols, only)))
+        if only is None:
+            # every line of a file that gives no published row, counted; the package is held whole
+            _copy(conn, table(schema, "set_aside", shared), ("item", "stage", "reason", "count"),
+                  [(f"{psha}/{name}", "package", why, n) for _, data, psha in pkgs
+                   for name, why, n in monthly.unread_lines(data) if n])
         counts["villages.operator_joined"] = conn.execute(
             f"SELECT count(*) FROM {table(schema, 'villages', shared)} WHERE operator_key IS NOT NULL").fetchone()[0]
     return counts
+
+
+def _counted(counts: dict, key: str, rows):
+    for row in rows:
+        counts[key] += 1
+        yield row
+
+
+def _latest_first(pkgs: list, rows, cols: tuple, only=None):
+    """The latest package's private lines whole, then each earlier package's that no later one carries as filed (a line
+    is the same when every column but its document, place and file is)."""
+    seen = set()
+    for label, data, sha in reversed(pkgs):
+        here = set()
+        for r in rows(data, label, sha, only=only):
+            k = hash(tuple(r[c] for c in cols if c not in ("document", "place", "file")))
+            if k not in seen:
+                here.add(k)
+                yield tuple(r[c] for c in cols)
+        seen |= here
 
 
 def load(conn, schema: str, log=print) -> int:
     """The four parts landed and read, under `schema`. Returns the entity count."""
     started = jobrun.now()
     landed, aside = capture.copy_all(conn)
-    package = capture.latest_package()
+    package = capture.packages_held()
     counts = build(conn, schema, [(part, ref.sha256, name) for part, ref, name, at in landed], aside, package=package)
     detail = ", ".join(f"{k} {v}" for k, v in counts.items()) + f", into {schema}"
     log("companies: " + detail)
