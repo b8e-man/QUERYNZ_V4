@@ -57,6 +57,6 @@ entity's, with If-None-Match. `/entities/{nzbn}/filings` lists an entity's filin
 
 1 December 2026, ruling 190: one search run with our key (ROLES_DIRECTOR, 10 November, page 0, size 20): HTTP 200 in 0.7 s, landed `de696a36cbf2f72e…`.
 `totalItems` 351 for the day, so 18 pages of 20. `newValue` is a JSON list, every director of the company as it then stood: `id`, `name`, `status`, `role`,
-`appointmentDate`, `ceasedDate` (117 of 184 entries). **No address field in any of the 184.** `changeDateTime` is NZ time (+13:00). So the search covers
-8 days before 18 November's date as of now; how far back is not tested. It gives who and when, not addresses; the lookups stay the only source of
+`appointmentDate`, `ceasedDate` (117 of 184 entries). **No address field in any of the 184.** `changeDateTime` is NZ time (+13:00). The day asked
+was three weeks back; how much further back it reaches is not tested. It gives who and when, not addresses; the lookups stay the only source of
 those. The backfill was paused for it (row 9411 cancelled, 9420 queued).
