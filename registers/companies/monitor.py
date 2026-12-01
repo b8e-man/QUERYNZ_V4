@@ -33,8 +33,8 @@ nowhere else (hard limit 15). Those three kinds, which the companies lane's
 monthly reading does not take, are stored as lookups of their own kind.
 
 The change search (ruling 186; docs/legal/positions/nzbn-change-search.md) is
-OFF: CHANGE_SEARCH is empty until the interface's own documentation of it is
-held and its terms read. On, one search a night lists the entities changed
+ON since 1 December 2026 (ruling 190; CHANGE_SEARCH holds the interface's own
+format, and emptied turns it off). One search a night lists the entities changed
 since the last complete one, and a due watch that no search since its last
 answer lists is not asked (`search_night`, `narrow`), save in its sweep
 (SWEEP_DAYS). A search that is empty, unavailable or cut short leaves the
@@ -77,7 +77,7 @@ PROPOSED = os.path.join(HERE, "profile-proposed.jsonl")
 SOURCE = "companies"
 API_NOTE = "the NZBN register's entity detail, as it answered"
 PROFILE = "nzbn-entity-detail-any-kind"
-READER = "registers.companies.monitor 6"
+READER = "registers.companies.monitor 7"
 JOB = "qv4-companies-monitor"
 HISTORY_JOB = "qv4-companies-history"
 NZ = ZoneInfo("Pacific/Auckland")
@@ -131,8 +131,8 @@ CREATE INDEX IF NOT EXISTS {i} ON {t} (rank);
 """
 @dataclass(frozen=True)
 class ChangeSearch:
-    """How the interface is asked for what changed. Every field is the interface's own documentation's to state; none is
-    held (1 December 2026: the portal names the search, the old estate's note says the gateway has none)."""
+    """How the interface is asked for what changed, as its own definition states it (nzbn.yaml v5, 1 December 2026,
+    `GET /entities/changes`; one search of one day answered in this shape)."""
     path: str                    # under BASE
     from_param: str
     to_param: str
@@ -143,10 +143,21 @@ class ChangeSearch:
     nzbn_key: str                # the number in each entry
     total_key: str               # the answer's own count of the whole list
     first_page: int = 0
-    time_format: str = "%Y-%m-%dT%H:%M:%SZ"      # UTC
+    time_format: str = "%Y-%m-%dT%H:%M:%S"       # New Zealand local, with no zone (a day asked for came back as that day)
+    fixed: tuple = ()            # the parameters that never change
+    entry_time_key: str = ""     # the entry's own time: a company is listed once for each time it changed
 
 
-CHANGE_SEARCH = None             # OFF
+#: the kinds of change the monitor compares (`diff`): a watch skipped as unchanged must have had none of them
+CHANGE_KINDS = ("ENTITY_NAME", "ENTITY_STATUS", "ADDRESSES_REGISTERED", "COMPANYDETAILS_SHAREHOLDING",
+                "COMPANYDETAILS_INSOLVENCYDETAILS", "ROLES_DIRECTOR", "ROLES_OFFICER", "ROLES_SOLETRADER",
+                "ROLES_TRUSTEE_INDIVIDUAL", "ROLES_TRUSTEE_OTHER", "ROLES_PARTNER_INDIVIDUAL", "ROLES_PARTNER_OTHER",
+                "ROLES_PARTNER_GENERAL_PARTNER", "ROLES_PERSONAUTHORISEDFORSERVICE", "NEW")
+#: on since 1 December 2026 (rulings 186 and 190)
+CHANGE_SEARCH = ChangeSearch(path="/entities/changes", from_param="date-time-from", to_param="date-time-to", page_param="page",
+                             size_param="page-size", page_size=100, items_key="items", nzbn_key="nzbn", total_key="totalItems",
+                             entry_time_key="changeDateTime",
+                             fixed=(("change-event-type", ",".join(CHANGE_KINDS)), ("sort-by", "NZBN"), ("sort-order", "ASC")))
 SEARCH_MAX_PAGES = 60
 #: the interface caps a list's stated total (10,000 for the sole traders, the old estate, 19 September 2026): a total that
 #: reaches it may be short of the truth, so that search is not complete
@@ -300,15 +311,15 @@ def fetch_entity(nzbn: str, conn, **kw):
 
 def search_url(cs: ChangeSearch, start: dt.datetime, end: dt.datetime, page: int) -> str:
     def stamp(t):
-        return t.astimezone(dt.timezone.utc).strftime(cs.time_format)
-    return f"{BASE}{cs.path}?" + urllib.parse.urlencode({cs.from_param: stamp(start), cs.to_param: stamp(end),
+        return t.astimezone(NZ).strftime(cs.time_format)
+    return f"{BASE}{cs.path}?" + urllib.parse.urlencode({**dict(cs.fixed), cs.from_param: stamp(start), cs.to_param: stamp(end),
                                                          cs.page_param: page, cs.size_param: cs.page_size})
 
 
 def search(cs: ChangeSearch, start: dt.datetime, end: dt.datetime, stop_why, **kw) -> dict:
     """The numbers changed in the period, page by page: {pages, listed (a set), outcome, reason}. Only the numbers are
     read; the listing is not landed. `complete` only when the pages held as many as the interface's own total says."""
-    seen, read, pages = set(), 0, 0
+    seen, entries, read, pages = set(), set(), 0, 0
 
     def out(outcome, reason=""):
         return {"pages": pages, "listed": seen, "outcome": outcome, "reason": reason}
@@ -327,18 +338,21 @@ def search(cs: ChangeSearch, start: dt.datetime, end: dt.datetime, stop_why, **k
             data = json.loads(got.body)
             total = int(data[cs.total_key])
             numbers = [str(x[cs.nzbn_key]) for x in data[cs.items_key]]
+            times = [str(x[cs.entry_time_key]) if cs.entry_time_key else "" for x in data[cs.items_key]]
+            kinds = [json.dumps(x.get("items"), sort_keys=True) if cs.entry_time_key else "" for x in data[cs.items_key]]
         except (ValueError, KeyError, TypeError):
             return out("unavailable", "an answer not in the documented shape")
         if any(nzbn_ok(n) != n for n in numbers):
             return out("unavailable", "an entry with no NZBN")
         read += len(numbers)
         seen.update(numbers)
+        entries.update(zip(numbers, times, kinds))
         if total >= SEARCH_CAP:
             return out("cut short", f"the stated total {total} is at the interface's cap")
         if total == 0 and not numbers:
             return out("empty", "no entity listed on the whole register: not believed")
-        if len(seen) < read or read > total or not numbers:
-            return out("cut short", f"{len(seen)} of {total} listed, the pages repeat or end early")
+        if len(entries) < read or read > total or not numbers:      # the same entry twice: the list moved between its pages
+            return out("cut short", f"{len(entries)} of {total} listed, the pages repeat or end early")
         if read == total:
             return out("complete")
 

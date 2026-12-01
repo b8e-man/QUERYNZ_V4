@@ -7,6 +7,7 @@ interface. The slow test compares the real answers with the real lane."""
 import datetime as dt
 import hashlib
 import json
+import urllib.parse
 import os
 
 import pytest
@@ -265,6 +266,7 @@ def night(filled, monkeypatch, tmp_path):
         sha = hashlib.sha256(data).hexdigest()
         store[sha] = data
         return Ref(sha), True
+    monkeypatch.setattr(M, "CHANGE_SEARCH", None)          # a night with no search unless the test gives one
     monkeypatch.setattr(M, "land", fake_land)
     monkeypatch.setattr(M, "read_bytes", lambda sha: store[sha])
     monkeypatch.setattr(check, "in_store", lambda sha: sha in store)
@@ -630,7 +632,10 @@ def test_a_400_for_one_entity_is_skipped_and_the_backfill_goes_on(night):
     assert out["ok"] and out["calls"] == 2 and out["no answer"] == 1 and out["answered"] == 1
 
 
-# --- the change search (ruling 186; off) ----------------------------------------------------------------------
+REAL = M.CHANGE_SEARCH
+
+
+# --- the change search (ruling 186) ----------------------------------------------------------------------
 
 CS = M.ChangeSearch(path="/invented-search", from_param="from", to_param="to", page_param="page", size_param="size",
                     page_size=2, items_key="items", nzbn_key="nzbn", total_key="total")     # invented, not the interface's
@@ -685,7 +690,30 @@ def _second_night(night):
     _on(night, 2)
 
 
-def test_the_change_search_is_off_and_the_night_is_as_it_was(night):
+def test_the_real_search_asks_the_interface_s_own_path_in_new_zealand_time_for_the_kinds_the_monitor_compares():
+    """Its definition (v5) and one answered search, 1 December 2026: local times with no zone, changes named one by one."""
+    at = lambda h: dt.datetime(2026, 11, 10, h, tzinfo=dt.timezone.utc)
+    u = urllib.parse.urlsplit(M.search_url(REAL, at(0), at(11), 0))
+    q = dict(urllib.parse.parse_qsl(u.query))
+    assert u.path.endswith("/entities/changes") and q["date-time-from"] == "2026-11-10T13:00:00" and q["date-time-to"] == "2026-11-11T00:00:00"
+    assert {"ROLES_DIRECTOR", "COMPANYDETAILS_SHAREHOLDING", "ENTITY_STATUS", "NEW"} <= set(q["change-event-type"].split(","))
+    assert "ALL" not in q["change-event-type"].split(",") and q["page"] == "0"
+
+
+def test_a_company_that_changed_twice_is_two_entries_and_the_same_entry_twice_is_a_moving_list(night):
+    entry = lambda n, t: {"nzbn": n, "changeDateTime": t, "items": [{"changeEventType": "ROLES_DIRECTOR", "newValue": []}]}
+    page = lambda total, *e: (200, json.dumps({"totalItems": total, "items": list(e)}).encode())
+
+    def ask(*answers):
+        left = list(answers)
+        return M.search(REAL, dt.datetime(2026, 11, 10, tzinfo=M.NZ), dt.datetime(2026, 11, 11, tzinfo=M.NZ), lambda p: "", key="K",
+                        fetch=lambda url, timeout: (*left.pop(0), url), **night["gate"])
+    twice = ask(page(3, entry(N1, "09:00"), entry(N1, "10:00")), page(3, entry(N2, "11:00")))
+    assert twice["outcome"] == "complete" and twice["listed"] == {N1, N2}
+    assert ask(page(2, entry(N1, "09:00"), entry(N1, "09:00")))["outcome"] == "cut short"
+
+
+def test_the_night_with_no_search_is_as_it_was(night):
     assert M.CHANGE_SEARCH is None
     _watch(night, N1)
     out = night["go"]()
@@ -699,7 +727,7 @@ def test_a_complete_search_leaves_only_the_changed_watches_to_ask_and_keeps_no_o
     assert entities == [N2] and (out["due"], out["to_ask"], out["unchanged"], out["search_pages"]) == (2, 1, 1, 2)
     assert _searches(night)[-1] == ("complete", True, 2, 3, [N2], 2, 1, 1, {"changed": 1})
     assert "SECRETKEY" not in "".join(asked) and "page=0" in asked[0] and "page=1" in asked[1]
-    assert "from=2026-10-21T10%3A30%3A00Z" in asked[0]                     # a day before the last search's end, UTC
+    assert "from=2026-10-21T23%3A30%3A00&" in asked[0]                     # a day before the last search's end, New Zealand time
 
 
 @pytest.mark.parametrize("pages,outcome", [
