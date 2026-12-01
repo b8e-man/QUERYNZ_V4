@@ -347,3 +347,24 @@ def test_read_back_ranges_cover_every_page_and_spare_generated_columns():
     assert R.page_ranges(25, False, per=10) == [(0, 10), (10, 20), (20, None)]     # the last range is open
     assert R.range_sql("s", "t", None, None) == 'COPY "s"."t" TO STDOUT'
     assert "ctid >= '(20,0)'::tid) TO STDOUT" in R.range_sql("s", "t", 20, None)
+
+
+def test_the_schema_dump_leaves_out_staging_and_scratch(tmp_path, monkeypatch):
+    """1 December 2026: it locked a load's open staging build, waited 74 minutes and failed when the build ended."""
+    seen = []
+
+    class Failed:
+        returncode, stderr = 1, b"stop here"
+
+    class Copy:
+        stamp = "s"
+        dump_schema = C.Run.dump_schema
+
+        def object_path(self, stamp, name):
+            return str(tmp_path / "o" / name)
+
+    copy = Copy()
+    monkeypatch.setattr(C.db, "url", lambda login, database: "postgresql://u@h/d")
+    with pytest.raises(RuntimeError, match="schema-only"):
+        copy.dump_schema("d", "QV4_X", "n.seal", run=lambda argv, **k: seen.append(argv) or Failed())
+    assert {"--exclude-schema=staging_*", "--exclude-schema=scratch_*"} <= set(seen[0])

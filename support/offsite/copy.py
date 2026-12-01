@@ -394,7 +394,10 @@ class Run:
         before-data and after-data sections."""
         plain = self.object_path(self.stamp, name[:-4])
         os.makedirs(os.path.dirname(plain), exist_ok=True)
-        r = run(["pg_dump", "-Fc", "--schema-only", "--no-owner", "--no-privileges", "-f", plain],
+        # a lane's staging and a session's scratch schemas are out of the data (Arthur, 25 November 2026, "cut them") and of
+        # this too: on 1 December the dump waited 74 minutes on a load's open staging build and failed when it ended
+        r = run(["pg_dump", "-Fc", "--schema-only", "--no-owner", "--no-privileges",
+                 "--exclude-schema=staging_*", "--exclude-schema=scratch_*", "-f", plain],
                 env=pg_env(db.url(login, database)), capture_output=True)
         if r.returncode:
             raise RuntimeError(f"pg_dump --schema-only {database}: rc={r.returncode} "
