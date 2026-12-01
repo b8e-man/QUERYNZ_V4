@@ -46,3 +46,11 @@ notification; each gives the type and date of the change and the new value, "whe
 notification will include the full information for the company directors". So a director change is a notification, and the search shares its
 format; that the search lists it is an inference. Unread: the reference data workbook on the page ("Change event / watchlist notification
 types") and the notification definition (yaml), both plain links.
+
+1 December 2026: Arthur downloaded the definition (`~/Downloads/nzbn.yaml`, sha e66eee48cb147efa…, OpenAPI 3.0.1, v5). `GET /entities/changes`: parameters as
+above, `page` zero-indexed, no page-size limit, no time zone and no call limit stated anywhere in the file. Event types include `ROLES_DIRECTOR`,
+`ROLES_OFFICER`, `COMPANYDETAILS_SHAREHOLDING`, `COMPANYDETAILS_INSOLVENCYDETAILS`, `ENTITY_STATUS`, `ADDRESSES_REGISTERED`. Answer: `items[]` of
+`nzbn`, `entityName`, `changeDateTime`, `items[]` of `changeEventType`, `newValue` (a string: "the value the attribute was set to by the change"),
+`resourceLink`. Not stated: whether `newValue` of ROLES_DIRECTOR carries the `roleAddress` a Role has, how far back the search reaches, or whether
+a director's change of address alone is ROLES_DIRECTOR. No operation returns roles for more than one entity; `/entities/{nzbn}/roles` is one
+entity's, with If-None-Match. `/entities/{nzbn}/filings` lists an entity's filings with attachments. The built search's format was invented and must be rewritten to this.
