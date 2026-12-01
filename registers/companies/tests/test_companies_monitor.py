@@ -618,3 +618,140 @@ def test_a_400_for_one_entity_is_skipped_and_the_backfill_goes_on(night):
     _want(night, N1, N2)
     out = _history(night)
     assert out["ok"] and out["calls"] == 2 and out["no answer"] == 1 and out["answered"] == 1
+
+
+# --- the change search (ruling 186; off) ----------------------------------------------------------------------
+
+CS = M.ChangeSearch(path="/invented-search", from_param="from", to_param="to", page_param="page", size_param="size",
+                    page_size=2, items_key="items", nzbn_key="nzbn", total_key="total")     # invented, not the interface's
+N3 = "9429041764886"
+
+
+def _watch(night, *nzbns):
+    for n in nzbns:
+        night["answers"].setdefault(n, _answer(n, addresses=[]))
+        night["conn"].execute(f"INSERT INTO {night['T'].watch} (nzbn, product, asked_by, asked_at, every_days) VALUES "
+                              f"(%s, 'test', session_user, %s, 1)", (n, night["clock"]["now"]))
+
+
+def _page(total, *nzbns):
+    return {"total": total, "items": [{"nzbn": n} for n in nzbns]}
+
+
+def _night(night, *pages, **kw):
+    """One night with the search on: `pages` are its answers in turn (a status, an object or an error). Returns the
+    run's outcome, the entities asked and every URL asked."""
+    asked, left = [], list(pages)
+
+    def fetch(url, timeout):
+        asked.append(url)
+        if "/invented-search?" not in url:
+            return night["fetch"](url, timeout)
+        night["clock"]["now"] += dt.timedelta(seconds=5)
+        a = left.pop(0)
+        if isinstance(a, BaseException):
+            raise a
+        return (a, b"", url) if isinstance(a, int) else (200, json.dumps(a).encode(), url)
+    out = M.run(_NoCommit(night["conn"]), night["T"].schema, True, key="SECRETKEY", fetch=fetch,
+                now=lambda: night["clock"]["now"], log=lambda *a: None, change_search=CS, **{**night["gate"], **kw})
+    return out, [u.rsplit("/", 1)[1] for u in asked if "/invented-search?" not in u], asked
+
+
+def _searches(night):
+    return night["conn"].execute(f"SELECT outcome, complete, pages, listed, watched, due, asked, skipped, why_asked "
+                                 f"FROM {night['T'].change_searches} ORDER BY id").fetchall()
+
+
+def _on(night, days, minutes=0):
+    night["clock"]["now"] = dt.datetime(2026, 10, 22, 23, 30, tzinfo=M.NZ) + dt.timedelta(days=days, minutes=minutes)
+
+
+def _second_night(night):
+    """Two watches answered on the first night; the clock two nights on, both due."""
+    _watch(night, N1, N2)
+    out, entities, _ = _night(night, _page(1, SOLE))
+    assert sorted(entities) == sorted([N1, N2]) and out["unchanged"] == 0
+    assert _searches(night)[-1][8] == {"never answered": 2}
+    _on(night, 2)
+
+
+def test_the_change_search_is_off_and_the_night_is_as_it_was(night):
+    assert M.CHANGE_SEARCH is None
+    _watch(night, N1)
+    out = night["go"]()
+    assert out["watches"] == 1 and "search" not in out
+    assert night["conn"].execute("SELECT to_regclass(%s)", (night["T"].change_searches,)).fetchone()[0] is None
+
+
+def test_a_complete_search_leaves_only_the_changed_watches_to_ask_and_keeps_no_other_number(night):
+    _second_night(night)
+    out, entities, asked = _night(night, _page(3, N2, SOLE), _page(3, N3))
+    assert entities == [N2] and (out["due"], out["to_ask"], out["unchanged"], out["search_pages"]) == (2, 1, 1, 2)
+    assert _searches(night)[-1] == ("complete", True, 2, 3, [N2], 2, 1, 1, {"changed": 1})
+    assert "SECRETKEY" not in "".join(asked) and "page=0" in asked[0] and "page=1" in asked[1]
+    assert "from=2026-10-21T10%3A30%3A00Z" in asked[0]                     # a day before the last search's end, UTC
+
+
+@pytest.mark.parametrize("pages,outcome", [
+    ([_page(0)], "empty"), ([404], "unavailable"), ([{"other": 1}], "unavailable"), ([_page(1, "123")], "unavailable"),
+    ([_page(5, N2, SOLE), _page(5)], "cut short"), ([_page(4, N2, SOLE), _page(4, N2, SOLE)], "cut short"),
+    ([_page(M.SEARCH_CAP, N2, SOLE)], "cut short")])
+def test_a_search_that_is_empty_unavailable_or_short_leaves_the_schedule(night, pages, outcome):
+    _second_night(night)
+    out, entities, _ = _night(night, *pages)
+    assert sorted(entities) == sorted([N1, N2]) and out["ok"] and out["unchanged"] == 0
+    row = _searches(night)[-1]
+    assert row[0].startswith(outcome) and not row[1] and row[8] == {f"the schedule ({outcome})": 2}
+
+
+def test_the_pages_have_a_cap(night, monkeypatch):
+    monkeypatch.setattr(M, "SEARCH_MAX_PAGES", 1)
+    _second_night(night)
+    out, entities, asked = _night(night, _page(3, N2, SOLE))
+    assert len(entities) == 2 and _searches(night)[-1][0].startswith("cut short")
+
+
+@pytest.mark.parametrize("answer", [401, 403, 429, 503, TimeoutError("timed out")])
+def test_a_refused_search_stops_the_night_with_no_call_after_it(night, answer):
+    _second_night(night)
+    out, entities, asked = _night(night, answer)
+    assert not out["ok"] and out["stopped"].startswith("a failed read at the change search") and len(asked) == 1
+    assert _searches(night)[-1][5:] == (2, 0, 0, {})
+
+
+def test_a_night_the_gate_refuses_is_stopped_and_asks_nothing(night, tmp_path):
+    _watch(night, N1)
+    out, _, asked = _night(night, positions_dir=str(tmp_path))
+    assert not out["ok"] and asked == [] and out["calls"] == 0
+
+
+def test_a_watch_is_asked_in_its_sweep_whatever_the_searches_say(night):
+    _watch(night, N1)
+    assert _night(night, _page(1, SOLE))[1] == [N1]
+    for day in range(1, M.SWEEP_DAYS):
+        _on(night, day, 1)
+        assert _night(night, _page(1, SOLE))[1] == [], day
+    _on(night, M.SWEEP_DAYS, 2)
+    assert _night(night, _page(1, SOLE))[1] == [N1] and _searches(night)[-1][8] == {"sweep": 1}
+
+
+def test_a_gap_in_the_searches_asks_the_watch(night):
+    _second_night(night)
+    assert _night(night, _page(1, SOLE))[1] == []                          # covered back to the last answers
+    _on(night, 11)                                                         # nine nights with no search
+    assert len(_night(night, _page(1, SOLE))[1]) == 2
+    assert _searches(night)[-1][8] == {"not covered by the searches": 2}
+
+
+def test_a_change_listed_on_a_night_the_watch_was_not_reached_is_asked_for_later(night):
+    _second_night(night)
+    out, entities, _ = _night(night, _page(1, N1), daily_limit=1)          # the search's page is the day's one call
+    assert entities == [] and "limit" in out["stopped"]
+    _on(night, 4)                                                          # past the overlap: tonight's does not list it
+    assert _night(night, _page(1, SOLE))[1] == [N1]
+
+
+def test_the_day_s_limit_stops_the_search_between_its_pages(night):
+    _second_night(night)
+    out, entities, asked = _night(night, _page(3, N2, SOLE), _page(3, N3), daily_limit=1)
+    assert len(asked) == 1 and entities == [] and _searches(night)[-1][0].startswith("cut short: the day's limit")

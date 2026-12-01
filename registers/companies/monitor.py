@@ -32,6 +32,15 @@ partnership or trust, goes to `companies_private.lookup_addresses` and
 nowhere else (hard limit 15). Those three kinds, which the companies lane's
 monthly reading does not take, are stored as lookups of their own kind.
 
+The change search (ruling 186; docs/legal/positions/nzbn-change-search.md) is
+OFF: CHANGE_SEARCH is empty until the interface's own documentation of it is
+held and its terms read. On, one search a night lists the entities changed
+since the last complete one, and a due watch that no search since its last
+answer lists is not asked (`search_night`, `narrow`), save in its sweep
+(SWEEP_DAYS). A search that is empty, unavailable or cut short leaves the
+watch schedule as it is; a refusal by the host stops the night. Each search
+is a row of `companies.change_searches`, made on first use.
+
 An exported copy of a product never calls the interface: the queue
 functions and this module stay in the estate, and an export has no key.
 
@@ -53,6 +62,7 @@ import re
 import sys
 import threading
 import time
+import urllib.parse
 from dataclasses import dataclass, field
 from zoneinfo import ZoneInfo
 
@@ -67,7 +77,7 @@ PROPOSED = os.path.join(HERE, "profile-proposed.jsonl")
 SOURCE = "companies"
 API_NOTE = "the NZBN register's entity detail, as it answered"
 PROFILE = "nzbn-entity-detail-any-kind"
-READER = "registers.companies.monitor 2"
+READER = "registers.companies.monitor 3"
 JOB = "qv4-companies-monitor"
 HISTORY_JOB = "qv4-companies-history"
 NZ = ZoneInfo("Pacific/Auckland")
@@ -116,6 +126,51 @@ CREATE TABLE IF NOT EXISTS {t} (
     queued_at  timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS {i} ON {t} (rank);
+"""
+@dataclass(frozen=True)
+class ChangeSearch:
+    """How the interface is asked for what changed. Every field is the interface's own documentation's to state; none is
+    held (1 December 2026: the portal names the search, the old estate's note says the gateway has none)."""
+    path: str                    # under BASE
+    from_param: str
+    to_param: str
+    page_param: str
+    size_param: str
+    page_size: int
+    items_key: str               # the answer's list
+    nzbn_key: str                # the number in each entry
+    total_key: str               # the answer's own count of the whole list
+    first_page: int = 0
+    time_format: str = "%Y-%m-%dT%H:%M:%SZ"      # UTC
+
+
+CHANGE_SEARCH = None             # OFF
+SEARCH_MAX_PAGES = 60
+#: the interface caps a list's stated total (10,000 for the sole traders, the old estate, 19 September 2026): a total that
+#: reaches it may be short of the truth, so that search is not complete
+SEARCH_CAP = 10000
+SEARCH_OVERLAP = dt.timedelta(days=1)    # each search begins this long before the last one's end
+SEARCH_LONGEST = dt.timedelta(days=7)    # a longer gap is not searched: the chain starts again and the schedule holds
+#: a watched company is asked this often whatever the searches say (or at its own interval where that is longer), so a
+#: change a search missed is found
+SWEEP_DAYS = 28
+SEARCH_DDL = """
+CREATE TABLE IF NOT EXISTS {t} (
+    id           bigserial PRIMARY KEY,
+    at           timestamptz NOT NULL,
+    day          date NOT NULL,          -- the New Zealand day, for the day's limit
+    changed_from timestamptz NOT NULL,   -- the period asked for
+    changed_to   timestamptz NOT NULL,
+    pages        integer NOT NULL,       -- calls made
+    listed       integer NOT NULL,       -- entities listed
+    watched      text[] NOT NULL,        -- those among them ever watched; no other number is kept
+    complete     boolean NOT NULL,
+    outcome      text NOT NULL,          -- complete | empty | unavailable | cut short | refused, with its reason
+    due          integer NOT NULL,       -- due watches that night
+    asked        integer NOT NULL,       -- of them, left to ask
+    skipped      integer NOT NULL,       -- of them, listed by no search since their last answer
+    why_asked    jsonb NOT NULL          -- reason -> count
+);
 """
 #: the lane's own floor between calls, the same as the gate's FLOORS for the host; the slower one holds
 FLOOR_S = 5.0
@@ -187,14 +242,10 @@ def history_off_peak(t: dt.datetime) -> bool:
     return off_peak(t) or nz.hour == 6
 
 
-def fetch_entity(nzbn: str, conn, *, key: str = None, fetch=None, pacer=None, positions_dir: str = None,
-                 ledger_dir: str = None, sleep=time.sleep, clock=time.monotonic, floor_s: float = FLOOR_S):
-    """One gated call, never two at once. Returns (Fetched, DocumentRef or
-    None): the bytes are landed only when the register answered 200 with
-    JSON. A refusal raises (fetchgate.Refused); a block comes back as
-    `blocked`."""
+def _gated(url: str, *, key: str = None, fetch=None, pacer=None, positions_dir: str = None, ledger_dir: str = None,
+           sleep=time.sleep, clock=time.monotonic, floor_s: float = FLOOR_S):
+    """One gated call, never two at once. A refusal raises (fetchgate.Refused); a block comes back as `blocked`."""
     from support import fetchgate
-    url = entity_url(nzbn)
     with _ONE_AT_A_TIME:
         gap = _LAST["at"] + floor_s - clock()
         if gap > 0 and fetch is None:
@@ -209,6 +260,15 @@ def fetch_entity(nzbn: str, conn, *, key: str = None, fetch=None, pacer=None, po
             got = fetchgate.Fetched(url=url, status=0, body=b"", final_url=url,
                                     blocked=f"no answer: {type(exc).__name__}: {str(exc)[:200]}")
         _LAST["at"] = clock()
+    return got
+
+
+def fetch_entity(nzbn: str, conn, **kw):
+    """One gated call (`_gated`'s arguments). Returns (Fetched, DocumentRef or
+    None): the bytes are landed only when the register answered 200 with
+    JSON."""
+    url = entity_url(nzbn)
+    got = _gated(url, **kw)
     if got.blocked or got.status != 200:
         return got, None
     try:
@@ -219,6 +279,117 @@ def fetch_entity(nzbn: str, conn, *, key: str = None, fetch=None, pacer=None, po
     ref, _ = land(got.body, name=url, source=SOURCE, conn=conn, name_kind="url",
                   fetched_at=now_nz().isoformat(timespec="seconds"), content_type="application/json")
     return got, ref
+
+
+# --- the change search (off) -----------------------------------------------------------------------------------
+
+def search_url(cs: ChangeSearch, start: dt.datetime, end: dt.datetime, page: int) -> str:
+    def stamp(t):
+        return t.astimezone(dt.timezone.utc).strftime(cs.time_format)
+    return f"{BASE}{cs.path}?" + urllib.parse.urlencode({cs.from_param: stamp(start), cs.to_param: stamp(end),
+                                                         cs.page_param: page, cs.size_param: cs.page_size})
+
+
+def search(cs: ChangeSearch, start: dt.datetime, end: dt.datetime, stop_why, **kw) -> dict:
+    """The numbers changed in the period, page by page: {pages, listed (a set), outcome, reason}. Only the numbers are
+    read; the listing is not landed. `complete` only when the pages held as many as the interface's own total says."""
+    seen, read, pages = set(), 0, 0
+
+    def out(outcome, reason=""):
+        return {"pages": pages, "listed": seen, "outcome": outcome, "reason": reason}
+    while True:
+        if pages >= SEARCH_MAX_PAGES:
+            return out("cut short", f"{SEARCH_MAX_PAGES} pages read and more listed")
+        if (why := stop_why(pages)):
+            return out("cut short", why)
+        got = _gated(search_url(cs, start, end, cs.first_page + pages), **kw)
+        pages += 1
+        if got.blocked or got.status in (401, 403, 429):
+            return out("refused", got.blocked or f"HTTP {got.status}")
+        if got.status != 200:
+            return out("unavailable", f"HTTP {got.status}")
+        try:
+            data = json.loads(got.body)
+            total = int(data[cs.total_key])
+            numbers = [str(x[cs.nzbn_key]) for x in data[cs.items_key]]
+        except (ValueError, KeyError, TypeError):
+            return out("unavailable", "an answer not in the documented shape")
+        if any(nzbn_ok(n) != n for n in numbers):
+            return out("unavailable", "an entry with no NZBN")
+        read += len(numbers)
+        seen.update(numbers)
+        if total >= SEARCH_CAP:
+            return out("cut short", f"the stated total {total} is at the interface's cap")
+        if total == 0 and not numbers:
+            return out("empty", "no entity listed on the whole register: not believed")
+        if len(seen) < read or read > total or not numbers:
+            return out("cut short", f"{len(seen)} of {total} listed, the pages repeat or end early")
+        if read == total:
+            return out("complete")
+
+
+def narrow(conn, T, due: list, now: dt.datetime) -> tuple:
+    """(to ask, {why: count}) of the due watches, from the complete searches held. One is skipped only where the searches
+    made since it was watched cover every moment from its last answer to the newest search, none lists it, and its last
+    answer is within the sweep."""
+    rows = conn.execute(f"SELECT changed_from, changed_to, watched FROM {T.change_searches} WHERE complete "
+                        f"ORDER BY changed_to DESC, id DESC").fetchall()
+    ask, why = [], {}
+
+    def keep(n, reason):
+        ask.append(n)
+        why[reason] = why.get(reason, 0) + 1
+    for n in due:
+        # a search made before the number was first watched did not keep it; `watched` holds every number ever watched
+        since, days = conn.execute(f"SELECT min(asked_at), min(every_days) FILTER (WHERE active) FROM {T.watch} "
+                                   f"WHERE nzbn = %s", (n,)).fetchone()
+        last = conn.execute(f"SELECT max(at) FROM {T.calls} WHERE nzbn = %s AND status = 200 AND document IS NOT NULL",
+                            (n,)).fetchone()[0]
+        if last is None:
+            keep(n, "never answered")
+            continue
+        if now - last >= dt.timedelta(days=max(SWEEP_DAYS, days)):
+            keep(n, "sweep")
+            continue
+        reach, listed = None, False
+        for start, end, watched in rows:             # newest first, back along the unbroken chain
+            if end <= last or end < since or (reach is not None and end < reach):
+                break
+            listed = listed or n in watched
+            reach = start if reach is None else min(reach, start)
+        if listed:
+            keep(n, "changed")
+        elif reach is None or reach > last:
+            keep(n, "not covered by the searches")
+    return ask, why
+
+
+def search_night(conn, T, cs: ChangeSearch, due: list, now, stop_why, **kw) -> tuple:
+    """One night's search and what it leaves of the due watches: (to ask, counts, why the night stops or "")."""
+    end = now()
+    prev = conn.execute(f"SELECT max(changed_to) FROM {T.change_searches} WHERE complete").fetchone()[0]
+    start = max((prev or end) - SEARCH_OVERLAP, end - SEARCH_LONGEST)
+    got = search(cs, start, end, stop_why, **kw)
+    complete = got["outcome"] == "complete"
+    watching = {r[0] for r in conn.execute(f"SELECT DISTINCT nzbn FROM {T.watch}").fetchall()}
+    sid = conn.execute(
+        f"INSERT INTO {T.change_searches} (at, day, changed_from, changed_to, pages, listed, watched, complete, outcome, "
+        f"due, asked, skipped, why_asked) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 0, 0, '{{}}') RETURNING id",
+        (end, nz_day(end), start, end, got["pages"], len(got["listed"]), sorted(got["listed"] & watching), complete,
+         got["outcome"] + (f": {got['reason']}" if got["reason"] else ""), len(due))).fetchone()[0]
+    stop = f"a failed read at the change search: {got['reason']}" if got["outcome"] == "refused" else ""
+    if stop:
+        ask, why = [], {}
+    elif complete:
+        ask, why = narrow(conn, T, due, now())
+    else:
+        ask, why = list(due), {f"the schedule ({got['outcome']})": len(due)}
+    skipped = 0 if stop else len(due) - len(ask)
+    conn.execute(f"UPDATE {T.change_searches} SET asked = %s, skipped = %s, why_asked = %s WHERE id = %s",
+                 (len(ask), skipped, json.dumps(why), sid))
+    conn.commit()
+    return ask, {"search_pages": got["pages"], "search_listed": len(got["listed"]), "due": len(due),
+                 "to_ask": len(ask), "unchanged": skipped, "search": got["outcome"]}, stop
 
 
 # --- the reading -----------------------------------------------------------------------------------------------
@@ -715,7 +886,8 @@ def due_watches(conn, T: Tables, now: dt.datetime) -> list:
 
 
 def run(conn, schema: str = "companies", shared: bool = False, *, budget_s: float = DEFAULT_BUDGET_S,
-        anytime: bool = False, key: str = None, fetch=None, pacer=None, now=None, daily_limit: int = DAILY_LIMIT,
+        change_search: ChangeSearch = None, anytime: bool = False, key: str = None, fetch=None, pacer=None, now=None,
+        daily_limit: int = DAILY_LIMIT,
         positions_dir: str = None, ledger_dir: str = None, log=print, record: bool = True) -> dict:
     """One night: the waiting requests, oldest first, then the due watches,
     one gated call each, until both are done, the budget or the day's limit
@@ -725,18 +897,26 @@ def run(conn, schema: str = "companies", shared: bool = False, *, budget_s: floa
     now = now or now_nz
     started, t0 = jobrun.now(), time.monotonic()
     version = profile_version()
+    change_search = change_search or CHANGE_SEARCH
+    if change_search:
+        conn.execute(SEARCH_DDL.format(t=T.change_searches))
     counts = {"requests": 0, "answered": 0, "from_today": 0, "set_aside": 0, "watches": 0, "calls": 0,
               "changes": 0}
     stopped = ""
 
-    def stop_why():
+    def stop_why(more: int = 0):
+        """`more`: the calls of tonight's search, not yet in its row."""
         if not anytime and not off_peak(now()):
             return "off-peak ended"
         if time.monotonic() - t0 >= budget_s:
             return "budget spent"
         day = nz_day(now())
-        if conn.execute(f"SELECT count(*) FROM {T.calls} WHERE day = %s AND why <> %s",
-                        (day, HISTORY_WHY)).fetchone()[0] >= daily_limit:
+        made = more + conn.execute(f"SELECT count(*) FROM {T.calls} WHERE day = %s AND why <> %s",
+                                   (day, HISTORY_WHY)).fetchone()[0]
+        if change_search:
+            made += conn.execute(f"SELECT coalesce(sum(pages), 0) FROM {T.change_searches} WHERE day = %s",
+                                 (day,)).fetchone()[0]
+        if made >= daily_limit:
             return f"the day's limit of {daily_limit} calls reached"
         return ""
 
@@ -798,7 +978,19 @@ def run(conn, schema: str = "companies", shared: bool = False, *, budget_s: floa
         if stopped:
             break
     if not stopped:
-        for n in due_watches(conn, T, now()):
+        due = due_watches(conn, T, now())
+        if change_search:
+            due = [n for n in due if not today(n)]
+        if change_search and due and not (stopped := stop_why()):
+            from support import fetchgate
+            key = key or api_key()
+            try:
+                due, found, stopped = search_night(conn, T, change_search, due, now, stop_why, key=key, fetch=fetch,
+                                                   pacer=pacer, positions_dir=positions_dir, ledger_dir=ledger_dir)
+                counts.update(found)
+            except fetchgate.Refused as exc:         # our own gate holds the host: nothing is asked of it tonight
+                stopped = f"a failed read at the change search: the fetch gate refuses it ({str(exc)[:120]})"
+        for n in due if not stopped else ():
             if today(n):
                 continue
             if (stopped := stop_why()):
