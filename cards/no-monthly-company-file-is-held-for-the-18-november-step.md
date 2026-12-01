@@ -28,3 +28,9 @@ November; aec7dea116a57926...). Both are before 18 November. Headings read and l
 ASIC fields), so the package never carried directors' home addresses. The shareholder file carries an address (`SH_ADDRESS_*`), which `registers/companies/capture.py`
 says the package does not. The agreement in the zip (v5, 1 September 2024): research and business use; no sharing, no direct marketing; licence non-transferable;
 Privacy Act. Neither package is in the document store.
+
+1 December, corrected: the October package is already in the document store and loaded (`companies.files`, six kinds; `companies.directors` 1,170,481 rows last in
+companies-2026-10), so "neither package is in the document store" above was wrong; November is not. And `SH_ADDRESS_*` is filled only for holders that are companies or
+"other" in November (205,758 rows; no individual's counted), so the package carries no individual's address. Where directors' addresses are: the NZBN lookups keep each
+role's address privately (`companies_private.lookup_addresses`, kind role): 162,888 from 64,677 companies, 87,458 asked before 18 November and 75,430 since, with no fall in
+addresses an answer after it. `companies.history_wanted` holds 1,102,529 rows, asked at about 1,350 to 2,760 a day lately.
