@@ -329,7 +329,7 @@ VIEWS: tuple[View, ...] = (
     View("company_insolvencies", "companies", "event", ("entity_name", "insolvency_type"),
          search=("entity_name", "appointee", "organisation"), numbers=("nzbn",),
          fields=(("type", "insolvency_type"), ("appointment", "appointment_type"), ("appointee", "appointee"),
-                 ("firm", "organisation"), ("in office", "in_office"), ("after a resolution of solvency", "resolution_of_solvency"),
+                 ("firm", "organisation"), ("in office", "in_office"), ("in the latest file", "in_latest"), ("after a resolution of solvency", "resolution_of_solvency"),
                  ("NZBN", "nzbn"), ("file", "last_file")),
          dates=(("started on", "started_on"), ("appointed on", "appointed_on"), ("vacated on", "vacated_on")),
          parent=("Company", "companies", "entity_key"), default_order="appointed_on"),

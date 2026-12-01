@@ -46,7 +46,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PROPOSED = os.path.join(HERE, "profile-proposed.jsonl")
 PROFILE = "companies-register-export"
 PACKAGE_PROFILE = "companies-monthly-package"
-READER = "registers.companies.read 2"
+READER = "registers.companies.read 3"
 TABLE_OF = {"entities": ("entities", "entity_states"), "directors": ("directors",),
             "shareholders": ("shareholders",), "addresses": ("registered_offices",),
             "insolvencies": ("insolvencies",), "villages": ("villages",)}
@@ -337,8 +337,9 @@ def read_package(package, only=None, entities=None, loaded_at: str = None) -> Re
     an insolvency line with no NZBN, or a village with no number, is set aside.
 
     `package` may be a list: the latest is the one read. A line keeps the key the first package that lists it gave, so a
-    key does not move from month to month; a line an earlier package lists and the latest does not as it was (a village's
-    changed line, an appointment whose dates were filled in or that was taken off) is a catch-log line."""
+    key does not move from month to month. An insolvency line an earlier package lists and the latest does not as it was
+    (its dates filled in, a name corrected, or taken off) stays a row of the last package that lists it, `in_latest` false
+    (Arthur, 2 December 2026); a village's changed line is a catch-log line."""
     earlier = packages_of(package)
     label, data, sha = earlier.pop()
 
@@ -352,7 +353,7 @@ def read_package(package, only=None, entities=None, loaded_at: str = None) -> Re
             for r in got:
                 if only is None or (r.get("nzbn") if part == "insolvencies" else r.get("number")) in only:
                     first.setdefault((part, plain(r)), lab)
-                    last[(part, plain(r))] = (lab, f"{psha}/{r['_place']}")
+                    last[(part, plain(r))] = (lab, f"{psha}/{r['_place']}", psha, dict(r))
     loaded_at = loaded_at or dt.datetime.now().astimezone().isoformat(timespec="seconds")
     out = Result(header={"files": [label]})
     b = {"document": sha, "page": 1, "read_from": "text", "reader": READER, "profile": PACKAGE_PROFILE,
@@ -389,8 +390,21 @@ def read_package(package, only=None, entities=None, loaded_at: str = None) -> Re
                 out.counts[f"{part}.no_entity"] = out.counts.get(f"{part}.no_entity", 0) + 1
             key = f"{ek}/insolvency/{short(content)}" if part == "insolvencies" else ek
             out.rows[table].append({"key": key, **b, "place": place,
-                                    "filed": {"entity_key": ek, **r, "source_note": note}})
+                                    "filed": {"entity_key": ek, **r, "source_note": note,
+                                              **({"in_latest": True} if part == "insolvencies" else {})}})
             made += 1
+        for p in [p for p in last if p[0] == part == "insolvencies"]:
+            lab, item, psha, r = last[p]
+            place, note = r.pop("_place"), r.pop("_note")
+            r.pop("_doc", None)
+            ek = entity_key("companies", r.get("nzbn"), None)
+            if ek is None:
+                continue                        # stays a catch-log line
+            del last[p]
+            content = json.dumps({**r, "last_file": first[p]}, sort_keys=True, default=str)
+            out.rows[table].append({"key": f"{ek}/insolvency/{short(content)}", **b, "document": psha, "place": place,
+                                    "filed": {"entity_key": ek, **r, "last_file": lab, "in_latest": False, "source_note": note}})
+            out.counts["insolvencies.not_in_latest"] = out.counts.get("insolvencies.not_in_latest", 0) + 1
         if len({x["key"] for x in out.rows[table]}) != len(out.rows[table]):
             raise AssertionError(f"companies {table}: two rows share a key")
         n = made + aside
@@ -398,7 +412,7 @@ def read_package(package, only=None, entities=None, loaded_at: str = None) -> Re
         if n != wanted:
             raise AssertionError(f"companies {part} does not reconcile: {len(got)} lines, {made} rows, {aside} set aside")
         out.counts.update({f"{part}.lines": n, table: made, f"{part}.set_aside": aside})
-    for (part, _), (lab, item) in sorted(last.items(), key=lambda kv: kv[1]):
+    for (part, _), (lab, item, _, _) in sorted(last.items(), key=lambda kv: kv[1][:2]):
         out.set_aside.append((item, part, f"listed in {lab}, not in {label} as it was", 1))
-    out.counts["not_in_the_latest"] = len(last)
+    out.counts["not_in_the_latest"] = len(last) + out.counts.get("insolvencies.not_in_latest", 0)
     return out

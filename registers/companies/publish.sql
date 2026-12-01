@@ -40,8 +40,8 @@ FROM companies.registered_offices;
 CREATE OR REPLACE VIEW pub.company_insolvencies AS
 SELECT key, entity_key, nzbn, entity_name, insolvency_type, started_on, appointment_type, appointee_first_name,
        appointee_middle_names, appointee_last_name, appointee, organisation, appointed_on, vacated_on,
-       vacated_on IS NULL AS in_office, resolution_of_solvency, last_file, source_note,
-       document, page, place, read_from, reader, profile, profile_version, loaded_at
+       vacated_on IS NULL AND in_latest AS in_office, resolution_of_solvency, last_file, source_note,
+       document, page, place, read_from, reader, profile, profile_version, loaded_at, in_latest
 FROM companies.insolvencies;
 
 -- each retirement village with its operator (its company row where exactly one company carries the operator's number)

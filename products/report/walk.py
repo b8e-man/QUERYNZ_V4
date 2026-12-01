@@ -666,8 +666,9 @@ def company_failures(conn, keys: list) -> dict:
     # the companies file's insolvency appointments (2 November 2026): its earliest that follows no resolution of solvency, where the
     # Gazette gave none, or where the file's is earlier
     iv = cat.BY_NAME["company_insolvencies"]
-    for n in db.rows(conn, f"select distinct on (entity_key) entity_key, {iv.key_col} as key, appointed_on from pub.company_insolvencies "
-                           f"where entity_key = any(%s) and not coalesce(resolution_of_solvency, false) order by entity_key, appointed_on",
+    for n in db.rows(conn, f"select distinct on (entity_key) entity_key, {iv.key_col} as key, appointed_on from pub.company_insolvencies v "
+                           f"where entity_key = any(%s) and not coalesce(resolution_of_solvency, false) "
+                           f"and coalesce((to_jsonb(v)->>'in_latest')::boolean, true) order by entity_key, appointed_on",
                      (keys,)):
         f = out.setdefault(str(n["entity_key"]), {"status": None})
         on = str(n["appointed_on"]) if n.get("appointed_on") else None

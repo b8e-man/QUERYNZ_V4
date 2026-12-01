@@ -79,7 +79,7 @@ PROPOSED = os.path.join(HERE, "profile-proposed.jsonl")
 SOURCE = "companies"
 API_NOTE = "the NZBN register's entity detail, as it answered"
 PROFILE = "nzbn-entity-detail-any-kind"
-READER = "registers.companies.monitor 8"
+READER = "registers.companies.monitor 9"
 JOB = "qv4-companies-monitor"
 HISTORY_JOB = "qv4-companies-history"
 NZ = ZoneInfo("Pacific/Auckland")
@@ -147,6 +147,7 @@ class ChangeSearch:
     first_page: int = 0
     time_format: str = "%Y-%m-%dT%H:%M:%S"       # New Zealand local, with no zone (a day asked for came back as that day)
     fixed: tuple = ()            # the parameters that never change
+    ordered: bool = False        # the list is asked for in the order of the numbers
     entry_time_key: str = ""     # the entry's own time: a company is listed once for each time it changed
 
 
@@ -158,13 +159,17 @@ CHANGE_KINDS = ("ENTITY_NAME", "ENTITY_STATUS", "ADDRESSES_REGISTERED", "COMPANY
 #: on since 1 December 2026 (rulings 186 and 190)
 CHANGE_SEARCH = ChangeSearch(path="/entities/changes", from_param="date-time-from", to_param="date-time-to", page_param="page",
                              size_param="page-size", page_size=100, items_key="items", nzbn_key="nzbn", total_key="totalItems",
-                             entry_time_key="changeDateTime",
+                             entry_time_key="changeDateTime", ordered=True,
                              fixed=(("change-event-type", ",".join(CHANGE_KINDS)), ("sort-by", "NZBN"), ("sort-order", "ASC")))
 SEARCH_MAX_PAGES = 60
 #: the interface caps a list's stated total (10,000 for the sole traders, the old estate, 19 September 2026): a total that
 #: reaches it may be short of the truth, so that search is not complete
 SEARCH_CAP = 10000
-SEARCH_OVERLAP = dt.timedelta(days=1)    # each search begins this long before the last one's end
+SEARCH_OVERLAP = dt.timedelta(hours=2)   # each search begins this long before the last one's end
+SEARCH_FIRST = dt.timedelta(days=1)      # the first search ever begins this long ago
+#: one search's longest period: a day lists about 3,000 entries (1 December 2026), so a longer one would pass the page cap.
+#: A gap is caught up a period a night
+SEARCH_SPAN = dt.timedelta(hours=36)
 SEARCH_LONGEST = dt.timedelta(days=7)    # a longer gap is not searched: the chain starts again and the schedule holds
 #: a watched company is asked this often whatever the searches say (or at its own interval where that is longer), so a
 #: change a search missed is found
@@ -329,8 +334,10 @@ def search_url(cs: ChangeSearch, start: dt.datetime, end: dt.datetime, page: int
 
 def search(cs: ChangeSearch, start: dt.datetime, end: dt.datetime, stop_why, **kw) -> dict:
     """The numbers changed in the period, page by page: {pages, listed (a set), outcome, reason}. Only the numbers are
-    read; the listing is not landed. `complete` only when the pages held as many as the interface's own total says."""
-    seen, entries, read, pages, changed = set(), set(), 0, 0, {}
+    read; the listing is not landed. `complete` only when the pages held as many as the interface's own total says, the total
+    did not move between pages and the numbers came in order across them: an entry repeated at a page's edge then hides
+    only another of the same company's (the list is sorted by number alone), never a company."""
+    seen, entries, read, pages, changed, stated, order, last, doubt = set(), set(), 0, 0, {}, None, True, "", ""
 
     def out(outcome, reason=""):
         return {"pages": pages, "listed": seen, "changed": changed, "outcome": outcome, "reason": reason}
@@ -356,6 +363,10 @@ def search(cs: ChangeSearch, start: dt.datetime, end: dt.datetime, stop_why, **k
         if any(nzbn_ok(n) != n for n in numbers):
             return out("unavailable", "an entry with no NZBN")
         read += len(numbers)
+        order = order and (not numbers or numbers == sorted(numbers) and (not last or last <= numbers[0]))
+        last = numbers[-1] if numbers else last
+        doubt = doubt or ("the total moved between pages" if stated not in (None, total) else "")
+        stated = total
         seen.update(numbers)
         entries.update(zip(numbers, times, kinds))
         for n, t in zip(numbers, times):
@@ -369,10 +380,13 @@ def search(cs: ChangeSearch, start: dt.datetime, end: dt.datetime, stop_why, **k
             return out("cut short", f"the stated total {total} is at the interface's cap")
         if total == 0 and not numbers:
             return out("empty", "no entity listed on the whole register: not believed")
-        if len(entries) < read or read > total or not numbers:      # the same entry twice: the list moved between its pages
-            return out("cut short", f"{len(entries)} of {total} listed, the pages repeat or end early")
+        if read > total or not numbers:
+            return out("cut short", f"{len(entries)} of {total} listed, the pages end early or run over")
         if read == total:
-            return out("complete")
+            # a repeat with no order to show it harmless, or a list that moved: read to its end and not trusted whole
+            if len(entries) < read and not (cs.ordered and order):
+                doubt = doubt or f"{read - len(entries)} repeated entries, the numbers not in order"
+            return out("doubtful", doubt) if doubt else out("complete")
 
 
 def narrow(conn, T, due: list, now: dt.datetime) -> tuple:
@@ -413,23 +427,28 @@ def narrow(conn, T, due: list, now: dt.datetime) -> tuple:
 
 def search_night(conn, T, cs: ChangeSearch, due: list, now, stop_why, **kw) -> tuple:
     """One night's search and what it leaves of the due watches: (to ask, counts, why the night stops or "")."""
-    end = now()
-    prev = conn.execute(f"SELECT max(changed_to) FROM {T.change_searches} WHERE complete").fetchone()[0]
-    start = max((prev or end) - SEARCH_OVERLAP, end - SEARCH_LONGEST)
+    at = now()
+    # a search read to its end, trusted or not: the next begins there (`narrow` believes only the complete)
+    prev = conn.execute(f"SELECT max(changed_to) FROM {T.change_searches} WHERE complete OR outcome LIKE 'doubtful%%'").fetchone()[0]
+    if prev is None:                             # no search has ended: from the first one's own beginning
+        first = conn.execute(f"SELECT min(changed_from) FROM {T.change_searches}").fetchone()[0]
+        prev = (first or at - SEARCH_FIRST) + SEARCH_OVERLAP
+    start = max(prev - SEARCH_OVERLAP, at - SEARCH_LONGEST)
+    end = min(at, start + SEARCH_SPAN)
     got = search(cs, start, end, stop_why, **kw)
     complete = got["outcome"] == "complete"
     watching = {r[0] for r in conn.execute(f"SELECT DISTINCT nzbn FROM {T.watch}").fetchall()}
     sid = conn.execute(
         f"INSERT INTO {T.change_searches} (at, day, changed_from, changed_to, pages, listed, watched, complete, outcome, "
         f"due, asked, skipped, why_asked) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 0, 0, '{{}}') RETURNING id",
-        (end, nz_day(end), start, end, got["pages"], len(got["listed"]), sorted(got["listed"] & watching), complete,
+        (at, nz_day(at), start, end, got["pages"], len(got["listed"]), sorted(got["listed"] & watching), complete,
          got["outcome"] + (f": {got['reason']}" if got["reason"] else ""), len(due))).fetchone()[0]
     conn.execute(CHANGED_DDL.format(t=T.changed_entities))
     with conn.cursor() as cur:
         cur.executemany(f"INSERT INTO {T.changed_entities} AS c (nzbn, changed_at, listed_at) SELECT %s, %s, %s WHERE EXISTS "
                         f"(SELECT 1 FROM {T.entities} e WHERE e.nzbn = %s AND e.register = 'companies') ON CONFLICT (nzbn) DO UPDATE SET "
                         f"changed_at = greatest(c.changed_at, excluded.changed_at), listed_at = excluded.listed_at",
-                        [(n, at, end, n) for n, at in got["changed"].items()])
+                        [(n, t, at, n) for n, t in got["changed"].items()])
     stop = f"a failed read at the change search: {got['reason']}" if got["outcome"] == "refused" else ""
     if stop:
         ask, why = [], {}

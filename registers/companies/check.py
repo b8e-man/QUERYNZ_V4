@@ -85,7 +85,7 @@ PACKAGE_LINES = {
         "entities": 1836011 + 60412 + 35821 + 2926 + 515, "directors": 1171970, "shareholders": 1576400,
         "addresses": 756201 + 60412 + 35821 + 515, "insolvencies": 109947, "villages": 515,
         "package": 232426 + 3718 + 336829 + 351260 + 253998 + 312386 + 65983 + 676128 + 756200 + 996,
-        "vanished": {"entities": 2, "directors": 8884, "shareholders": 15196, "addresses": 11912}},
+        "vanished": {"entities": 2, "directors": 8884, "shareholders": 15196, "addresses": 11912, "insolvencies": 21}},
 }
 _PART_TABLE = {"entities": "entities", "directors": "directors", "shareholders": "shareholders",
                "addresses": "registered_offices", "insolvencies": "insolvencies", "villages": "villages"}
@@ -209,7 +209,7 @@ def package_failed(conn, t) -> tuple:
     for part, tab in [*_PART_TABLE.items(), ("package", None)]:
         rows = 0
         if tab:
-            cond = "last_file = %s" if part in ("insolvencies", "villages") else "in_latest AND last_file = %s"
+            cond = "last_file = %s" if part == "villages" else "in_latest AND last_file = %s"
             rows = conn.execute(f"SELECT count(*) FROM {t(tab)} WHERE {cond}", (latest,)).fetchone()[0]
         aside = conn.execute(f"SELECT coalesce(sum(count), 0) FROM {t('set_aside')} WHERE stage = %s AND "
                              f"starts_with(item, %s) AND reason NOT LIKE '%%is not a real day%%'",

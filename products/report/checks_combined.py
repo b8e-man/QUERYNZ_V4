@@ -255,7 +255,7 @@ def is_insolvency(it) -> bool:
     if it["view"] == "gazette_liquidations":
         return True
     if it["view"] == "company_insolvencies":
-        return not r.get("resolution_of_solvency")
+        return not r.get("resolution_of_solvency") and r.get("in_latest", True)
     return it["view"] == "gazette_company_notices" and r.get("kind") in INSOLVENCY_KINDS and "ceas" not in (r.get("action") or "").lower()
 
 

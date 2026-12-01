@@ -50,18 +50,20 @@ def test_an_entity_changed_twice_keeps_both_states_and_a_body_dropped_is_not_in_
     assert [(i, c) for i, _, w, c in r.set_aside if "already gave" in w] == [(f"{PSHA}/{OCT}", 1)]
 
 
-def test_an_insolvency_line_keeps_its_key_and_one_that_left_is_a_catch_log_line():
+def test_an_insolvency_line_keeps_its_key_and_one_that_left_is_a_row_no_longer_current():
     a = "9429000000001,EXAMPLE LIMITED,05/03/2020,Liquidation,,Pat,,One,05/03/2020,,FIRM,"
     b = "9429000000001,EXAMPLE LIMITED,05/03/2020,Liquidation,,Pat,,Two,05/03/2020,,FIRM,"
     closed = b.replace("05/03/2020,,FIRM", "05/03/2020,01/10/2026,FIRM")
     o, n = _zip({"companies_insolvency.csv": [a, b]}), _zip({"companies_insolvency.csv": [a, closed]})
     before = {x["filed"]["appointee"]: x["key"] for x in read.read_package((OCT, o, PSHA)).rows["insolvencies"]}
     r = read.read_package([(OCT, o, PSHA), (NOV, n, NSHA)])
-    after = {x["filed"]["appointee"]: x for x in r.rows["insolvencies"]}
+    after = {x["filed"]["appointee"]: x for x in r.rows["insolvencies"] if x["filed"]["in_latest"]}
     assert after["Pat One"]["key"] == before["Pat One"] and after["Pat One"]["filed"]["last_file"] == NOV
     assert after["Pat Two"]["key"] != before["Pat Two"] and after["Pat Two"]["document"] == NSHA
-    assert [(i, w) for i, _, w, _ in r.set_aside] == [
-        (f"{PSHA}/companies_insolvency.csv line 3", f"listed in {OCT}, not in {NOV} as it was")]
+    (left,) = [x for x in r.rows["insolvencies"] if not x["filed"]["in_latest"]]
+    assert left["key"] == before["Pat Two"] and (left["document"], left["filed"]["last_file"]) == (PSHA, OCT)
+    assert left["filed"]["vacated_on"] is None and left["place"] == "companies_insolvency.csv line 3"
+    assert r.set_aside == [] and r.counts["not_in_the_latest"] == r.counts["insolvencies.not_in_latest"] == 1
 
 
 def test_the_latest_package_s_private_lines_are_whole_and_an_earlier_one_s_kept_where_it_differs():

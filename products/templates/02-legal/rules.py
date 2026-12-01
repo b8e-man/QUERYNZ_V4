@@ -146,7 +146,8 @@ COMPANY_INSOLVENCY = "company_insolvencies"
 def _liq_view(it) -> bool:
     """An insolvency practitioner's appointment: a Gazette liquidation notice, or an appointment the companies file lists that
     follows no resolution of solvency (a solvent winding-up is no failure)."""
-    return it["view"] == "gazette_liquidations" or (it["view"] == COMPANY_INSOLVENCY and not (it.get("row") or {}).get("resolution_of_solvency"))
+    return it["view"] == "gazette_liquidations" or (it["view"] == COMPANY_INSOLVENCY and not (it.get("row") or {}).get("resolution_of_solvency")
+                                                  and (it.get("row") or {}).get("in_latest", True))
 
 
 def _liq_kind(it) -> str:

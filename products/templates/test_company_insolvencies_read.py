@@ -23,13 +23,14 @@ def by_path(name, path, **bound):
 
 CONTRACT = by_path("qv4_test_contract_insolvencies", os.path.join(REPO, "products", "report", "contract.py"))
 FILE_LIQ = {"view": "company_insolvencies", "row": {"insolvency_type": "Receivership", "resolution_of_solvency": False}}
+LEFT = {"view": "company_insolvencies", "row": {"insolvency_type": "Receivership", "resolution_of_solvency": False, "in_latest": False}}
 SOLVENT = {"view": "company_insolvencies", "row": {"insolvency_type": "Liquidation", "resolution_of_solvency": True}}
 
 
 @pytest.mark.parametrize("folder", FOLDERS, ids=os.path.basename)
 def test_the_template_reads_the_companies_files_appointments_and_never_a_solvent_winding_up(folder):
     mod = by_path(f"qv4_test_rules_{os.path.basename(folder).replace('-', '_')}", os.path.join(folder, "rules.py"), contract=CONTRACT)
-    assert mod._liq_view(FILE_LIQ) and not mod._liq_view(SOLVENT) and mod._liq_view({"view": "gazette_liquidations", "row": {}})
+    assert mod._liq_view(FILE_LIQ) and not mod._liq_view(SOLVENT) and not mod._liq_view(LEFT) and mod._liq_view({"view": "gazette_liquidations", "row": {}})
     assert not mod._liq_view({"view": "gazette_company_notices", "row": {}})
     assert mod._liq_kind(FILE_LIQ) == "receivership (the companies file)"
     with open(os.path.join(folder, "template.toml"), "rb") as f:

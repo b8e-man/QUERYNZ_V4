@@ -496,7 +496,10 @@ def test_the_real_answers_against_the_real_lane_give_the_sample_s_one_change():
             if was:
                 before = replace(held, status=was[1], label=f"the monthly file {was[0]}")
                 earlier += [(n, c[0], c[2], c[3]) for c in M.diff(before, M.state_of_answer(r, sha), r)]
-    assert out == []
+    # the November file (published 2 December 2026) is later than the answers: one company's director and two holdings left it
+    # after 21 October, which the older answer still shows; every other company still agrees with its answer
+    assert sorted(out) == [("9429033434155", k) for k in ("director_appointed", "holding_not_listed", "holding_not_listed",
+                                                          "holding_started", "holding_started")]
     assert earlier == [("9429041764886", "status", "In Liquidation", "Removed")]
 
 
@@ -710,7 +713,29 @@ def test_a_company_that_changed_twice_is_two_entries_and_the_same_entry_twice_is
                         fetch=lambda url, timeout: (*left.pop(0), url), **night["gate"])
     twice = ask(page(3, entry(N1, "09:00"), entry(N1, "10:00")), page(3, entry(N2, "11:00")))
     assert twice["outcome"] == "complete" and twice["listed"] == {N1, N2}
-    assert ask(page(2, entry(N1, "09:00"), entry(N1, "09:00")))["outcome"] == "cut short"
+    # the same entry again at a page's edge hides only another of the same company's where the numbers are in order (1 December
+    # 2026: one repeat stopped the first night at page 12 of 30); out of order, or a total that moved, is read to its end and doubted
+    lo, hi = sorted((N1, N2))
+    edge = ask(page(4, entry(lo, "09:00"), entry(lo, "09:30")), page(4, entry(lo, "09:30"), entry(hi, "11:00")))
+    assert edge["outcome"] == "complete" and edge["listed"] == {lo, hi} and edge["pages"] == 2
+    out = ask(page(4, entry(hi, "09:00"), entry(lo, "09:30")), page(4, entry(lo, "09:30"), entry(hi, "11:00")))
+    assert out["outcome"] == "doubtful" and out["pages"] == 2 and out["listed"] == {lo, hi}
+    assert ask(page(3, entry(lo, "09:00"), entry(lo, "10:00")), page(2, entry(hi, "11:00")))["outcome"] == "cut short"
+    assert ask(page(4, entry(lo, "09:00"), entry(lo, "10:00")), page(3, entry(hi, "11:00")))["outcome"] == "doubtful"
+
+
+def test_a_search_cut_short_is_begun_again_from_its_own_start_and_never_longer_than_a_span(night):
+    _watch(night, N1)
+    T, conn = night["T"], night["conn"]
+    _night(night, _page(5, N2, SOLE), _page(5))                            # ends early
+    first = conn.execute(f"SELECT changed_from FROM {T.change_searches} ORDER BY id DESC LIMIT 1").fetchone()[0]
+    _on(night, 1)
+    _night(night, _page(1, SOLE))
+    start, end = conn.execute(f"SELECT changed_from, changed_to FROM {T.change_searches} ORDER BY id DESC LIMIT 1").fetchone()
+    assert start == first and end == first + M.SEARCH_SPAN < night["clock"]["now"]
+    _on(night, 2)
+    _night(night, _page(1, SOLE))
+    assert conn.execute(f"SELECT changed_from FROM {T.change_searches} ORDER BY id DESC LIMIT 1").fetchone()[0] == end - M.SEARCH_OVERLAP
 
 
 def test_a_changed_company_is_asked_again_before_the_rest_and_only_after_its_change(night):
@@ -759,12 +784,12 @@ def test_a_complete_search_leaves_only_the_changed_watches_to_ask_and_keeps_no_o
     assert entities == [N2] and (out["due"], out["to_ask"], out["unchanged"], out["search_pages"]) == (2, 1, 1, 2)
     assert _searches(night)[-1] == ("complete", True, 2, 3, [N2], 2, 1, 1, {"changed": 1})
     assert "SECRETKEY" not in "".join(asked) and "page=0" in asked[0] and "page=1" in asked[1]
-    assert "from=2026-10-21T23%3A30%3A00&" in asked[0]                     # a day before the last search's end, New Zealand time
+    assert "from=2026-10-22T21%3A30%3A00&" in asked[0]                     # two hours before the last search's end, New Zealand time
 
 
 @pytest.mark.parametrize("pages,outcome", [
     ([_page(0)], "empty"), ([404], "unavailable"), ([{"other": 1}], "unavailable"), ([_page(1, "123")], "unavailable"),
-    ([_page(5, N2, SOLE), _page(5)], "cut short"), ([_page(4, N2, SOLE), _page(4, N2, SOLE)], "cut short"),
+    ([_page(5, N2, SOLE), _page(5)], "cut short"), ([_page(4, N2, SOLE), _page(4, N2, SOLE)], "doubtful"),
     ([_page(M.SEARCH_CAP, N2, SOLE)], "cut short")])
 def test_a_search_that_is_empty_unavailable_or_short_leaves_the_schedule(night, pages, outcome):
     _second_night(night)

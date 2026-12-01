@@ -155,6 +155,7 @@ CREATE TABLE IF NOT EXISTS companies.insolvencies (
     vacated_on       date,                                  -- as filed; empty while in office
     resolution_of_solvency boolean NOT NULL,                -- the file's RESSOLUTION_OF_SOLVENCY = Y
     last_file        text NOT NULL,
+    in_latest        boolean NOT NULL,                      -- false: an earlier package lists it as it is here, the latest does not
     source_note      text NOT NULL,
     document         text NOT NULL CHECK (document ~ '^[0-9a-f]{64}$'),
     page             integer NOT NULL DEFAULT 1,

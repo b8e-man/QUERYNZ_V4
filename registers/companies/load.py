@@ -42,7 +42,7 @@ COLUMNS = {
     # the package-only files (monthly.py, 2 November 2026)
     "insolvencies": ("key", "entity_key", "nzbn", "entity_name", "insolvency_type", "started_on", "appointment_type",
                      "appointee_first_name", "appointee_middle_names", "appointee_last_name", "appointee", "organisation",
-                     "appointed_on", "vacated_on", "resolution_of_solvency", "last_file", "source_note") + _CITE,
+                     "appointed_on", "vacated_on", "resolution_of_solvency", "last_file", "in_latest", "source_note") + _CITE,
     "villages": ("key", "entity_key", "number", "name", "status", "operator_name", "operator_number", "supervisor_name",
                  "supervisor_appointed_on", "last_file", "source_note") + _CITE,
 }
