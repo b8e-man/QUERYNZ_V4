@@ -54,3 +54,9 @@ above, `page` zero-indexed, no page-size limit, no time zone and no call limit s
 `resourceLink`. Not stated: whether `newValue` of ROLES_DIRECTOR carries the `roleAddress` a Role has, how far back the search reaches, or whether
 a director's change of address alone is ROLES_DIRECTOR. No operation returns roles for more than one entity; `/entities/{nzbn}/roles` is one
 entity's, with If-None-Match. `/entities/{nzbn}/filings` lists an entity's filings with attachments. The built search's format was invented and must be rewritten to this.
+
+1 December 2026, ruling 190: one search run with our key (ROLES_DIRECTOR, 10 November, page 0, size 20): HTTP 200 in 0.7 s, landed `de696a36cbf2f72e…`.
+`totalItems` 351 for the day, so 18 pages of 20. `newValue` is a JSON list, every director of the company as it then stood: `id`, `name`, `status`, `role`,
+`appointmentDate`, `ceasedDate` (117 of 184 entries). **No address field in any of the 184.** `changeDateTime` is NZ time (+13:00). So the search covers
+8 days before 18 November's date as of now; how far back is not tested. It gives who and when, not addresses; the lookups stay the only source of
+those. The backfill was paused for it (row 9411 cancelled, 9420 queued).
