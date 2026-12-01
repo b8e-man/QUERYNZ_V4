@@ -25,3 +25,5 @@ should pick which watched entities to ask, or replace the watch schedule, is
 a design question for Arthur (step 5.5 names Fable for the monitoring design).
 The change search would cut the calls a watch costs to the entities that
 changed.
+
+1 December 2026, Arthur: "yes" (ruling 186): the change search picks which watched companies are asked. The position page first, then the build.

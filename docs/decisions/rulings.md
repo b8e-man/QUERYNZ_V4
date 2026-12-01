@@ -1643,3 +1643,8 @@ sent again before the bucket's 45 days, not read again. Tables stay whole on Sun
 185. Arthur, 1 December: the 49 interests the frozen site shows under another member: "fix". An emergency fix (hard
 limit 19); the exact change goes to him before it is made. He also named today's Companies Office download and an
 earlier one in his Downloads folder.
+
+186. Arthur, 1 December, "yes yes yes" to three: (A) load the Companies Office packages of October and November 2026 in
+his Downloads, stored, the shareholder addresses kept private; (B) the misfiled interests in the old table put under
+the member this lane reads, the old values saved first and the pages that change listed to him before anything goes
+public; (C) the register's change search picks which watched companies are asked, the one-page position first.
