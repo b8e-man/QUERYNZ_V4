@@ -35,3 +35,5 @@ Arthur's: confirm the overclock is off; `btrfs scrub` the root filesystem
 (reads every block against its checksum; root); run the old estate's own
 checks, or `pg_amcheck`, over the relations named in the journal; reset the
 device statistics after the scrub so a new failure shows as one.
+
+2 December 2026: Arthur ran `btrfs scrub start -B /` on node2 (07:15, 11 min, 1.30 TiB): no errors found. The journal of 29 October has since rotated away, so the seven old relations' names are lost; the check of the old databases covers them whole instead. None of the four databases has the amcheck extension (installing it would change the old databases), so the proposed check is a read-only `pg_dump` to nowhere of each old database on node2's standby: with data checksums on, every table page is checked as it is read. checksum_failures is 0 for every database on the primary since its start on 25 November.
