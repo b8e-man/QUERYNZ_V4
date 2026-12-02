@@ -52,7 +52,7 @@ from support import profiles
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROPOSED = os.path.join(HERE, "profiles-proposed.jsonl")
-READER = "registers.grants.read 5"   # 5: check.py changed beside it (30 Nov 2026); 4: the Department's own funds' records of grants (25 Nov 2026); 3: six society layouts
+READER = "registers.grants.read 6"   # 6: a record's footnotes by their marks ('**3 year multi-year grant', 3 December 2026); 5: check.py changed beside it (30 Nov 2026); 4: the Department's own funds' records of grants (25 Nov 2026); 3: six society layouts
 #   3 (25 November): society.py's READER moved (its check.py dependency); no reading changed
 DIA_CSV = "dia-class4-grants-csv"
 LOTTERY_PAGE = "lottery-record-of-grants-page"
@@ -237,11 +237,19 @@ def recognise(data: bytes):
         r = profile(slug)["recognise"]
         if not any(re.search(r["heading_pattern"], h, re.I) for h in hs):
             continue
-        for t in tables:
-            rows = _ROW.findall(t)
-            if rows and [text_of(c[1]) for c in _CELL.findall(rows[0])] == r["table_head"]:
-                return slug
+        if any(head_of(t) in table_heads(r) for t in tables):
+            return slug
     return None
+
+
+def table_heads(r: dict) -> list:
+    """The table heads a profile's `recognise` accepts: `table_heads` (version 2 on), or its one `table_head`."""
+    return r.get("table_heads") or [r["table_head"]]
+
+
+def head_of(table: str) -> list:
+    rows = _ROW.findall(table)
+    return [text_of(c[1]) for c in _CELL.findall(rows[0])] if rows else []
 
 
 # ── the Department's national file ────────────────────────────────────────────
@@ -408,7 +416,31 @@ def heading_parts(heading: str) -> tuple:
 
 
 #: a trailing full stop is the publisher's slip ('$60,000.', the Capability Fund's 2024 sector leadership record)
-_MONEY = re.compile(r"^\$\s?(?P<n>\d{1,3}(?:,\d{3})*(?:\.\d{2})?|\d+(?:\.\d{2})?)\s*(?P<star>\*?)\.?$")
+#: one asterisk or more: each count of marks is its own footnote ('*2 year multi-year grant', '**3 year multi-year grant',
+#: the 2026/27 round 1 records; 33 grants were set aside as "not a dollar figure" until 3 December 2026)
+_MONEY = re.compile(r"^\$\s?(?P<n>\d{1,3}(?:,\d{3})*(?:\.\d{2})?|\d+(?:\.\d{2})?)\s*(?P<star>\**)\.?$")
+_FOOTNOTE = re.compile(r"(?P<marks>\*+)\s*[^*]+")
+#: marks printed on the name instead of the amount (the 2026/27 Canterbury, Kaikōura and Chatham Islands record)
+_NAME_MARKS = re.compile(r"\s*(?P<star>\*+)$")
+
+
+def footnotes(after_table: str) -> dict:
+    """{marks: the footnote as printed} from the paragraphs that follow a record's table, each starting with asterisks:
+    '<p>*2 year multi-year grant </p><p>**3 year multi-year grant </p>' -> {'*': '*2 year multi-year grant',
+    '**': '**3 year multi-year grant'}; one paragraph may carry several ('* 2 year … ** 3 year …'). The first paragraph
+    that does not start with one ends them."""
+    out = {}
+    rest = after_table
+    while True:
+        m = re.match(r"\s*<p\b[^>]*>(.*?)</p>", rest, re.S | re.I)
+        if not m:
+            return out
+        note = text_of(m.group(1))
+        if not note.startswith("*"):
+            return out
+        for f in _FOOTNOTE.finditer(note):
+            out.setdefault(f.group("marks"), f.group(0).strip())
+        rest = rest[m.end():]
 
 
 def fund_heading_parts(heading: str) -> tuple:
@@ -442,21 +474,24 @@ def read_lottery_page(data: bytes, sha: str, only=None, slug: str = LOTTERY_PAGE
     if int(period[:4]) < WINDOW_FROM:
         out.notes["a record before the window (ruling 71), not read"] += 1
         return out
-    table = next(t for t in _TABLE.findall(page)
-                 if [text_of(c[1]) for c in _CELL.findall(_ROW.findall(t)[0])] == r["table_head"])
-    after = re.match(r"\s*<p\b[^>]*>(.*?)</p>", page[page.find(table) + len(table):], re.S | re.I)
-    footnote = text_of(after.group(1)) if after else ""
-    multi_year_note = footnote if footnote.startswith("*") else None
+    table = next(t for t in _TABLE.findall(page) if head_of(t) in table_heads(r))
+    head = head_of(table)
+    notes_by_marks = footnotes(page[page.find(table) + len(table):])
     rows = _ROW.findall(table)[1:]
     out.records = len(rows)
     for i, row in enumerate(rows, 1):
         cells = [text_of(c[1]) for c in _CELL.findall(row)]
         place = f"table row {i}"
-        if len(cells) != 2:
+        if len(cells) != len(head):
             out.set_aside.append({"document": sha, "place": place, "stage": "read",
-                                  "reason": f"{len(cells)} cells, not 2"})
+                                  "reason": f"{len(cells)} cells, not {len(head)}"})
             continue
-        name, amt = cells
+        name, amt = cells[0], cells[1]
+        purpose = cells[head.index("Purpose")] or None if "Purpose" in head else None
+        on_name = _NAME_MARKS.search(name)
+        if on_name:                       # the marks are the footnote's, not the name's: the name is kept without them
+            name = name[:on_name.start()]
+            out.notes["marks printed on the name"] += 1
         if re.fullmatch(r"(?i)total", name):
             out.stated["total"] = amt
             out.notes["the table's own total row"] += 1
@@ -467,8 +502,9 @@ def read_lottery_page(data: bytes, sha: str, only=None, slug: str = LOTTERY_PAGE
             out.set_aside.append({"document": sha, "place": place, "stage": "read",
                                   "reason": "no name" if not name else "the amount is not a dollar figure"})
             continue
-        if mm.group("star") and not multi_year_note:
-            out.notes["an asterisk with no footnote on the page"] += 1
+        star = mm.group("star") or (on_name.group("star") if on_name else "")
+        if star and star not in notes_by_marks:
+            out.notes[f"{star}: marks with no footnote on the page"] += 1
         out.grants.append({
             "key": f"grants/{'lottery' if slug == LOTTERY_PAGE else 'dia-fund'}/{sha[:16]}/{i}",
             "publisher_key": DIA, "grantor_key": LOTTERY if slug == LOTTERY_PAGE else DIA,
@@ -480,8 +516,8 @@ def read_lottery_page(data: bytes, sha: str, only=None, slug: str = LOTTERY_PAGE
             "status": "Accepted",
             "amount_requested_as_published": None, "amount_granted_as_published": amt,
             "amount_nzd": float(mm.group("n").replace(",", "")),
-            "multi_year": (multi_year_note or "asterisk") if mm.group("star") else None,
-            "purpose_as_published": None, "category_1": None, "category_2": None,
+            "multi_year": notes_by_marks.get(star, star) if star else None,
+            "purpose_as_published": purpose, "category_1": None, "category_2": None,
             "decided_on": None, "decided_on_as_published": None,
             "period": period, "round": rnd,
             "is_refund": None, "refunded_on": None, "refunded_on_as_published": None,

@@ -21,7 +21,7 @@ import re
 
 from registers.grants import pdftable, read
 
-READER = "registers.grants.society 5"   # 5: check.py changed beside it (calendar-year periods only, 30 Nov 2026); 4: read.py changed beside it (the Department's funds, 25 Nov 2026); 14-15 November 2026: six layouts; the private columns kept;
+READER = "registers.grants.society 6"   # 6: read.py, capture.py and check.py changed beside it (record footnotes, the copy's records seeded, one light per funder, 3 Dec 2026); 5: check.py changed beside it (calendar-year periods only, 30 Nov 2026); 4: read.py changed beside it (the Department's funds, 25 Nov 2026); 14-15 November 2026: six layouts; the private columns kept;
 #   3 (25 November): check.py, whose STREET flags the private values, changed (the private count); the reading did not
 MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov",
                                       "dec"), 1)}

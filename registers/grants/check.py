@@ -33,7 +33,7 @@ import os
 import sys
 import urllib.parse
 
-from registers.grants import capture, read
+from registers.grants import capture, coverage, read
 from support import db
 
 SCHEMA = "grants"
@@ -210,10 +210,16 @@ def outside(conn, schema: str = SCHEMA, read_bytes=None, today: dt.date = None) 
         problems.append(f"the national file's newest decision is {newest}: stale")
     per_year = dict(conn.execute(f"SELECT period, count(*) FROM {T('grants')} WHERE profile = %s GROUP BY period "
                                  "ORDER BY period", (read.DIA_CSV,)).fetchall())
+    # one light per funder (the grants plan, 3 December 2026): its newest period held against the one due by today
+    rows = conn.execute(f"SELECT grantor_key, grantor_as_published, committee, profile, period, count(*) "
+                        f"FROM {T('grants')} GROUP BY 1, 2, 3, 4, 5").fetchall()
+    lights = coverage.funders(rows, today, {k: v[0] for k, v in read.SOCIETIES.items() if v[2]})
+    problems += coverage.problems(lights)
     return {"ok": not problems, "problems": problems, "files": len(files), "records_of_grants": len(pages),
             "file_records": sum(d[4] for d in files), "grants_by_year": per_year, "newest_decision": newest,
             "societies_listed": len(listed), "societies_with_grants": len(with_grants),
-            "society_lists": society_figures}
+            "society_lists": society_figures,
+            "funders": [{k: x[k] for k in ("funder", "light", "newest", "expected", "by_year", "why")} for x in lights]}
 
 
 #: an address that names a society's file as something other than a list of grants decided: a refund list, a form,

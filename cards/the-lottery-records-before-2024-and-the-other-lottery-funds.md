@@ -37,3 +37,11 @@ Three things to watch as the walk goes on:
 What the walk must show, by the time this card closes: `grants.capture_docs` holding pages recognised as
 `lottery-record-of-grants-page` for every Lottery committee and round from 2017/18 on that the site carries, each
 read with its printed total equal to its rows; the copyright page landed; and the frontier asked to the end.
+
+**3 December 2026 (grants plan, `docs/research/grants-plan-2026-12-03.md`).** The crawl is the provider's (5
+November split). Its copy holds the seven 2026/27 round 1 records only: Community Matters keeps the current year.
+Read now: 1,019 grants once released (the double-asterisk marks, the Canterbury heading, the copy's records
+seeded into the walk). The earlier years are section 1 of the ask `estate-grants-makers@2026-12-03` (Internet
+Archive copies, the catalogue's Lottery files, the annual reports); the 2023 Capability Fund pages are read
+(profile version 2). Closes when every committee and round from the oldest year the provider finds is read,
+each record's rows equal to what it prints, and the copyright page landed. The per-funder light holds it.

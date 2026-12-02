@@ -181,8 +181,8 @@
    "registers/grants/read.py",
    "registers/grants/society.py"
   ],
-  "reader": "registers.grants.read 5",
-  "sha256": "c2d281acbdc8e6b244d51720aef1d0a94ec3ccff7305ca9c9891d465c99d18aa"
+  "reader": "registers.grants.read 6",
+  "sha256": "e40194c2bdb4240e57224b5eca1a0bdedf921cc8b0c43d537aa8149ef9bffb34"
  },
  "registers/grants/society.py": {
   "files": [
@@ -191,8 +191,8 @@
    "registers/grants/read.py",
    "registers/grants/society.py"
   ],
-  "reader": "registers.grants.society 5",
-  "sha256": "8bbc9a8c198d2e88f08eb70cc415de1872140d173cf8e2ef10b6dd076731e245"
+  "reader": "registers.grants.society 6",
+  "sha256": "88aefbd9730bbfaae9a49093d64522fbfa4f1a9704816da3680946bf428749a8"
  },
  "registers/hansard/model_read.py": {
   "files": [

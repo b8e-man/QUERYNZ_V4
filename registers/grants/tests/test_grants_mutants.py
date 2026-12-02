@@ -31,11 +31,17 @@ READ_MUTANTS = {
                                                           'return "organisation (by its name)"'),
     "the header not compared": ('if _first_line(data) == profile(DIA_CSV)["recognise"]["header_exact"]:',
                                 'if data[:12] == b"Society_Name":'),
-    "the asterisk ignored": ('"multi_year": (multi_year_note or "asterisk") if mm.group("star") else None',
+    "the asterisk ignored": ('"multi_year": notes_by_marks.get(star, star) if star else None',
                              '"multi_year": None'),
+    "two asterisks not a dollar figure": ('(?P<star>\\**)', '(?P<star>\\*?)'),
+    "only the first footnote paragraph read": ('        rest = rest[m.end():]', '        return out'),
+    "only the first footnote of a paragraph read": ('        for f in _FOOTNOTE.finditer(note):',
+                                                    '        for f in list(_FOOTNOTE.finditer(note))[:1]:'),
+    "marks on a name kept in the name": ('            name = name[:on_name.start()]\n', ''),
+    "the purpose column not read": ('"purpose_as_published": purpose,', '"purpose_as_published": None,'),
     "a Total row read as a grant": ('if re.fullmatch(r"(?i)total", name):', 'if False:'),
     "the round not read": ('r = _ROUND.search(heading)', 'r = None'),
-    "a wrong-width row read": ('if len(cells) != 2:', 'if len(cells) < 2:'),
+    "a wrong-width row read": ('if len(cells) != len(head):', 'if len(cells) < 2:'),
 }
 
 
