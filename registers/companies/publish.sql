@@ -44,6 +44,23 @@ FROM (SELECT entity_key, last_file, parcel, max(shares) AS shares, count(*) AS h
       GROUP BY entity_key, last_file, parcel) a
 GROUP BY entity_key, last_file;
 
+-- each monthly file the lane holds, its cut and the rows it lists: a change between two files is dated between their
+-- cuts (card the-companies-lane-publishes-no-list-of-its-monthly-files)
+CREATE OR REPLACE VIEW pub.company_files AS
+SELECT file, package, document, cut, cut_basis, received_at, entities, directors, shareholders
+FROM companies.monthly_files;
+
+-- how far the past roles reach: the registered companies (the five company types, live in the latest file) the
+-- register's interface has answered, each answer listing every role with its start and end (monitor.run_history);
+-- `failed`: those asked whose every call failed. The board's companies light reads it (checks/source_lights.py)
+CREATE OR REPLACE VIEW pub.company_history_coverage AS
+SELECT count(*) FILTER (WHERE a.answered) AS answered, count(*) AS registered,
+       count(*) FILTER (WHERE NOT a.answered) AS failed
+FROM companies.entities e
+LEFT JOIN (SELECT nzbn, bool_or(status = 200) AS answered FROM companies.calls GROUP BY nzbn) a ON a.nzbn = e.nzbn
+WHERE e.register = 'companies' AND e.in_latest AND e.status <> 'Removed'
+  AND e.entity_type IN ('LTD', 'UNLTD', 'COOP', 'ASIC', 'NON_ASIC');
+
 CREATE OR REPLACE VIEW pub.company_addresses AS
 SELECT key, entity_key, register, 'registered office'::text AS kind, started_on, care_of, line_1, line_2, line_3,
        line_4, postcode, country, in_latest, last_file, source_note,

@@ -320,6 +320,14 @@ def test_a_short_count_is_orange(registry):
     assert light(f, "x") == "green"
 
 
+def test_the_companies_light_counts_the_registered_companies_whose_past_roles_are_held():
+    """3 December 2026: the light was green while 98% of registered companies had no past roles held."""
+    assert REAL_LANES["companies"].coverage == "companies_history"
+    q, words = sl.COVERAGE["companies_history"]
+    assert "pub.company_history_coverage" in q and words == "registered companies with their past roles from the register"
+    assert sl.re.findall(r"\bpub\.\w+", q) == ["pub.company_history_coverage"]    # what gather checks is published
+
+
 def test_a_declared_gap_is_orange(registry):
     f = good_facts(registry)
     f["gaps"] = [{"register": "x", "reason": "half the back catalogue", "since": "2026-11-04", "source": "s"}]

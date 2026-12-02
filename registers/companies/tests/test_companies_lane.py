@@ -257,3 +257,14 @@ def test_the_outside_check_measures_the_lane_s_own_table(filled):
     from registers.companies import load as L
     f = check.measure(filled["conn"], L.table(filled["schema"], "entities", True))
     assert f["cut"] >= "2026-07-01" and f["quarters"] and f["months"]
+
+
+def test_each_monthly_file_is_listed_with_its_cut_and_its_rows(filled):
+    """3 December 2026 (card the-companies-lane-publishes-no-list-of-its-monthly-files)."""
+    from registers.companies import capture
+    rows = filled["conn"].execute(f"SELECT file, document, cut, cut_basis, entities, directors FROM "
+                                  f"{filled['schema']}.companies_monthly_files ORDER BY file").fetchall()
+    assert [r[0] for r in rows] == list(capture.FILES)
+    for file, document, cut, basis, entities, directors in rows:
+        assert document == capture.EXPORTS["entities"][1] and "not stated" in basis
+        assert cut is not None and cut.isoformat() <= f"{file[-7:]}-31" and entities

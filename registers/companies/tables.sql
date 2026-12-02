@@ -209,6 +209,21 @@ CREATE TABLE IF NOT EXISTS companies.files (
     PRIMARY KEY (document, name)
 );
 
+-- each monthly file the lane holds (3 December 2026, card the-companies-lane-publishes-no-list-of-its-monthly-files):
+-- its label, the document it is read from, its cut (a package's CSVs' own date; for the two files only the old
+-- estate's export carries, the latest registration day the file holds), and the rows the file lists
+CREATE TABLE IF NOT EXISTS companies.monthly_files (
+    file          text PRIMARY KEY,                         -- companies-YYYY-MM
+    package       text NOT NULL,                            -- the zip's name, or the export's
+    document      text NOT NULL CHECK (document ~ '^[0-9a-f]{64}$'),
+    cut           date,
+    cut_basis     text NOT NULL,
+    received_at   timestamptz,
+    entities      integer,
+    directors     integer,
+    shareholders  integer
+);
+
 -- the catch log: one line for every item the lane could not take to a row, and every count the old loader lost
 CREATE TABLE IF NOT EXISTS companies.set_aside (
     item       text NOT NULL,                               -- <export sha>/line <n>, or <export sha>/<file>

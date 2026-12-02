@@ -63,6 +63,7 @@ import dataclasses
 import datetime as dt
 import json
 import os
+import re
 import sys
 import tomllib
 import zoneinfo
@@ -144,7 +145,8 @@ LANES = {
     "ministers_diaries": Lane(update=(MCP_PULL, "qv4-ministers-diaries-load"), corpora=("parliament-diaries",)),
     "expenses": Lane(note=MERGE_GATE),
     "companies": Lane(update=("qv4-companies-monitor", "qv4-companies-history"),
-                      hosts=("companiesoffice.govt.nz", "api.business.govt.nz"), positions=("nzbn-register-entities",)),
+                      hosts=("companiesoffice.govt.nz", "api.business.govt.nz"), positions=("nzbn-register-entities",),
+                      coverage="companies_history"),
     "societies": Lane(update=("qv4-societies-capture",), hosts=("api.business.govt.nz",)),
     "charities": Lane(update=("qv4-charities-capture", "qv4-charities-load"), hosts=("www.odata.charities.govt.nz",),
                       positions=("charities-register",),
@@ -230,6 +232,10 @@ LANES = {
 COVERAGE = {
     "local_elections": ("SELECT coalesce(sum(files_held), 0), coalesce(sum(returns_listed), 0), coalesce(sum(files_failed), 0) "
                         "FROM pub.local_election_returns_coverage", "return files held"),
+    # the past roles (3 December 2026, docs/research/companies-plan-2026-12-03.md): the monthly files list current roles
+    # only, so a registered company's earlier directors are held once the register's interface has answered for it
+    "companies_history": ("SELECT answered, registered, failed FROM pub.company_history_coverage",
+                          "registered companies with their past roles from the register"),
 }
 
 
@@ -1062,7 +1068,9 @@ def gather(conn, schema: str = "scheduler") -> dict:
         for view, cond in lane.waiting:
             n = conn.execute(f"SELECT count(*) FROM pub.{view} WHERE {cond}").fetchone()[0]
             facts["waiting"][register] = facts["waiting"].get(register, 0) + int(n)
-        if lane.coverage:
+        if lane.coverage and all(conn.execute("SELECT to_regclass(%s) IS NOT NULL", (v,)).fetchone()[0]
+                                 for v in re.findall(r"\bpub\.\w+", COVERAGE[lane.coverage][0])):
+            # a view its lane has not published yet counts nothing (a release before the lane's load)
             facts["coverage"][register] = tuple(int(x) for x in conn.execute(COVERAGE[lane.coverage][0]).fetchone())
     facts["gaps"] = gaps()
     from support.mcpsource import freshness
