@@ -122,8 +122,8 @@
    "registers/courts/pieces.py",
    "registers/courts/read.py"
   ],
-  "reader": "registers.courts.model_read 3",
-  "sha256": "87b8ab5265cb49558354e83092a08f2e422d7defadca9e75ec90558e2a9c9d10"
+  "reader": "registers.courts.model_read 4",
+  "sha256": "af8e9627af8ddaa3e518fd99a7fc885232457a09030de2994cd07507cffcf16e"
  },
  "registers/courts/read.py": {
   "files": [
@@ -134,8 +134,8 @@
    "registers/courts/pieces.py",
    "registers/courts/read.py"
   ],
-  "reader": "registers.courts.read 3",
-  "sha256": "cc048f6a678ca07e86585458d5e84c421c79254a0af595a3286cac704e5fd510"
+  "reader": "registers.courts.read 4",
+  "sha256": "0e23e7486b89a729527df3159fd933b6e16c5b40146c85071e0a38841ab99718"
  },
  "registers/disclosures/read.py": {
   "files": [

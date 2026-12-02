@@ -270,3 +270,42 @@ def test_a_person_in_two_parts_keeps_the_details_both_parts_print():
     a = MR._details([{"kind": "age", "value": "40"}])
     b = MR._details(a + [{"kind": "address", "value": "2 Invented Street"}, {"kind": "age", "value": "40"}])
     assert [(d["kind"], d["value"]) for d in b] == [("age", "40"), ("address", "2 Invented Street")]
+
+
+def test_the_names_check_asks_only_the_sighted_names_the_reading_left_out_and_is_stored_apart():
+    """Arthur, 2 December 2026: keep Flash-Next and add the after-question."""
+    reading = {"people": [{"name": "Justice Example Judge", "kind": "person", "role": "judge"}, {"name": "Sample Holdings Limited", "kind": "body", "role": "company"}]}
+    sightings = [("example judge", "Example Judge", "person"), ("sample holdings limited", "SAMPLE HOLDINGS LIMITED", "organisation"),
+                 ("other person", "Other Person", "person"), ("other person", "OTHER PERSON", "person"),
+                 ("onlyone", "Onlyone", "person"), ("some place", "Some Place", "place"), ("third body trust", "Third Body Trust", "organisation")]
+    assert M.unlisted(reading["people"], sightings) == [("Other Person", "person"), ("Third Body Trust", "organisation")]
+    texts = {1: "IN THE SUPREME COURT", 2: "Other Person gave evidence. The Third Body Trust is a phrase here."}
+    calls = []
+    answer = json.dumps({"names": [{"n": 0, "is": "person", "role": "witness", "role_text": "witness"}, {"n": 1, "is": "neither"},
+                                   {"n": 7, "is": "person"}]})
+    with tempfile.TemporaryDirectory() as td:
+        store = rd.Store(td)
+        got = M.check_one(SHA, texts, reading, sightings, profile=NZSC, version=3, url=URL, model="qwen4exp", store=store,
+                          post=_server(answer, calls))
+        assert got["asked"] == 2 and got["calls"] == 1 and not got["replayed"]
+        assert [(p["name"], p["kind"], p["role"], p["checked"]) for p in got["people"]] == [("Other Person", "person", "witness", True)]
+        user = calls[0]["messages"][1]["content"]
+        assert calls[0]["messages"][0]["content"] == M.CHECK_PROMPT and '0. "Other Person"' in user and "gave evidence" in user
+        assert M.check_one(SHA, texts, reading, sightings, profile=NZSC, version=3, url=URL, model="qwen4exp", store=store,
+                           post=_server("{}", calls))["replayed"] and len(calls) == 1, "a stored check is never asked again"
+        assert [p["name"] for p in M.stored_check(SHA, NZSC, 3, store, model="qwen4exp")] == ["Other Person"]
+        assert M.stored(SHA, NZSC, 3, store) is None, "the check is not the reading: its key is its own"
+        assert M.check_key(SHA, NZSC, 3) != M.key_for(SHA, NZSC, 3)
+        rows = M.people_rows(SHA, {"people": reading["people"] + got["people"], "parts": 1, "reader": M.READER, "model": "qwen4exp"},
+                             {}, NZSC, 3, "now")
+        assert rows[-1]["place"] == "text reader's names check, name 3" and rows[-1]["role"] == "witness"
+
+
+def test_a_document_with_nothing_left_out_is_checked_without_a_call_and_never_again():
+    with tempfile.TemporaryDirectory() as td:
+        store, calls = rd.Store(td), []
+        got = M.check_one(SHA, {1: "text"}, {"people": [{"name": "Other Person", "role": "party"}]},
+                          [("other person", "Other Person", "person")], profile=NZSC, version=3, url=URL, store=store,
+                          post=_server("{}", calls))
+        assert got["asked"] == 0 and got["people"] == [] and calls == []
+        assert M.stored_check(SHA, NZSC, 3, store) == []

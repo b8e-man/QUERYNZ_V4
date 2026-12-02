@@ -60,7 +60,7 @@ from registers.courts import pieces as PC
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROPOSED = os.path.join(HERE, "profile-proposed.jsonl")
-READER = "registers.courts.read 3"
+READER = "registers.courts.read 4"
 CAPTION_READER = caption.VERSION
 
 #: the profiles, by the kind of document they read
@@ -718,6 +718,10 @@ def _read(entries, orders, store, data_of, now) -> Result:
             res.set_aside.append((doc["key"], "read", reading["unusable"]))
             continue
         doc.update(summary=reading["summary"], model=reading["model"], model_reader=reading["reader"])
+        # the names check's additions after the reading's own names (Arthur, 2 December 2026); a document never checked has none
+        added = model_read.stored_check(sha, slug, version, store, used=used)
+        if added:
+            reading = {**reading, "people": list(reading["people"]) + added}
         hide = _hidden_for(doc, suppressed, orders)
         words = _words_for(doc, suppressed) if hide else None
         for row in model_read.people_rows(sha, reading, doc, slug, version, now):

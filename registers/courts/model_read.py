@@ -52,7 +52,7 @@ from support import modelclient
 from support import reader as rd
 from registers.courts import pieces as PC
 
-READER = "registers.courts.model_read 3"
+READER = "registers.courts.model_read 4"
 LANE = "courts"
 TEXT_MODEL = os.environ.get("QV4_COURTS_TEXT_MODEL") or "qwen4exp"      # profiles.toml [profiles.text-reader] model
 URL = os.environ.get("QV4_MODEL_URL") or "http://127.0.0.1:8060/v1/chat/completions"
@@ -352,6 +352,138 @@ def read_one(sha256: str, texts: dict, *, profile: str, version: int, url: str =
     return {**_unpack(reading), "replayed": False, "pieces": n, "calls": calls, "pieces_replayed": replayed}
 
 
+# ── the names check (Arthur, 2 December 2026: "keep flash next and add the after-question") ─────────────────────
+#: After the reading, the register names the name pass found printed in the document (links.sightings: a person or an
+#: organisation of pub.names, two words or more) that the reading did not list are put to the model in one short
+#: question, each with the words around it. The answer is stored as its own reading (page 1, its own settings), so the
+#: document's reading and its key are untouched; the load replays it and adds the names it says are a person or a body
+#: (a trial of 27 judgments, 2 December 2026: 22 of the 90 names the 27B left out came back, none lost).
+CHECK_PROMPT = (
+    "You check names in a New Zealand court document. For each numbered name and the words around it, answer with ONE "
+    'JSON object and nothing else: {"names": [{"n": <number>, "is": "person"|"body"|"neither", "role": "party"|"counsel"|'
+    '"witness"|"judge"|"company"|"agency"|"other", "role_text": "<the role in the document\'s words, or null>"}]}. '
+    'Answer "neither" when the words there do not name that particular person or body (an ordinary phrase, a place, part '
+    "of a longer name, a case cited by its name).")
+CHECK_MAX = 40              # names in one question; more are asked in further questions of the same shape
+CHECK_AROUND = 160          # characters either side of the name, from the document's own text
+_HON = re.compile(r"\b(hon|rt|justice|judge|mr|mrs|ms|miss|dr|sir|dame|kc|qc|j|ja|cj|p|jj|associate|chief)\b\.?", re.I)
+
+
+def name_tokens(name: str) -> frozenset:
+    """A name's words, lower case, titles and one-letter words dropped: how the check tells a listed name."""
+    return frozenset(t for t in re.findall(r"[^\W\d_]+", _HON.sub(" ", (name or "").lower())) if len(t) > 1)
+
+
+def _listed(tokens: frozenset, listed: list) -> bool:
+    return any(tokens and other and (tokens <= other or other <= tokens) for other in listed)
+
+
+def unlisted(people: list, sightings: list) -> list:
+    """The sighted names the reading did not list, each once, in the order sighted: [(printed, kind)]. `sightings`:
+    [(form, printed, kind)] of links.sightings for the document, kind person or organisation."""
+    listed = [name_tokens(p["name"]) for p in people]
+    out, seen = [], []
+    for form, printed, kind in sightings:
+        if kind not in ("person", "organisation") or len(form.split()) < 2:
+            continue
+        t = name_tokens(form)
+        if not t or _listed(t, listed) or t in seen:
+            continue
+        seen.append(t)
+        out.append((re.sub(r"\s+", " ", printed or form).strip(), kind))
+    return out
+
+
+def _around(name: str, text: str) -> str:
+    m = re.search(r"\s+".join(map(re.escape, name.split())), text, re.I)
+    if not m:
+        return ""
+    return re.sub(r"\s+", " ", text[max(0, m.start() - CHECK_AROUND):m.end() + CHECK_AROUND]).strip()
+
+
+def check_settings(rule: dict, used: str = None) -> dict:
+    return {**settings(rule, used=used), "check": hashlib.sha256(CHECK_PROMPT.encode()).hexdigest()[:16],
+            "check_max": CHECK_MAX, "check_around": CHECK_AROUND}
+
+
+def check_key(sha256: str, profile: str, version: int, model: str = TEXT_MODEL, rule: dict = None, used: str = None) -> str:
+    return rd.reading_key(sha256, 1, model, check_settings(rule or PC.rule_of(profile), used), profile, version)
+
+
+def parse_check(text: str, asked: list) -> list:
+    """The names the answer says are a person or a body, as people entries; anything else in the answer is dropped."""
+    body = _JSON.search(text or "")
+    try:
+        items = json.loads(body.group(0)).get("names") if body else None
+    except (ValueError, AttributeError):
+        return []
+    out, seen = [], set()
+    for item in items if isinstance(items, list) else []:
+        if not isinstance(item, dict) or item.get("is") not in KINDS or not isinstance(item.get("n"), int):
+            continue
+        if not 0 <= item["n"] < len(asked) or item["n"] in seen:
+            continue
+        seen.add(item["n"])
+        role = str(item.get("role") or "other").strip().lower()
+        out.append({"name": asked[item["n"]][0], "kind": item["is"], "role": role if role in ROLES else "other",
+                    "role_text": (re.sub(r"\s+", " ", str(item.get("role_text") or "")).strip() or None)
+                    if item.get("role_text") not in (None, "null") else None,
+                    "for": None, "details": [], "checked": True})
+    return out
+
+
+def check_one(sha256: str, texts: dict, reading: dict, sightings: list, *, profile: str, version: int, url: str = None,
+              model: str = None, store: rd.Store = None, post=None, request: dict = None, rule: dict = None) -> dict:
+    """The names check, stored and replayed like the reading: {"people": [...], "asked": n, "calls": n, "replayed"}.
+    A document whose reading left out no sighted name is stored with none asked, so it is never asked again."""
+    store = store or rd.Store()
+    model, url, rule = model or TEXT_MODEL, url or URL, rule or PC.rule_of(profile)
+    _, _, used = PC.plan_how(texts, rule)
+    key = check_key(sha256, profile, version, model, rule, used)
+    if store.has(key):
+        return {**_unpack_check(store.get(key)), "replayed": True, "calls": 0}
+    asked = unlisted(reading.get("people") or [], sightings)
+    full = "\n".join(texts[k] for k in sorted(texts))
+    people, served, calls, bad = [], model, 0, 0
+    for at in range(0, len(asked), CHECK_MAX):
+        batch = asked[at:at + CHECK_MAX]
+        user = "\n".join(f'{i}. "{name}": ...{_around(name, full)}...' for i, (name, _) in enumerate(batch))
+        answer, served = _chat(CHECK_PROMPT, user, url=url, model=model, post=post, request=request, max_tokens=MAX_TOKENS)
+        calls += 1
+        got = parse_check(answer, batch)
+        bad += not got and not _JSON.search(answer or "")
+        people += got
+    made = dt.datetime.now().astimezone().isoformat(timespec="seconds")
+    body = {"people": people, "asked": len(asked), "unanswered": bad}
+    store.put(rd.Reading(sha256, 1, READER, served, check_settings(rule, used), profile, version, "text",
+                         json.dumps(body, ensure_ascii=False, sort_keys=True), rows=people,
+                         checks={"asked": len(asked), "added": len(people), "calls": calls, "unanswered": bad}, made_at=made))
+    return {**body, "replayed": False, "calls": calls}
+
+
+def _unpack_check(reading: rd.Reading) -> dict:
+    try:
+        body = json.loads(reading.text or "{}")
+    except ValueError:
+        body = {}
+    return {"people": body.get("people") or [], "asked": body.get("asked") or 0, "unanswered": body.get("unanswered") or 0}
+
+
+def stored_check(sha256: str, profile: str, version: int, store: rd.Store, model: str = TEXT_MODEL, rule: dict = None,
+                 used: str = None):
+    """The stored names check's added people, or None when the document was never checked."""
+    key = check_key(sha256, profile, version, model, rule, used)
+    if not store.has(key):
+        return None
+    return _unpack_check(store.get(key))["people"]
+
+
+def sightings_of(conn, sha256: str) -> list:
+    """The name pass's sightings of one document (pub.name_sightings): [(form, printed, kind)], in the order printed."""
+    return conn.execute("SELECT form, printed, kind FROM pub.name_sightings WHERE document = %s AND lane = 'courts' "
+                        "AND kind IN ('person', 'organisation') ORDER BY start_at", (sha256,)).fetchall()
+
+
 def _unpack(reading: rd.Reading) -> dict:
     parsed = parse_answer(reading.text) or {"summary": None, "people": [], "truncated": False, "parts": 1}
     return {"summary": parsed["summary"], "people": parsed["people"], "model": reading.model, "reader": reading.reader,
@@ -378,6 +510,8 @@ def people_rows(sha256: str, reading: dict, doc: dict, profile: str, version: in
     parts = reading.get("parts") or 1
     for n, p in enumerate(reading["people"], 1):
         place = f"text reader, name {n}" if parts == 1 else f"text reader, part {p.get('part') or 1} of {parts}, name {n}"
+        if p.get("checked"):
+            place = f"text reader's names check, name {n}"
         out.append({"key": f"{sha256}/person/{n}", "name": p["name"], "kind": p["kind"], "role": p["role"],
                     "role_text": p.get("role_text"), "for_party": p.get("for"), "citation": doc.get("citation"),
                     "case_slug": doc.get("case_slug"), "document_kind": KIND_OF.get(profile, "document"),
@@ -473,7 +607,12 @@ def piece(sha256: str, *, url: str, model: str, store: rd.Store = None, conn=Non
                 raise
             print(f"courts read: the model is not answering ({type(exc).__name__}); waiting a minute", file=sys.stderr)
             time.sleep(60)
+    checked = None
+    if conn is not None and not got.get("unusable"):
+        checked = check_one(sha256, texts, got, sightings_of(conn, sha256), profile=slug, version=version, url=url,
+                            model=model, store=store, post=post, request=request, rule=rule)
     return {"document": sha256, "profile": f"{slug}@{version}", "model": got["model"], "people": len(got["people"]),
+            "checked": None if checked is None else (checked["asked"], len(checked["people"]), checked["calls"]),
             "summary": bool(got["summary"]), "replayed": got["replayed"], "chars": sum(len(t) for t in texts.values()),
             "pieces": got.get("pieces") or got.get("parts") or 1, "calls": got.get("calls", 0),
             "truncated": got.get("truncated", False), "unusable": got.get("unusable")}
@@ -510,6 +649,7 @@ def main(argv=None) -> int:
               f"summary {line['summary']}, {'replayed' if line['replayed'] else 'read now'}, {line['chars']} chars in "
               f"{line['pieces']} piece(s), {line['calls']} call(s)"
               + (", an answer cut at the token cap: the complete entries kept" if line["truncated"] else "")
+              + (f"; names check: {line['checked'][0]} asked, {line['checked'][1]} added, {line['checked'][2]} call(s)" if line["checked"] else "")
               + (f"; UNUSABLE: {line['unusable']}; the next load sets the document aside" if line["unusable"] else ""))
         return 0
     print(__doc__)
