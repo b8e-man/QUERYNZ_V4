@@ -17,3 +17,5 @@ Nothing is fetched to fill the gap.
 
 30 November 2026: 79 today (NZCA 36, NZHC 43); the citations went to the provider, section `courts-judgments` of
 estate-small-gaps@2026-11-30.
+
+3 December 2026: the provider answered (1 December): 77 of the 79 are held in the courts collection at its own addresses (same documents); [2025] NZHC 3892 and 3958 are held nowhere, the court's asset tree having moved, and are resolved to the court's current addresses and collected by 5 December. Closes when our pull holds all 79, matched by document, not address.

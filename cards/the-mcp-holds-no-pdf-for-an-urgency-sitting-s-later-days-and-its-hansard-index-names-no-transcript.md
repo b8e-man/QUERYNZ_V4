@@ -40,3 +40,5 @@ the night it arrives (`qv4-hansard-load`), with no change.
 
 30 November 2026, later (Arthur: "yes. always."): the seven other sittings and the index question asked too,
 estate-small-gaps@2026-11-30b. Hansard gaps go to the provider without asking him first.
+
+3 December 2026: the provider answered (1 December): no PDF exists at the source for any of the 13 continuation days nor 11 to 13 December 2024 (each day's address answers 404); the first day's PDF is the sitting's whole record. The index question: parliament-hansard-index is the pb section pages, not transcripts; a new corpus parliament-hansard-transcripts (one record per sitting day, the transcript page's address and last-modified) has first records 5 December and serves 7 December. Closes when the hansard lane reads that corpus.

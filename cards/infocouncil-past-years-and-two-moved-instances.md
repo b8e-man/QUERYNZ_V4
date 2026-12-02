@@ -15,3 +15,5 @@ opened: 2026-10-22
 
 30 November 2026: not asked again. The provider's 78-council table (platform, earliest meeting, landed) is due
 1 December under estate-council-minutes@2026-11-13 and covers both moved instances.
+
+3 December 2026: the provider's 78-council table, due 1 December under estate-council-minutes@2026-11-13, has not come (no message on that thread since 1 December). Asked for it: estate-three-gaps@2026-12-03, section `council-minutes-table`.

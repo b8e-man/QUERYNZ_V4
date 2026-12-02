@@ -26,3 +26,5 @@ have cleared the deck" is not confirmed met.
 
 30 November 2026, later (Arthur: "sure. lets move ahead"): the 60 addresses sent, section `court-and-era-addresses`
 of estate-small-gaps@2026-11-30b.
+
+3 December 2026: the provider answered (1 December): the 50 ERA determinations were collected into courts-era on 1 December, each at its upper-case address (the host is case-sensitive); the 9 court PDFs and the Environment Court citation are resolved to the court's current addresses and collected by 5 December. Its ERA 2026 coverage was 657 to 883; 448 to 502 land with this collection and 503 to 656 were not held. Closes when the pull holds all 60.

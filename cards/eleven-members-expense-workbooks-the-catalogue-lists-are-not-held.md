@@ -28,3 +28,5 @@ Blocks: nothing.
 30 November 2026: the provider took the expenses section on 14 November (every edition, by 31 December) and reported
 on 27 November that nothing has landed. The eleven addresses went to it, section `expenses-eleven-workbooks` of
 estate-small-gaps@2026-11-30.
+
+3 December 2026: the provider reported (hermes-expenses-workbooks-11, 2 December): 10 of the 11 landed in estate-expenses on 1 December, whole, at the same paths on the site's current member-expenses pages; 1 January to 31 March 2015 answered 404 and 500 and is an open gap. Closes when the expenses lane has read the ten; the 2015 quarter stays a gap.

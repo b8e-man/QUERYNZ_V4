@@ -23,3 +23,4 @@ closes when the walk has finished the District Court's years and the load has re
 is not measured here.
 
 3 December 2026, measured: not finished. The estate's own walk stopped on 8 November (the crawl moved to the provider on 10 November); `courts.own_cursor` holds the High Court (35 of 37 years done), the Court of Appeal (3 years, none done) and nothing of the District Court. The provider's copy of the walk (`estate-courts-jdo`) holds 294 documents. 1,933 documents carry the NZDC profile, from the MCP's courts corpus. Next: ask the provider whether its walk will take the District Court's years (wave 3 of the card plan).
+Asked: estate-three-gaps@2026-12-03, section `district-court-years`.
