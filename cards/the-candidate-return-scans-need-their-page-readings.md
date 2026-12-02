@@ -1,9 +1,10 @@
 # 668 candidate returns wait on a page reading
 kind: finding
-state: open
+state: closed
 use-case: 1
 session: candidate-returns
 opened: 2026-10-20
+closed: 2026-12-03
 
 The candidate-returns lane reads a return's totals from its declaration
 page (nearly always page 1) and its donors from Part A (page 2 on). Ruling
@@ -33,3 +34,5 @@ first if the time is short. Then rebuild, measuring with `replay run` and
 
 30 November 2026, 23:30: row 8997 read all 33. Staged: no return is left unread (37 before, the four of 2011 to 2017 among them by readings already held);
 19 become rows, the rest are set aside at `declaration` or `recognise`. Publishes at the 02:40 load (from the provider's copies); closes when that has run.
+
+3 December 2026: closed on its condition. The candidate-returns loads since have run green (the last 3 December 02:41) and published what row 8997 read; 958 return rows loaded today.

@@ -359,12 +359,15 @@ def test_the_schema_dump_leaves_out_staging_and_scratch(tmp_path, monkeypatch):
     class Copy:
         stamp = "s"
         dump_schema = C.Run.dump_schema
+        log = staticmethod(lambda *a: None)
 
         def object_path(self, stamp, name):
             return str(tmp_path / "o" / name)
 
     copy = Copy()
     monkeypatch.setattr(C.db, "url", lambda login, database: "postgresql://u@h/d")
-    with pytest.raises(RuntimeError, match="schema-only"):
-        copy.dump_schema("d", "QV4_X", "n.seal", run=lambda argv, **k: seen.append(argv) or Failed())
+    paused = []
+    with pytest.raises(RuntimeError, match="schema-only .*stop here"):
+        copy.dump_schema("d", "QV4_X", "n.seal", run=lambda argv, **k: seen.append(argv) or Failed(), sleep=paused.append)
     assert {"--exclude-schema=staging_*", "--exclude-schema=scratch_*"} <= set(seen[0])
+    assert len(seen) == 2 and paused == [C.SCHEMA_RETRY_S], "a failed schema dump is tried once more after a pause"

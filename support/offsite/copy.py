@@ -53,6 +53,7 @@ TREE_BUDGET_S = 7200      # a night's reading of one tree's changed files; the f
 REFRESH_STOP_S = 13500    # no object's re-sending begins after this long in the run, 45 minutes before the job's deadline
 WARN_DAYS = 40            # an object the newest copy needs, last sent longer ago than this: the record is not ok
 CHUNK = 1 << 20
+SCHEMA_RETRY_S = 60.0     # a failed schema dump is tried once more after this pause
 REPEATABLE_READ = 3   # psycopg.IsolationLevel.REPEATABLE_READ, without importing the driver here
 # A table bigger than this on disk is cut into ranges of heap pages, each
 # about CHUNK_TARGET of text, and a night sends only the ranges whose text
@@ -389,19 +390,27 @@ class Run:
             out[f"{schema}.{name}"] = val
         return out
 
-    def dump_schema(self, database: str, login: str, name: str, run=subprocess.run) -> None:
+    def dump_schema(self, database: str, login: str, name: str, run=subprocess.run, sleep=time.sleep) -> None:
         """pg_dump --schema-only, custom format, sealed: the restore's
         before-data and after-data sections."""
         plain = self.object_path(self.stamp, name[:-4])
         os.makedirs(os.path.dirname(plain), exist_ok=True)
         # a lane's staging and a session's scratch schemas are out of the data (Arthur, 25 November 2026, "cut them") and of
         # this too: on 1 December the dump waited 74 minutes on a load's open staging build and failed when it ended
-        r = run(["pg_dump", "-Fc", "--schema-only", "--no-owner", "--no-privileges",
-                 "--exclude-schema=staging_*", "--exclude-schema=scratch_*", "-f", plain],
-                env=pg_env(db.url(login, database)), capture_output=True)
+        # 2 December 2026 21:00: the dump failed once, its error cut to the query's tail; a load that drops a table while the
+        # catalogue is read is a race, so one more try after a pause, and the error is kept from its first line
+        for attempt in (1, 2):
+            r = run(["pg_dump", "-Fc", "--schema-only", "--no-owner", "--no-privileges",
+                     "--exclude-schema=staging_*", "--exclude-schema=scratch_*", "-f", plain],
+                    env=pg_env(db.url(login, database)), capture_output=True)
+            if not r.returncode:
+                break
+            err = r.stderr.decode(errors="replace")
+            self.log(f"pg_dump --schema-only {database}: rc={r.returncode} (try {attempt}) {err[:400]}")
+            if attempt == 1:
+                sleep(SCHEMA_RETRY_S)
         if r.returncode:
-            raise RuntimeError(f"pg_dump --schema-only {database}: rc={r.returncode} "
-                               f"{r.stderr.decode(errors='replace')[-300:]}")
+            raise RuntimeError(f"pg_dump --schema-only {database}: rc={r.returncode} {err[:300]} ... {err[-100:]}")
         out = Sealed(self.object_path(self.stamp, name), self.env["OFFSITE_PASSPHRASE"])
         with open(plain, "rb") as f:
             for chunk in iter(lambda: f.read(CHUNK), b""):

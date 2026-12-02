@@ -1,9 +1,10 @@
 # A coupled donor's part rows are entities beside their donor row
 kind: finding
-state: open
+state: closed
 use-case: board (4.9), dossier (ruling 110)
 session: links-4
 opened: 2026-10-30
+closed: 2026-12-03
 
 Ruling 73 keeps a donation filed as two people ("Craig & Shayne
 Greenlees") as one row and gives it a part row per person, each joined to
@@ -20,3 +21,5 @@ worked. Owner: links, with the board.
 
 30 November 2026, Arthur: "yes" (ruling 183). Built: a part row in no group is in its donation's entity (`links.build.build_entities`, `links.check`). Proven by
 the links build that runs it; open until then.
+
+3 December 2026: closed on its condition. The links builds of 1 and 2 December ran the rule and their checks green (row 9793, 2 December 07:45 to 09:27).

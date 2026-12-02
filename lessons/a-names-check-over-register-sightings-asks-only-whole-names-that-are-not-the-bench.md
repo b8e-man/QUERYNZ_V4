@@ -1,4 +1,4 @@
-A check that puts register names the model left out back to the model asks only whole names that are not the deciding body: drop a sighting with an open bracket, a joining word at either end, a capitalised word running into it, or a court, tribunal or authority name in the heading, and let the answer say "cited".
+A names check puts back to the model only whole register names that are not the deciding body, and lets the answer say "cited": drop open brackets, joining words at either end, pieces of longer names and a bench named in the heading.
 area: courts reader, name sightings, any after-question over a deterministic name pass
 paid-for-by: 2026-12-03, integrator-365efcb
 

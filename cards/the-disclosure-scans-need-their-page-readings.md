@@ -1,9 +1,10 @@
 # 251 scanned large-donation declarations have no page reading yet
 kind: finding
-state: open
+state: closed
 use-case: 1
 session: disclosures
 opened: 2026-10-19
+closed: 2026-12-03
 
 The disclosures lane checks each declaration's amount in the Commission's
 table against the total printed on the scanned form (`form_check`). Of the
@@ -34,3 +35,5 @@ Two pieces, neither inside the lane's fence:
 
 30 November 2026, 23:30: row 9005 read all 18. Staged: no scan needs a reading; 34 (27 before) print no total under the form's label, 11 of the 18 have one.
 Publishes at the 07:40 load; closes when that has run.
+
+3 December 2026: closed on its condition. The 2 December 07:40 load ran green (qv4-disclosures-load ok) and published what row 9005 read.

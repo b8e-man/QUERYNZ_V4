@@ -1,9 +1,10 @@
 # The display name ordering counts a title and a register's suffix as words
 kind: finding
-state: open
+state: closed
 use-case: board (4.9), dossier (ruling 110), scan, report, site
 session: links-4
 opened: 2026-10-30
+closed: 2026-12-03
 
 Ruling 123 names the display name "the fullest filed name, then the
 earliest row", and ruling 105's decision 1 (the board's `people.fullest`)
@@ -23,3 +24,5 @@ are counted. Not worked. Owner: links.
 
 30 November 2026, Arthur: "yes" (ruling 183). Built: `links.build.counted_name_sql`, read the same way by the board (`people.counted`; 4,643 live names
 compared, none differ). An organisation's number in brackets is still counted. Open until the links build that runs it.
+
+3 December 2026: closed on its condition. The links builds of 1 and 2 December ran `counted_name_sql` and their checks green (row 9793).

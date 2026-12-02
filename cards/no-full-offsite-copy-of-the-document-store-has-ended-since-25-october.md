@@ -23,3 +23,5 @@ changes ruling 21's weekly full for this tree. Blocks: an off-site copy that res
 1 December, ruling 184 ("fix any problems. get it up to date. get it stable. make it efficient"). Built: a tree's files are read in disk order for a fixed time and
 the rest left for the next night; no tree is read whole again; an object nearing 28 days is sent again from the spool; the job runs on node2, whose disk it is;
 a record is not ok past 40 days. Open: the first run.
+
+3 December 2026: the full copy of 1 December (row 9412) and the nightly of 1 December (row 9517: 49 pieces, 1.81 GB, nothing left) ended ok. The nightly of 2 December (row 10030) failed at the schema dump of querynz_v4 (pg_dump rc 1; the kept error was the query's tail, not its cause). Changed: a failed schema dump is tried once more after a minute and its error kept from its first line. A copy queued at once; the card closes on a good run.
