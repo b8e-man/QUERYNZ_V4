@@ -806,12 +806,26 @@ def test_the_pages_have_a_cap(night, monkeypatch):
     assert len(entities) == 2 and _searches(night)[-1][0].startswith("cut short")
 
 
-@pytest.mark.parametrize("answer", [401, 403, 429, 503, TimeoutError("timed out")])
+@pytest.mark.parametrize("answer", [401, 403, 429, 503])
 def test_a_refused_search_stops_the_night_with_no_call_after_it(night, answer):
     _second_night(night)
     out, entities, asked = _night(night, answer)
     assert not out["ok"] and out["stopped"].startswith("a failed read at the change search") and len(asked) == 1
     assert _searches(night)[-1][5:] == (2, 0, 0, {})
+
+
+def test_a_page_with_no_answer_is_asked_again_three_times_at_most_then_stops_the_night(night):
+    """2 December 2026 23:34: one timeout at page 12 ended the night's search."""
+    _second_night(night)
+    out, entities, asked = _night(night, *[TimeoutError("timed out")] * 3)
+    assert not out["ok"] and out["stopped"].startswith("a failed read at the change search") and len(asked) == 3
+    assert _searches(night)[-1][5:] == (2, 0, 0, {})
+
+
+def test_a_page_that_answers_on_the_second_try_carries_the_search_on(night):
+    _second_night(night)
+    out, entities, asked = _night(night, TimeoutError("timed out"), _page(1, N1))
+    assert out["ok"] and _searches(night)[-1][0] == "complete" and entities == [N1]
 
 
 def test_a_night_the_gate_refuses_is_stopped_and_asks_nothing(night, tmp_path):

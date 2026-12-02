@@ -79,7 +79,7 @@ PROPOSED = os.path.join(HERE, "profile-proposed.jsonl")
 SOURCE = "companies"
 API_NOTE = "the NZBN register's entity detail, as it answered"
 PROFILE = "nzbn-entity-detail-any-kind"
-READER = "registers.companies.monitor 9"
+READER = "registers.companies.monitor 10"
 JOB = "qv4-companies-monitor"
 HISTORY_JOB = "qv4-companies-history"
 NZ = ZoneInfo("Pacific/Auckland")
@@ -332,6 +332,12 @@ def search_url(cs: ChangeSearch, start: dt.datetime, end: dt.datetime, page: int
                                                          cs.page_param: page, cs.size_param: cs.page_size})
 
 
+#: a page that gets no answer at all (a timeout, a reset; 2 December 2026 23:34, page 12 timed out and ended the night) is
+#: asked again after a pause, this many tries in a row at most; a block, a challenge or any refusal still stops at once
+SEARCH_NO_ANSWER_RUN = 3
+SEARCH_NO_ANSWER_WAIT_S = 60.0
+
+
 def search(cs: ChangeSearch, start: dt.datetime, end: dt.datetime, stop_why, **kw) -> dict:
     """The numbers changed in the period, page by page: {pages, listed (a set), outcome, reason}. Only the numbers are
     read; the listing is not landed. `complete` only when the pages held as many as the interface's own total says, the total
@@ -346,7 +352,12 @@ def search(cs: ChangeSearch, start: dt.datetime, end: dt.datetime, stop_why, **k
             return out("cut short", f"{SEARCH_MAX_PAGES} pages read and more listed")
         if (why := stop_why(pages)):
             return out("cut short", why)
-        got = _gated(search_url(cs, start, end, cs.first_page + pages), **kw)
+        for tried in range(1, SEARCH_NO_ANSWER_RUN + 1):
+            got = _gated(search_url(cs, start, end, cs.first_page + pages), **kw)
+            if got.status != 0 or not (got.blocked or "").startswith("no answer") or tried == SEARCH_NO_ANSWER_RUN:
+                break
+            if kw.get("fetch") is None:          # no answer at all, not a refusal: the same page again after a pause
+                time.sleep(SEARCH_NO_ANSWER_WAIT_S)
         pages += 1
         if got.blocked or got.status in (401, 403, 429):
             return out("refused", got.blocked or f"HTTP {got.status}")
