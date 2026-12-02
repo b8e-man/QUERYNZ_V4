@@ -1,9 +1,10 @@
 # The overclocking test gave the database bad reads; querynz_v4 reads clean since the cold boot, the old databases are unverified
 kind: finding
-state: open
+state: closed
 use-case: -
 session: integrator-9d788fb
 opened: 2026-10-29
+closed: 2026-12-02
 
 Between node2's six reboots on 29 October (07:36 to 09:11, Arthur's
 overclocking test) reads from the one database server came back wrong.
@@ -41,3 +42,5 @@ device statistics after the scrub so a new failure shows as one.
 2 December 2026: `btrfs device stats` showed corruption_errs 18 and every other counter 0 (the 29 October count; the scrub found none); Arthur zeroed them with `-z`. Left: the overclock confirmed off, and the old databases' read.
 
 2 December 2026: Arthur read the three old databases whole on node2's standby (`pg_dump -f /dev/null`, data checksums on): nzbn_canonical, incoming_news and extractions all read clean. Every table page of the old estate passes its checksum. Left only: Arthur's word that the overclock is off.
+
+2 December 2026, Arthur: the overclock is "off". Closed: the scrub found no errors, the counters are zeroed, the old databases read clean, querynz_v4 read clean since 29 October.
