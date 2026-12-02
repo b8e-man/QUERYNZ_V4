@@ -1,9 +1,10 @@
 # node1 was not walked for the credential inventory
 kind: finding
-state: open
+state: closed
 use-case: track H
 session: security
 opened: 2026-10-22
+closed: 2026-12-02
 
 H.1 asks that the inventory be walked against the file and variable names
 on both boxes. Node2 was (`docs/security/inventory.md`, verdicts only).
@@ -21,3 +22,5 @@ time, and the leak search's shell-history and journal sources run there
 of a password), and ten journal lines of kind token-40 under `python` (8, 15 and 30 November; not compared, not opened, so a 40-character hash
 is not ruled out). The presence checks were not run: the safety hook refuses any command that reads the credential folder, over ssh too. They
 need Arthur's hands or a hook rule of his.
+
+2 December 2026: walked. Arthur listed node1's credential files and variable names (names only). New to the inventory: `ppsr.env` (`PPSR_API_KEY`), `proxy.env` (`SCRAPER_PROXIES`), `businessdesk.env` (a second copy of the BusinessDesk login). Held on node1 though the inventory said node2 only: `cloudflare.env` (the deploy token), `offsite.env`, `offsite-read.env`, `insolvency.env`. Absent on node1: `v3.env`, `x.env`, `statsnz.env`. Whether node2 also holds the three new files is not checked.
