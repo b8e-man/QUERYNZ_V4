@@ -38,3 +38,5 @@ shared wording) and `undo-mp-interests.sql`, rehearsed in a rolled-back scratch 
 login to that database: Arthur runs it. The next daily release (06:17) would show it.
 
 1 December, Arthur ran it on node1: `UPDATE 537`, `COMMIT`. Read back: 537 of 537 as intended, 537 saved, 25,147 rows; only the three left out still sit under another member. Open: the 2 December release's pages, and the old graph's claims.
+
+3 December 2026: release 2026-12-02T0619, the same test as 1 December: 3,465 rows on person pages, 3,305 found in `pub.mp_interests`, 3,293 under the page's member, 0 under another member only (49 before the fix). Left open: the old graph's claims made from the table, not looked at.
