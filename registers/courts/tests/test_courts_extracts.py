@@ -74,9 +74,16 @@ def test_every_courts_profile_lists_what_it_extracts_and_keeps_its_reading_versi
         assert not any(w in it["ask"] for w in (" is withheld", "withheld under", "is published but", "never add")
                        for it in items.values() if it["iteration"] == keep), slug
         assert {f for f, it in items.items() if it["iteration"] == 3} == (mcp - case - kept), slug
-        assert all(it["iteration"] == 1 and not it["private"] for f, it in items.items() if f not in mcp | case | kept | {"identifiers"}), slug
+        # the courts plan (3 December 2026): the outcome where the orders give none, read from the result section
+        # (outcome.py), at the iteration after the details, for the court judgments only
+        later = {"outcome"} if slug in R.OUTCOME_READ else set()
+        for f in later:
+            assert items[f]["iteration"] == keep + 2 and items[f]["by"] == "rules" and not items[f]["private"], (slug, f)
+            assert "outcome.py" in items[f]["ask"], slug
+        assert all(it["iteration"] == 1 and not it["private"] for f, it in items.items()
+                   if f not in mcp | case | kept | later | {"identifiers"}), slug
         assert all(items[f]["by"] == "rules" and not items[f]["private"] for f in mcp)
-        assert not any(it["iteration"] > keep + 1 for it in prof["extract"]), slug
+        assert not any(it["iteration"] > keep + (2 if later else 1) for it in prof["extract"]), slug
 
 
 def test_the_lane_and_its_profiles_are_aligned():

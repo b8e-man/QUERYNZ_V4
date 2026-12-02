@@ -18,3 +18,5 @@ are on forms.justice.govt.nz, outside this lane's position.
 Measured 30 November 2026, and the title above is out of date: 204 of 205 are in `courts.documents`: 99 read, 53 wait on the page reader, 51
 "no shape recognised", 1 over the page budget; 1 is absent. Claimants are in `courts.people` (role party). Still lacking: the inquiry district
 (no column), and a Wai number on 88 of 105 report rows. That needs a profile change and a re-read: not small.
+
+3 December 2026 (the courts plan): 6,816 Waitangi documents; 5,494 record documents and 104 published reports read by the text reader. 491 record files on the Ministry's search with no stamp at the head are now recognised by the stamp in their file name (about 81,000 pages for the text reader, queued after the courts' documents). Still unread: older reports without the download line, Rangahaua Whānui, Te Manutukutuku, hearing calendars (tranche 5); the claims reading, inquiry district and Wai number per report (tranche 7). Every report and every record of inquiry with its index asked of the provider in the draft estate-courts-standing@2026-12-03, section `waitangi-tribunal`.

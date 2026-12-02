@@ -45,6 +45,11 @@ account.
      every document read or waiting on the text reader recorded in
      docs.extractions for every field it has had (`extracts.expected`);
      `extraction.behind` printed per profile.
+  9. How whole (coverage.py, the courts plan of 3 December 2026): per court
+     and year the neutral citations held against the highest number held,
+     a court that publishes every decision short under 90% in a closed
+     year; per profile the share not read; the unrecognised by host.
+     Printed, never a failure.
   8. The MCP's own judgment date (`doc_date`) and citation beside the
      document's reading (Arthur, 3 November 2026): agreements,
      disagreements (a few record keys, never a name) and the judgments
@@ -55,12 +60,14 @@ account.
 
 Read-only. Exit 1 on a failure.
 """
+import datetime as dt
 import sys
 
 import os
 import re
 
 from registers.courts import capture
+from registers.courts import coverage
 from registers.courts import identifiers as IDS
 from registers.courts import load as L
 from registers.courts import model_read
@@ -187,6 +194,9 @@ def account(conn, schema: str = L.SCHEMA, shared: bool = False, mcp_schema: str 
     # document read recorded in docs.extractions at its profile's current fields
     out["alignment"] = _alignment(conn, schema, shared, out["failures"])
     out["extractions behind"] = _extractions(conn, t, out["failures"], shared)
+    # how whole the lane is (the courts plan, 3 December 2026): the courts' own numbering per court and year, and the
+    # share of each profile not read; printed, never a failure (the corpus is not whole while the provider collects)
+    out["coverage"] = coverage.account(conn, t, dt.date.today().year)
     short, excepted = roles_review(conn, schema, shared)
     out["roles short"] = len(short)
     # the source's own printing (caption.roles_source_exception): each judgment counted with its reason, never tolerated
@@ -482,6 +492,8 @@ def main(argv=None) -> int:
           f"roles short: {out['roles short']} (tolerated {ROLES_TOLERATED})")
     print("extractions behind (documents still owed a field, by profile): " +
           ("; ".join(f"{p}: " + ", ".join(f"{f} {n}" for f, n in owed.items()) for p, owed in out["extractions behind"].items()) or "none"))
+    for ln in coverage.lines(out["coverage"]):
+        print(ln)
     for k, reason in out["roles the source's own"].items():
         print(f"roles the source's own: {k}… {reason}")
     for f in out["failures"]:
