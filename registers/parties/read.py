@@ -32,7 +32,7 @@ PROPOSED = os.path.join(HERE, "profile-proposed.jsonl")
 PAGE_PROFILE = "ec-party-register-page"
 NOTICES_PROFILE = "gazette-party-register-notices"
 READER_PAGE = "registers.parties.register 1"
-READER_NOTICES = "registers.parties.notices 2"
+READER_NOTICES = "registers.parties.notices 3"
 
 
 @dataclass

@@ -223,6 +223,11 @@ def _read_clause(clause: str, notice: str, published_on: str) -> list:
             out.append(("logo", {}))
             continue
         name = cut(rest)
+        # "cancel the registration of X party and logo" (2012-au1572, Jim Anderton's Progressive): the party and its logo
+        both = re.search(r"\s+and\s+(?:its\s+)?logos?$", name or "", re.I)
+        if both and name[:both.start()].strip():
+            out.append(("cancelled", {"name": name[:both.start()].strip()}))
+            continue
         if name and re.search(r"\blogo$", name, re.I):
             out.append(("logo", {}))
             continue

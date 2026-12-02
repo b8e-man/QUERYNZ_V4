@@ -40,6 +40,12 @@ def test_a_logo_cancellation_is_not_a_party_cancellation():
     assert [e.kind for e in got.events] == ["logo"] and got.unread == []
 
 
+def test_a_party_and_logo_cancellation_cancels_the_party():
+    t = ("Pursuant to Part 4 of the Electoral Act 1993, the Electoral Commission resolved on 9 March 2012 to cancel "
+         "the registration of Example’s Progressive party and logoat the party’s request." + SIG)
+    assert _events(t) == [("cancelled", "2012-03-09", "Example’s Progressive party", None, None)]
+
+
 def test_the_three_shapes_of_a_stated_rename():
     a = ("On 6 April 2022, the Electoral Commission approved an application under Part 4 of the Electoral Act 1993 to "
          "change the party name of the Example Party to the “Example & Freedom Party”. " + SIG)
