@@ -20,3 +20,5 @@ is minted at random by the sitting's script. Nothing to do before then
 except not repeat the value anywhere.
 
 2 December 2026, Arthur: "not yet". The sitting and its rehearsal wait on his word.
+
+2 December 2026, Arthur: "shelve that card". Shelved: no rehearsal, script or reminder until he raises the sitting.

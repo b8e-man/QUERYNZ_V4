@@ -14,3 +14,5 @@ the job. Each sitting of track H is on Arthur's word; the deploy token is
 its first item and this is the second.
 
 2 December 2026, Arthur: "not yet". The sitting and its rehearsal wait on his word.
+
+2 December 2026, Arthur: "shelve that card". Shelved: no rehearsal, script or reminder until he raises the sitting.
