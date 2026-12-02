@@ -19,3 +19,9 @@ companies lane: the change history's address table (kept since 16 August
 2026; the 16 tables are unread, `the-companies-file-holds-no-past-directorships`)
 published as dated past offices; before 16 August 2026 the old estate's
 `bulk.company_addresses_history`, if it holds any, is the only source.
+
+3 December 2026 (companies plan): 3,907 of 5,094 companies in liquidation hold no office dated more than 30 days
+before it. The interface's answer carries the current office only (288 ended offices in 82,981 answers), so the
+backfill does not fill this. The old estate's copy holds 12,131 earlier offices (starts in 2025). Forward, each
+monthly package keeps the office a company had before; backwards, each company's filing list on the interface is
+the route, which is Arthur's question 2 in the plan (tranches H and L).

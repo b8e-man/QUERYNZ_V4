@@ -17,3 +17,8 @@ document, name, kind and status, measured 2026-10-21). For the companies
 lane: `pub.company_files` (file, cut date where the source states one,
 rows), and the report's catalogue to know it. The template then reads the files held and
 dates a change "between <cut> and <cut>" (a fix in its folder).
+
+3 December 2026 (commit 28e5fa9b): `companies.monthly_files` and `pub.company_files`: each file held, its document,
+its cut (a package's own date: 2026-10-01, 2026-11-02; for the export's July and August, the latest registration day
+the file holds, said so in `cut_basis`) and the entities, directors and shareholders it lists. Closes when the load is
+published; then the credit template reads it in place of FILES_MEASURED.

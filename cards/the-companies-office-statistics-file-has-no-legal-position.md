@@ -23,3 +23,6 @@ as the Office publishes each month.
 
 30 November 2026: the position is docs/legal/positions/companies-office-statistics.md (only `www.companiesoffice.govt.nz`). The two CSV files and their
 page are asked of the provider, section `companies-office-statistics` of estate-small-gaps@2026-11-30c. Closes when the check reads the file by hash.
+
+3 December 2026 (companies plan): the position closes the legal half; check.py still reads the figures pinned on 20
+October (QUARTERS, MONTHS), so the card stays open on the provider's copy.

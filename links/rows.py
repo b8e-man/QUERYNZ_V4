@@ -78,10 +78,12 @@ SOURCES = (
         SELECT key, full_name AS name, 'companies:' || entity_key, appointed_on AS started_on, ended_on, NULL AS election, NULL AS electorate,
                document, suppressed, first_name, middle_names, last_name
         FROM pub.directors"""),
+    # a "Shareholder Other" holder (a trust, an estate, an overseas company) was read as an individual until the companies
+    # lane's read 4 (3 December 2026) made it `other`; it is still read here, so its organisation-named rows stay
     ("companies", "shareholders", """
         SELECT key, name, 'companies:' || entity_key, NULL::date AS started_on, NULL::date AS ended_on, NULL, NULL, document, suppressed,
                NULL, NULL, NULL
-        FROM pub.shareholders WHERE shareholder_type = 'individual'"""),
+        FROM pub.shareholders WHERE shareholder_type IN ('individual', 'other')"""),
     ("societies", "society_officers", """
         SELECT key, full_name AS name, 'societies:' || society_key, started_on, ended_on, NULL, NULL, document, suppressed,
                first_name, middle_names, last_name

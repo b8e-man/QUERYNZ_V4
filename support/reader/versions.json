@@ -49,8 +49,8 @@
    "registers/companies/load.py",
    "registers/companies/monitor.py"
   ],
-  "reader": "registers.companies.monitor 12",
-  "sha256": "babb428ad2d72a8d9ee678ba79a701b658c54cbfafcd7e940c2aa8977cb6cece"
+  "reader": "registers.companies.monitor 13",
+  "sha256": "048c01b3a151d8db1f34897c6389b0eb548743fa03b88e7835ac28410190cbc1"
  },
  "registers/companies/read.py": {
   "files": [

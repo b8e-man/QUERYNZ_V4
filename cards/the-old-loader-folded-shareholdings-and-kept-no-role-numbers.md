@@ -22,3 +22,9 @@ To close: a reader for the package's own CSVs (`companies_director.csv`,
 `companies_shareholder.csv`) for whenever a package is held as a file,
 keeping every line and the allocation number; until then accepted as a
 known limit of the export.
+
+3 December 2026 (commit 5cb8f016): the package reader kept the old key and folded the same way (20,578 October lines,
+20,533 November). read 4 keeps a second allocation of the same holder, shares and status as a row of its own, the
+allocation in its key; the plain key stays with the allocation that sorts first, so no live key moves (measured: 0 of
+1,630,346 live keys lost, 20,646 rows added). July and August's 41,413 folded lines stay unrecoverable (the export's
+limit, on the pane). Closes with the shareholders card when the load is published.

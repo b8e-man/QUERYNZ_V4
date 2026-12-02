@@ -13,3 +13,7 @@ reader to establish), and the row's `event_on` is empty, so the report can date 
 March 2011". A conflict check wants the day the absorbed company ceased.
 For the gazette lane: read the proposed amalgamation date into `event_on`
 with an `event_basis` ("effective"), measured on every amalgamation notice.
+
+3 December 2026 (companies plan): 824 of 1,003 amalgamation rows in `pub.gazette_company_notices` have no `event_on`
+(140 of 164 amalgamated, 684 of 839 amalgamating). The companies register cannot date it: its status says only
+"Removed". With the Gazette lane's plan of the same day.

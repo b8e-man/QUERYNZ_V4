@@ -13,3 +13,6 @@ the same section. Today it matters little (the file holds current roles,
 and those that left it since July), and it will matter when past roles are
 published (`the-companies-file-holds-no-past-directorships`). For the
 report lane: an `order` setting per section (current first; by company).
+
+3 December 2026 (companies plan, tranche I): past roles are now published for 82,604 answered companies
+(`pub.company_lookup_roles`, 130,354 ended), so the order matters now.
