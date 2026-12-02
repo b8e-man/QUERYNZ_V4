@@ -20,3 +20,5 @@ on the award suppliers, number and name together, graded by the agreement)
 or the tenders lane (classify the shape as "company number" beside
 `nzbn_form`). Then `tender-awards` takes it as `number = [...]` with no
 other change.
+
+3 December 2026: review set supplier-numbers-1 on the review tab (links.pairs_review supplier-numbers): 20 suppliers whose published number names a company in the latest file, 10 of the 332 whose names agree on the crude test and 10 of the 59 whose names differ. Arthur's answers decide the rule.

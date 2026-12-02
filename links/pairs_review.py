@@ -3,6 +3,8 @@
 
     python -m links.pairs_review same-body      same-body-1: charity rows that carry one NZBN, one body or two?
     python -m links.pairs_review joint-lines    joint-lines-1: twenty "A & B" party lines, does the split name each person?
+    python -m links.pairs_review candidate-forms   candidate-forms-1: twenty candidates printed two ways, one person?
+    python -m links.pairs_review supplier-numbers  supplier-numbers-1: twenty contract suppliers and the company their number names
 
 SAME BODY. 956 NZBNs are each on two or more charity rows. The links fold them all into one body (commit 881de08), a rule
 no ruling is recorded for. Most are a re-registration under one name; the cards are the doubtful ones: the names differ, or
@@ -142,15 +144,75 @@ def build_joint(conn, log=print) -> Path:
                  "A party line of two people split into each (ruling 73's rule, for donors, tried on four more views). Twenty lines.", qs)
 
 
+def _pick(items: list, n: int, seed: str) -> list:
+    rnd = random.Random(seed)
+    return items if len(items) <= n else rnd.sample(items, n)
+
+
+CHOICES_ONE = [{"key": "yes", "label": "Yes, one"}, {"key": "no", "label": "No, two"}, {"key": "unsure", "label": "Can't tell"}, BAD]
+
+
+def build_candidate_forms(conn, log=print) -> Path:
+    """The links structure card's third question (Arthur, 2 December 2026: "test"): one candidate under two printings of
+    their name, one person? The pairs of `candidate-name-form@1` whose printings differ."""
+    rows = conn.execute("SELECT link_id, evidence FROM links.links WHERE rule = 'candidate-name-form@1' "
+                        "AND NOT (evidence->>'same_printing')::boolean ORDER BY link_id").fetchall()
+    qs = []
+    for i, (lid, ev) in enumerate(_pick(rows, 20, "candidate-forms-1"), 1):
+        a, b = ev["as_filed"]
+        qs.append({"id": f"{i:02d}", "kind": "candidate-form", "label": "One candidate?", "article": None,
+                   "ask": [{"text": "Are these two printings one person? "}, {"text": f"{a}  |  {b}", "mark": "who"}],
+                   "context": [{"text": f"Party: {ev['party']}\n"},
+                               {"text": f"{ev['elections'][0]}, {(ev['electorates'][0] or 'list only').split('/')[-1]}: {a}\n"},
+                               {"text": f"{ev['elections'][1]}, {(ev['electorates'][1] or 'list only').split('/')[-1]}: {b}\n"}],
+                   "choices": CHOICES_ONE, "sides": {"rule": "yes"}, "row": f"links.links:{lid}"})
+    out = write("candidate-forms-1", "One candidate, two printings",
+                f"The links structure card's third question: one candidate under two printings of their name. Twenty of the "
+                f"{len(rows)} pairs the rule finds across elections for one party.", qs)
+    log(f"{out}: {len(qs)} cards")
+    return out
+
+
+def build_supplier_numbers(conn, log=print) -> Path:
+    """The GETS card: a contract supplier's published 'NZBN' that is a company number. Half where the names agree on the
+    card's crude test (the first six letters), half where they do not."""
+    rows = conn.execute("""
+        SELECT DISTINCT ON (s.business_name, s.nzbn_as_published) s.key, s.business_name, s.nzbn_as_published, s.posting_agency,
+               s.awarded_on, c.number, c.name, c.status, c.registered_on
+        FROM pub.award_suppliers s JOIN pub.companies c ON c.number = btrim(s.nzbn_as_published) AND c.in_latest
+        WHERE btrim(s.nzbn_as_published) ~ '^[0-9]{5,7}$'
+        ORDER BY s.business_name, s.nzbn_as_published, s.awarded_on DESC NULLS LAST""").fetchall()
+    head = lambda x: "".join(ch for ch in (x or "").lower() if ch.isalnum())[:6]
+    agree = [r for r in rows if head(r[1]) == head(r[6])]
+    differ = [r for r in rows if head(r[1]) != head(r[6])]
+    picked = _pick(agree, 10, "supplier-numbers-1a") + _pick(differ, 10, "supplier-numbers-1b")
+    qs = []
+    for i, (key, supplier, num, agency, awarded, cnum, cname, status, reg) in enumerate(picked, 1):
+        qs.append({"id": f"{i:02d}", "kind": "supplier-number", "label": "Supplier and company", "article": None,
+                   "ask": [{"text": "Is this supplier this company? "}, {"text": f"{supplier}  |  {cname}", "mark": "who"}],
+                   "context": [{"text": f"Supplier as published: {supplier}, number given as {num}\n"},
+                               {"text": f"Awarded by: {agency or '-'} on {awarded or '-'}\n"},
+                               {"text": f"Company number {cnum}: {cname} ({status}, registered {reg or '-'})\n"},
+                               {"text": "First six letters " + ("agree" if head(supplier) == head(cname) else "differ") + "\n"}],
+                   "choices": CHOICES_ONE, "sides": {"rule": "yes"}, "row": key})
+    out = write("supplier-numbers-1", "Supplier numbers",
+                f"Contract suppliers whose published 'NZBN' is a company number: is the supplier that company? Ten where the "
+                f"names agree, ten where they differ, of {len(agree)} and {len(differ)}.", qs)
+    log(f"{out}: {len(qs)} cards")
+    return out
+
+
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    if argv[:1] not in (["same-body"], ["joint-lines"]):
+    builders = {"same-body": build_same_body, "joint-lines": build_joint, "candidate-forms": build_candidate_forms,
+                "supplier-numbers": build_supplier_numbers}
+    if argv[:1] not in [[k] for k in builders]:
         print(__doc__)
         return 2
     from support import db
     with db.connect(db.READ_KEY, "querynz_v4") as conn:
         conn.execute("SET statement_timeout = '300s'")
-        (build_same_body if argv[0] == "same-body" else build_joint)(conn)
+        builders[argv[0]](conn)
     return 0
 
 

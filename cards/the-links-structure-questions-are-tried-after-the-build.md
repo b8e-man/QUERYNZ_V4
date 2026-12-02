@@ -22,3 +22,5 @@ question is what that card waited on. 93 differences of the 30 November comparis
 agent's count). `candidate-name-form@1` shows the pairs as near; the site's one page for a group follows the ruling.
 
 2 December 2026, Arthur: "test" (the third only; the first two stand on their defaults). 20 pairs of one candidate under two printings are to be drawn for the review tab; the model review's pairs are void (ruling 180).
+
+3 December 2026: review set candidate-forms-1 on the review tab (links.pairs_review candidate-forms): 20 of the 37 pairs `candidate-name-form@1` finds whose printings differ. Arthur's answers decide the third question.
