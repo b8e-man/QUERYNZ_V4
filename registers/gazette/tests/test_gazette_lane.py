@@ -68,6 +68,29 @@ def test_stops_records_run_together_with_their_organisation_and_a_leading_partic
                          ("du Plessis", "Pieter", "Baptist", None)]
 
 
+def test_an_address_list_without_stops_ends_each_record_where_the_town_runs_into_the_next_surname():
+    # the old capture dropped each line break: "…, ExampletownBaker, Ben, …" (card, 3 December 2026; every name invented)
+    t = (PUB_S8 + "Able, Ann Marie, 1 Example Street, ExampletownBaker, Ben, 2A Sample Road, Sampleton, "
+         "WellingtonCarter, Cy, 3 Other Road, Othertown " + SIG)
+    r = K.read(t)
+    assert r.mode == "address" and r.unread == []
+    assert [(x.surname, x.given_names, x.organisation) for x in r.records] == [
+        ("Able", "Ann Marie", None), ("Baker", "Ben", None), ("Carter", "Cy", None)]
+    assert all(x.address for x in r.records) and "Example Street" not in repr([(x.surname, x.given_names) for x in r.records])
+
+
+def test_a_marked_list_that_prints_addresses_starts_each_record_at_its_letters():
+    t = ("Pursuant to section 29 of the Civil Union Act 2004 and section 7A of the Marriage Act 1955, the following list of "
+         "independent celebrants is published for general information. CU = Civil Union Celebrant M = Independent Marriage "
+         "Celebrant CU M Able, Ann, 1 Example Street, Exampletown M Baker, Ben, 2 Sample Road, SampletonCU Carter, Cy, "
+         "3 Other Road, Othertown" + SIG)
+    r = K.read(t)
+    assert r.mode == "address" and r.unread == []
+    assert [(x.surname, x.given_names, x.marks) for x in r.records] == [
+        ("Able", "Ann", "CU M"), ("Baker", "Ben", "M"), ("Carter", "Cy", "CU")]
+    assert all(x.address for x in r.records)
+
+
 def test_an_address_list_keeps_every_third_field_private_a_bare_town_included():
     t = ("Pursuant to the provisions of sections 26 and 27 of the Civil Union Act 2004, the following persons have been "
          "appointed as civil union celebrants for the period 24 July 2014 to 31 January 2015:Able, Ann Marie, 1 Example "
@@ -120,11 +143,13 @@ def test_a_marked_list_is_cut_by_its_letters_and_keeps_them():
         ("Able", "Ann", "M CU"), ("Baker", "Ben Carl", "M"), ("van Dijk", "Dee", "M CU")]
 
 
-def test_a_marked_list_that_prints_addresses_is_set_aside_whole():
+def test_a_marked_list_that_prints_addresses_is_read_by_its_letters_the_addresses_private():
     t = ("CU = Civil Union Celebrant M = Independent Marriage Celebrant M CU Able, Ann, 12 Example Street, Town M Baker, "
          "Ben, 3 Test Road, Town" + SIG)
     r = K.read(t)
-    assert r.mode == "marked" and r.records == [] and r.unread[0][0] == "list"
+    assert r.mode == "address" and [(x.surname, x.given_names, x.marks) for x in r.records] == [
+        ("Able", "Ann", "M CU"), ("Baker", "Ben", "M")]
+    assert [x.address for x in r.records] == ["12 Example Street, Town", "3 Test Road, Town"]
 
 
 def test_a_printed_table_is_set_aside_whole():
@@ -150,10 +175,11 @@ def test_a_printed_table_is_cut_by_the_organisations_the_delimited_lists_print()
     assert K.read(glued).records == [] and K.read(glued).mode == "table"
 
 
-def test_an_address_list_with_no_stops_is_set_aside_not_guessed():
+def test_an_address_list_with_no_stops_and_no_join_takes_the_first_name_and_never_guesses_the_next():
     t = (PUB_S8 + " Able, Ann, 12 Example Street, Town Baker, Ben, 3 Test Road, Town " + SIG)
     r = K.read(t)
-    assert r.records == [] and r.unread and r.unread[0][0] == "list"
+    assert [(x.surname, x.given_names) for x in r.records] == [("Able", "Ann")]
+    assert [p for p, w in r.unread] == ["record 1"] and "runs into the next" in r.unread[0][1]
 
 
 # --- the action ------------------------------------------------------------------
