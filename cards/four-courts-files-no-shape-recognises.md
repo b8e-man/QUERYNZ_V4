@@ -32,3 +32,5 @@ Measured on 58 files (the 50 Land Court judgments JDO lists for 2025, all the MC
 trial): 58 recognised, 58 with a citation and a date; on 400 other courts PDFs, 391 keep their profile and 1 Land Court
 judgment the MCP served moves off counsel's submissions. The Māori part of this card is closed; the four original files
 stand.
+
+3 December 2026 (the courts plan, docs/research/courts-plan-2026-12-03.md): measured 16,439 set aside as no shape, not four: 13,635 Tenancy Tribunal orders (now named as the tenancy lane's, `read.NOT_OURS_TENANCY`), hearing lists and notices named (`read.NOT_OURS_LIST`, 123 in the measured set), 491 Waitangi record files recognised by the stamp their file name carries, 4 chambers minutes as District Court judgments. Left: about 1,200 of the non-tenancy files (Health Practitioners Disciplinary Tribunal pages, coroners' files, Environment Court decisions, older Waitangi reports, READT and Weathertight citations), tranche 5 of the plan. `check.py` prints the unrecognised by host every night (`coverage.py`).
