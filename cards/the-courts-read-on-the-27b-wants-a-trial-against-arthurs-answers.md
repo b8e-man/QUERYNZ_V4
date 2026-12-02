@@ -1,9 +1,10 @@
 # The courts read on the 27B wants a trial against Arthur's answers
 kind: finding
-state: open
+state: closed
 use-case: -
 session: integrator-365efcb
 opened: 2026-11-30
+closed: 2026-12-02
 
 Arthur, 30 November 2026, asked whether qv4-courts-read should move from Flash-Next (text-reader profile,
 by night on node2 only) to Qwen 3.8 27B (by day on all four cards), then: "okay. let's card that."
@@ -30,3 +31,5 @@ Closes when Arthur has answered the set and ruled: the courts read stays on Flas
 2 December 2026, Arthur: "change to 27b"; no re-read of what Flash-Next read ("4a. no"); a new profile version to track it ("correct?"). Built on branch courts-27b (9fcf512), not merged: 18 profiles' new versions name courts-reader, no reading version moves, 600 of 600 live readings still found.
 
 Trial the same morning (27 judgments in nine profiles, 3 of 30 skipped; throwaway store, names compared by token sets; scripts in scratch courts-trial): Flash-Next named 437, the 27B 361; 90 Flash-Next names the 27B lacked, 89 of them printed in the document; 19 the other way. Missed by role: 24 other, 23 party, 21 agency, 18 company, 4 judge, no counsel. Handing the register names before: 25 of the 90 back, 60 of the 27B's own names lost; asking after: 22 back, 64 of 135 unlisted register names added. Not judged by Arthur. Held for his word.
+
+2 December 2026, Arthur (14): "keep flash next and add the after-question". The 27B switch is not taken (branch courts-27b left unmerged). The names check is built (registers.courts.model_read 4, read 4): after each new reading, the sighted register names it left out are asked in one question and stored as their own reading; the load adds the person and body answers. Documents read before today are not checked unless Arthur asks.
