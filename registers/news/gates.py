@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import re
 
-GATES = "registers.news.gates 2"
+GATES = "registers.news.gates 3"
 
 #: how far either side of a quote's words its speaker must be named (characters)
 SPEAKER_WINDOW = 250
@@ -56,6 +56,17 @@ ATTRIB = re.compile(
     r"predicted|revealed|show|shows|showed)\b")
 
 
+#: gates 3 (Arthur, 2 December 2026): when a quote's words are looked for, a curly quote mark and the straight one are
+#: alike, and any run of whitespace is one space (the article prints two spaces or a line break where the model prints
+#: one: 99 of 102 dropped quotes found again in a sample of 400 articles; the marks 3). Nothing else is folded
+MARKS = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"'})
+
+
+def same_print(s: str) -> str:
+    """S with its quote marks straight and each run of whitespace one space, none at its ends."""
+    return " ".join((s or "").translate(MARKS).split())
+
+
 def forms(ents: dict, eid) -> list:
     """Every way the text prints an entity, longest first (one-letter forms left out)."""
     e = (ents or {}).get(eid) or {}
@@ -79,8 +90,8 @@ def quote(q: dict, ents: dict, text: str) -> dict:
     spk = q.get("speaker")
     if not spk or spk == "writer":
         return {"kept": False, "rule": "nobody named as speaking" if not spk else "the writer's own words"}
-    i = text.find(t[:60]) if t else -1
-    if i < 0:
+    # the first 60 characters as the model printed them, then folded: nothing gates 2 kept is lost
+    if not t or same_print(t[:60]) not in same_print(text):
         return {"kept": False, "rule": "the words are not in the text"}
     return {"kept": True, "rule": "a speaker named and the words in the text"}   # the 250-character rule: gates 1
 

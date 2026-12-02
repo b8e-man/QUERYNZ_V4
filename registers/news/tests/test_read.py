@@ -24,6 +24,28 @@ def test_a_quote_is_kept_with_a_speaker_and_its_words_in_the_text_and_a_document
     assert not G.quote(dict(near, text="words the article never prints"), ENTS, TEXT)["kept"]
 
 
+def test_the_words_of_a_quote_are_found_whichever_way_its_quote_marks_are_printed():
+    text = "She said: “It’s the council’s job”, and he said \"we can't wait for it\"."
+    said = lambda t: G.quote({"text": t, "speaker": "e1"}, ENTS, text)["kept"]
+    assert said("It's the council's job") and said("\"It's the council’s job\"")
+    assert said("we can’t wait for it")
+    assert not said("Its the council’s job"), "only the marks are alike: a missing mark is not a match"
+    assert not said("it’s the council’s job"), "nor another letter"
+    assert not said("It′s the council"), "a prime is no quote mark"
+    assert not said("'It's the council's job'"), "nor a single mark for a double"
+
+
+def test_the_words_of_a_quote_are_found_however_their_spaces_are_printed():
+    text = "He said \"we are over it.  There are narrow roads\nall\t around\". It had, he\n\n(Advertisement)\n\nsaid, been slow."
+    said = lambda t: G.quote({"text": t, "speaker": "e1"}, ENTS, text)["kept"]
+    assert said("we are over it. There are narrow roads all around")
+    assert said("we are  over it.\nThere are narrow")
+    assert not said("we are over it. There were narrow roads"), "a word differs"
+    assert not said("It had, he said, been slow"), "other text stands between the words"
+    assert not said("we areover it") and not said("wearing over it"), "a space is never taken out, only made one"
+    assert not said(" \n "), "no words at all"
+
+
 def test_a_role_passes_whole_since_gates_2():
     ok = lambda role: G.role({"role": role}, ENTS, TEXT)["kept"]
     assert all(ok(r) for r in ("chief executive", "chairs", "Labour's", "member of", "former chief executive"))
