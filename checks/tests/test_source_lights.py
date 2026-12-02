@@ -320,6 +320,21 @@ def test_a_short_count_is_orange(registry):
     assert light(f, "x") == "green"
 
 
+def test_the_gazette_counts_its_notices_against_its_own_numbering():
+    import importlib.util
+    import sys
+    spec = importlib.util.spec_from_file_location("source_lights_fresh", sl.__file__)
+    fresh = importlib.util.module_from_spec(spec)
+    sys.modules["source_lights_fresh"] = fresh
+    try:
+        spec.loader.exec_module(fresh)      # the other tests here replace sl.LANES with their own
+    finally:
+        del sys.modules["source_lights_fresh"]
+    sql, label = fresh.COVERAGE["gazette"]
+    assert fresh.LANES["gazette"].coverage == "gazette" and "pub.gazette_notices" in sql and "max(number)" in sql
+    assert label == "notices by the Gazette's own numbering"
+
+
 def test_a_declared_gap_is_orange(registry):
     f = good_facts(registry)
     f["gaps"] = [{"register": "x", "reason": "half the back catalogue", "since": "2026-11-04", "source": "s"}]

@@ -58,7 +58,7 @@ from collections import defaultdict
 
 from registers.gazette import appointments, cut, dissolutions, notices, offices, possessions
 from registers.gazette import register as R
-from registers.gazette.read import SUPPRESSED
+from registers.gazette.read import NOT_READ, SUPPRESSED
 
 CELEBRANT = "gazette-celebrant-list"
 PROHIBITION = "gazette-director-prohibition"
@@ -116,6 +116,17 @@ POSSESSION = possessions.PROFILE
 POSSESSION_NAMED_FLOOR, POSSESSION_DAY_FLOOR, POSSESSION_JOINED_FLOOR = 0.95, 0.95, 0.82
 #: a printed celebrant table's person should be named by a delimited list too: measured 20 October 2026 at 79.7%
 TABLE_FLOOR = 0.70
+#: The ratchets (3 December 2026, Arthur: "we dont want to be a sieve ... durable and permanent"; plan
+#: docs/research/gazette-plan-2026-12-03.md). Each section's share of notices a profile recognises, measured that day on
+#: every published notice, less one point: a reader change or a capture that loses what is read today fails, and a new
+#: reader raises the floor in the commit that adds it. A section with no floor here is read by no profile yet. Every
+#: notice held for the closed years, measured that day: a notice once held is never lost (a re-capture that drops one
+#: fails); the backfill only raises it. A notice in a section the lane has no family for fails: the Gazette has begun a
+#: kind of notice no reader knows.
+SECTION_FLOOR = {"aa": 1.0, "al": 1.0, "ar": 1.0, "aw": 1.0, "ba": 1.0, "cb": 1.0, "ds": 1.0, "md": 1.0,
+                 "ot": 0.916, "is": 0.891, "gn": 0.801, "ct": 0.690, "go": 0.255, "ps": 0.202, "vr": 0.173,
+                 "au": 0.001, "ln": 0.0}
+CLOSED_HELD_FLOOR = 201_538     # distinct numbers: 11 numbers are held twice, under two sections
 
 
 def codes(code) -> tuple:
@@ -233,6 +244,12 @@ def figures(rows, acted=(), marked=(), joined=None, company_joined=None, annulle
         if m:
             series[(m.group(1).title(), int(m.group(2)))][int(m.group(3))] = (notice, fmt)
     numbering = {y: (max(ns), len(ns)) for y, ns in sorted(by_year.items())}
+    sections = defaultdict(lambda: [0, 0])          # code → [held, recognised by a profile]
+    for notice, title, fmt in rows:
+        num = notices.number(notice)
+        if num:
+            sections[num[1]][0] += 1
+            sections[num[1]][1] += fmt != NOT_READ
     cel = {}
     for k, held in sorted(series.items()):
         cel[k] = {"printed": max(held), "held": len(held),
@@ -273,7 +290,7 @@ def figures(rows, acted=(), marked=(), joined=None, company_joined=None, annulle
            "read": sum(1 for n, f in titled if f == APPOINTMENT)}
     if appointees is not None and members is not None:
         app["members"] = members_check(appointees, members)
-    out = {"numbering": numbering, "celebrants": cel, "prohibitions": pro, "liquidations": liq, "company": company,
+    out = {"numbering": numbering, "sections": {k: tuple(v) for k, v in sorted(sections.items())}, "celebrants": cel, "prohibitions": pro, "liquidations": liq, "company": company,
            "bankruptcies": bank, "appointments": app, "offices": office_figures(rows)}
     if taken is not None:
         out["possessions"] = possession_figures(rows, taken)
@@ -368,6 +385,25 @@ def failed(f: dict) -> list:
     for y in range(CLOSED_FROM, CLOSED_TO + 1):
         if y not in years:
             why.append(f"{y}: the lane publishes no notice for a closed year")
+    for code, (held, _) in (f.get("sections") or {}).items():
+        if code not in notices.FAMILY:
+            why.append(f"section {code}: {held:,} notices in a section the lane has no family for (a new kind of notice)")
+    return why
+
+
+def ratchets(f: dict) -> list:
+    """What fails against the floors measured on the whole lane (SECTION_FLOOR, CLOSED_HELD_FLOOR): run by the load and
+    the command, never on a sample, whose few notices are no measure of the whole."""
+    why = []
+    for code, floor in SECTION_FLOOR.items():
+        held, recognised = (f.get("sections") or {}).get(code, (0, 0))
+        if held and recognised < floor * held:
+            why.append(f"section {code}: {recognised:,} of {held:,} notices recognised by a profile, below its floor "
+                       f"{floor:.1%} (a reader or the capture lost what it read before)")
+    closed = sum(n for y, (_, n) in f["numbering"].items() if CLOSED_FROM <= y <= CLOSED_TO)
+    if closed < CLOSED_HELD_FLOOR:
+        why.append(f"{closed:,} notices held for {CLOSED_FROM}-{CLOSED_TO}, fewer than the {CLOSED_HELD_FLOOR:,} numbers held on "
+                   f"3 December 2026: a notice once held was lost")
     return why
 
 
@@ -423,7 +459,8 @@ def gather(conn, schema: str, members: list = None) -> tuple:
 
 def reading(conn, schema: str) -> list:
     """What fails, for the scheduled load: [] when the staged tables may be published."""
-    return failed(gather(conn, schema)[1])
+    f = gather(conn, schema)[1]
+    return failed(f) + ratchets(f)
 
 
 def main(argv=None) -> int:
@@ -443,6 +480,11 @@ def main(argv=None) -> int:
     for y, (top, held) in f["numbering"].items():
         if CLOSED_FROM <= y <= CLOSED_TO:
             print(f"  {y}: {held:,} of {top:,} ({100 * held / top:.1f}%)")
+    print("Each section's notices recognised by a profile (the rest held, typed, for a later reader), against its floor:")
+    for code, (held, recognised) in f["sections"].items():
+        floor = SECTION_FLOOR.get(code)
+        print(f"  {code} ({notices.family(code)}): {recognised:,} of {held:,} ({100 * recognised / held:.1f}%)"
+              + (f", floor {floor:.1%}" if floor is not None else ", no reader yet"))
     print("Celebrant notices, the Gazette's own 'Notice No.' against held and read as celebrant lists:")
     for (s, y), c in f["celebrants"].items():
         print(f"  {s} {y}: printed to No. {c['printed']}, held {c['held']}, read {c['recognised']}"
@@ -492,7 +534,7 @@ def main(argv=None) -> int:
         print(f"Office notices, {fam}: {e['titled']:,} titled, {e['taken']:,} taken by the profile")
     print(f"Published text: {f.get('published texts', 0):,} distinct values in every text column, "
           f"{sum(len(v) for v in f['carried'].values()):,} notices naming a street address or a property reference")
-    why = failed(f)
+    why = failed(f) + (ratchets(f) if schema == "gazette" else [])
     for w in why:
         print("FAILS " + w)
     return 1 if why else 0

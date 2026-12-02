@@ -152,7 +152,7 @@ LANES = {
     "candidate_returns": Lane(update=("qv4-candidate-returns-load",), read=("qv4-read-pages-candidates",),
                               corpora=("estate-candidate_returns",)),
     "gazette": Lane(update=("qv4-gazette-capture", "qv4-gazette-load"), hosts=("gazette.govt.nz", "api.digitalnz.org"),
-                    positions=("new-zealand-gazette", "digitalnz-api")),
+                    positions=("new-zealand-gazette", "digitalnz-api"), coverage="gazette"),
     "party_boards": Lane(update=("qv4-party-boards-load",)),
     "overseas_investment": Lane(update=("qv4-overseas-investment-capture", "qv4-overseas-investment-load"),
                                 hosts=("linz.govt.nz",), positions=("overseas-investment-decisions",)),
@@ -230,6 +230,10 @@ LANES = {
 COVERAGE = {
     "local_elections": ("SELECT coalesce(sum(files_held), 0), coalesce(sum(returns_listed), 0), coalesce(sum(files_failed), 0) "
                         "FROM pub.local_election_returns_coverage", "return files held"),
+    # the Gazette numbers its notices in one sequence a year: each year's highest number held is its own count (a floor),
+    # and every number below it not held is a notice missed (3 December 2026, docs/research/gazette-plan-2026-12-03.md)
+    "gazette": ("SELECT coalesce(sum(held), 0), coalesce(sum(top), 0), 0 FROM (SELECT year, count(DISTINCT number) AS held, "
+                "max(number) AS top FROM pub.gazette_notices GROUP BY year) y", "notices by the Gazette's own numbering"),
 }
 
 

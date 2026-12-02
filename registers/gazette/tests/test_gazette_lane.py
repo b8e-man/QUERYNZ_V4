@@ -889,6 +889,22 @@ def test_appointees_whose_lines_the_old_capture_ran_together_are_read_one_by_one
     assert table.people == [], "a table's rows print where each member lives: never read into a name"
 
 
+def test_the_ratchets_fail_a_lane_that_loses_what_it_read_or_held_and_a_section_no_family_names():
+    rows = _closed_years() + [("2016-go5", "Marriage Celebrants for 2016 Notice No. 2", check.CELEBRANT),
+                              ("2016-ot5", "Notice Prohibiting Person From Managing Companies", check.PROHIBITION)]
+    f = check.figures(rows)
+    assert check.failed(f) == []
+    assert f["sections"]["go"] == (1, 1) and f["sections"]["al"][0] == check.CLOSED_TO - check.CLOSED_FROM + 1
+    lost = check.ratchets(f)
+    assert any("a notice once held was lost" in w for w in lost), "a sample is never ratcheted: the floor is the whole lane's"
+    fewer = check.figures(rows + [(f"2016-go{n}", "Notice", "not read") for n in range(10, 20)])
+    assert any(w.startswith("section go:") for w in check.ratchets(fewer))
+    assert any("2026-zz4" in w or "section zz" in w for w in check.failed(check.figures(rows + [("2026-zz4", "Notice", "not read")])))
+    floors = {k: (100, 100) for k in check.SECTION_FLOOR}
+    whole = {"numbering": {2000: (check.CLOSED_HELD_FLOOR, check.CLOSED_HELD_FLOOR)}, "sections": floors}
+    assert check.ratchets(whole) == []
+
+
 def test_the_appointments_outside_check_wants_honourable_appointees_to_be_members():
     rows = _closed_years() + [("2016-go5", "Marriage Celebrants for 2016 Notice No. 2", check.CELEBRANT),
                               ("2016-ot5", "Notice Prohibiting Person From Managing Companies", check.PROHIBITION),
