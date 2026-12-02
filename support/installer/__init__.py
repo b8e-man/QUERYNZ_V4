@@ -65,6 +65,96 @@ UNIT_GLOBS = ("checks/jobs/qv4-*.service", "checks/jobs/qv4-*.timer", "support/*
               "products/*/units/qv4-*.service", "products/*/units/qv4-*.timer")  # a product's surface on its own port (board-1, 20 October)
 
 
+# ── both boxes (ruling 145: either box takes over from the other) ────────────
+# Every unit the repository ships is placed on BOTH boxes, and every standing service enabled on both, unless it is
+# named here with the one box it belongs to and why (3 December 2026, Arthur: "Each node is supposed to be able to
+# take over from the other ... ensure that in the future new services are configured in accordance with that goal").
+# A reason is a fact about the box (its disk, a key only it holds), never "it was only ever installed there". The
+# tests hold each reason to that; `checks.boxes` goes red when the two boxes' installed sets differ otherwise.
+BOXES = ("node1", "node2")
+ONE_BOX: dict[str, tuple[str, str]] = {
+    "qv4-mcp-tunnel.service": ("node2", "the ssh key the Hermes VPS admits is node2's; node1's key is not authorised "
+                                        "there and the VPS's host key is not in node1's known_hosts (3 December 2026)"),
+}
+# The twin cable's own addresses. A unit naming one works on one box only (old arm T7.29: no box address in a unit).
+BOX_ADDRESSES = ("10.0.0.1", "10.0.0.2")
+# Units that still name a box address, each with what clears it. The test fails when one is cleared and still listed,
+# and when any other unit names an address.
+ADDRESS_OWED: dict[str, str] = {
+    "qv4-board.service": "QV4_REPORT_URL, QV4_SCAN_URL and QV4_SITE_URL name node2: the board takes them from the "
+                         "request's Host as products/board/uses.py bases() already does (a fix session on products/board)",
+    "qv4-report.service": "QV4_BOARD_URL names node2: the report takes it from the request's Host (products/report)",
+}
+
+
+def one_box(name: str) -> str | None:
+    """The one box a unit belongs to, or None for a unit placed on both."""
+    return ONE_BOX[name][0] if name in ONE_BOX else None
+
+
+def two_box_problems(repo: str = REPO) -> list[str]:
+    """What breaks the both-boxes rule in the shipped units: a one-box unit with no box or no reason, a unit that
+    names a box address and is not owed, an owed entry already cleared."""
+    out = []
+    src = unit_sources(repo)
+    for name, (box, why) in ONE_BOX.items():
+        if box not in BOXES:
+            out.append(f"{name}: one box {box!r} is not one of {BOXES}")
+        if len((why or "").split()) < 6:
+            out.append(f"{name}: a one-box unit says why in a sentence")
+    for name, path in src.items():
+        text = open(path, encoding="utf-8").read()
+        named = [a for a in BOX_ADDRESSES if a in text]
+        if named and name not in ADDRESS_OWED:
+            out.append(f"{name}: names the box address {', '.join(named)}, so it works on one box only; "
+                       f"use 127.0.0.1, db-primary or the request's own host")
+        if not named and name in ADDRESS_OWED:
+            out.append(f"{name}: names no box address now; take it out of ADDRESS_OWED")
+    return out
+
+
+def installed(unit_dir: str = UNIT_DIR, box: str = None) -> dict:
+    """This box's placed `qv4-` units and the ones enabled, read from the folder (no systemctl): {"files": {name:
+    sha256}, "enabled": [names]}. An instance of this box's own name is written `@<box>` so two boxes compare."""
+    box = box or os.uname().nodename.split(".")[0]
+
+    def norm(n: str) -> str:
+        return n.replace(f"@{box}.", "@<box>.")
+    files, enabled = {}, set()
+    if os.path.isdir(unit_dir):
+        for n in sorted(os.listdir(unit_dir)):
+            p = os.path.join(unit_dir, n)
+            instance = "@" in n and not n.split("@", 1)[1].startswith(".")   # qv4-worker@node1.service: an enabling link
+            if n.startswith(PREFIX) and (n.endswith(".service") or n.endswith(".timer")) and os.path.isfile(p) and not instance:
+                files[norm(n)] = sha256_file(p)
+            if n.endswith(".wants") and os.path.isdir(p):
+                enabled |= {norm(x) for x in os.listdir(p) if x.startswith(PREFIX)}
+    return {"files": files, "enabled": sorted(enabled)}
+
+
+def parity(a: dict, b: dict, names: tuple = BOXES) -> list[str]:
+    """How two boxes' `installed()` readings differ, as plain lines, units ONE_BOX places on their own box left out.
+    Empty when the two boxes hold the same units, at the same text, enabled alike."""
+    out = []
+    ra, rb = (dict(a or {}), dict(b or {}))
+
+    def mine(n: str, box: str) -> bool:
+        return one_box(n) == box
+    fa, fb = ra.get("files") or {}, rb.get("files") or {}
+    ea, eb = set(ra.get("enabled") or ()), set(rb.get("enabled") or ())
+    for x, y, fx, fy, ex, ey in ((names[0], names[1], fa, fb, ea, eb), (names[1], names[0], fb, fa, eb, ea)):
+        miss = sorted(n for n in fx if n not in fy and not mine(n, x))
+        if miss:
+            out.append(f"on {x}, not {y}: {', '.join(miss)}")
+        off = sorted(n for n in ex if n not in ey and not mine(n, x))
+        if off:
+            out.append(f"enabled on {x}, not {y}: {', '.join(off)}")
+    differ = sorted(n for n in fa if n in fb and fa[n] != fb[n])
+    if differ:
+        out.append(f"different text on the two boxes: {', '.join(differ)}")
+    return out
+
+
 def sha256_file(path: str) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -196,11 +286,17 @@ def install_units(repo: str = REPO, unit_dir: str = UNIT_DIR, box: str = None, s
     handover = handover or handover_clock
     done = []
     superseded, refused = set(), set()
+    here = (box or os.uname().nodename).split(".")[0]
+    elsewhere = {n for n in ONE_BOX if one_box(n) != here}      # a one-box unit is placed and enabled on its own box only
+    refused |= elsewhere
     for step in plan_units(repo, unit_dir):
         name = step["unit"]
         if not name.startswith(PREFIX) or step["action"] == "stale":   # never a foreign unit; a stale one is reported only
             continue
         if only and name not in only:
+            continue
+        if name in elsewhere:
+            done.append({"unit": name, "action": "other box", "why": f"placed on {one_box(name)} only: {ONE_BOX[name][1]}"})
             continue
         if step["action"] == "superseded":
             # the job's clock is the queue's now: the timer goes, the service unit stays for a hand run
@@ -224,11 +320,11 @@ def install_units(repo: str = REPO, unit_dir: str = UNIT_DIR, box: str = None, s
             with open(target, "w", encoding="utf-8") as f:
                 f.write(text)
             done.append({"unit": name, "action": step["action"] if step["action"] != "same" else "update"})
-    if any(d["action"] != "refused" for d in done):
+    if any(d["action"] not in ("refused", "other box") for d in done):
         sh(["systemctl", "--user", "daemon-reload"])
     if enable:
         for name in unit_sources(repo):
-            if name.endswith(".timer") and name not in superseded and (not only or name in only):
+            if name.endswith(".timer") and name not in superseded and name not in elsewhere and (not only or name in only):
                 sh(["systemctl", "--user", "enable", "--now", name])
         if ("qv4-worker@.service" in unit_sources(repo) and "qv4-worker@.service" not in refused
                 and (not only or "qv4-worker@.service" in only)):

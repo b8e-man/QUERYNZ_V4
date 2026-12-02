@@ -7,7 +7,9 @@ AT = 1_800_000_000.0
 def _r(box, **kw):
     r = {"box": box, "free_gb": 600.0, "oom_kills": 1, "pressure": 0.0, "boot_id": f"{box}-boot",
          "previous_boot_clean": True, "holds_vip": box == "node1", "release": "abc", "release_time": AT - 7200,
-         "db_primary": box == "node1", "settings": {k: "x" for k in boxes.SAME}}
+         "db_primary": box == "node1", "settings": {k: "x" for k in boxes.SAME},
+         "units": {"files": {"qv4-worker@.service": "h", "qv4-board.service": "b"},
+                   "enabled": ["qv4-board.service", "qv4-worker@<box>.service"]}}
     r.update(kw)
     return r
 
@@ -57,3 +59,27 @@ def test_release_copies_apart_are_red_after_an_hour():
     assert not old["release"]["ok"]
     young = _items({"node1": _r("node1"), "node2": _r("node2", release="def", release_time=AT - 600)})
     assert young["release"]["ok"]
+
+
+def test_a_standing_service_on_one_box_only_is_red():
+    """3 December 2026: node2 carried the board, report, scan and site preview; node1 none, so node2's death left
+    them dark (cards/standing-services-start-only-on-node2-so-a-failover-leaves-them-dark.md)."""
+    n1 = _r("node1", units={"files": {"qv4-worker@.service": "h"}, "enabled": ["qv4-worker@<box>.service"]})
+    got = _items({"node1": n1, "node2": _r("node2")})
+    assert got["units"]["ok"] is False
+    assert "on node2, not node1: qv4-board.service" in got["units"]["detail"]
+    assert "enabled on node2, not node1: qv4-board.service" in got["units"]["detail"]
+
+
+def test_the_same_units_on_both_boxes_are_green_and_a_one_box_unit_on_its_own_box_is_allowed():
+    tunnel = {"files": {"qv4-worker@.service": "h", "qv4-board.service": "b", "qv4-mcp-tunnel.service": "t"},
+              "enabled": ["qv4-board.service", "qv4-mcp-tunnel.service", "qv4-worker@<box>.service"]}
+    got = _items({"node1": _r("node1"), "node2": _r("node2", units=tunnel)})
+    assert got["units"]["ok"], got["units"]
+    got = _items({"node1": _r("node1", units=tunnel), "node2": _r("node2")})
+    assert not got["units"]["ok"], "the tunnel belongs to node2 (ONE_BOX); on node1 alone it is a difference"
+
+
+def test_a_box_that_gives_no_unit_list_is_red_not_passed():
+    got = _items({"node1": _r("node1", units=None), "node2": _r("node2")})
+    assert not got["units"]["ok"] and "node1 gave no list" in got["units"]["detail"]

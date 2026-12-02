@@ -1,0 +1,12 @@
+[Unit]
+Description=qv4: SSH tunnel to the Hermes VPS (voice 8642, tools 8644, qnz-mcp 8646); the MCP is a source the estate calls (ruling pending, 26 October 2026)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/ssh root@72.60.197.37 -L 8642:172.16.1.2:8642 -L 8644:172.16.1.2:8644 -L 8646:172.16.1.2:8646 -N -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes -o BatchMode=yes
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
