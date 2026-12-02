@@ -52,7 +52,7 @@ from support import modelclient
 from support import reader as rd
 from registers.courts import pieces as PC
 
-READER = "registers.courts.model_read 4"
+READER = "registers.courts.model_read 5"
 LANE = "courts"
 TEXT_MODEL = os.environ.get("QV4_COURTS_TEXT_MODEL") or "qwen4exp"      # profiles.toml [profiles.text-reader] model
 URL = os.environ.get("QV4_MODEL_URL") or "http://127.0.0.1:8060/v1/chat/completions"
@@ -360,10 +360,13 @@ def read_one(sha256: str, texts: dict, *, profile: str, version: int, url: str =
 #: (a trial of 27 judgments, 2 December 2026: 22 of the 90 names the 27B left out came back, none lost).
 CHECK_PROMPT = (
     "You check names in a New Zealand court document. For each numbered name and the words around it, answer with ONE "
-    'JSON object and nothing else: {"names": [{"n": <number>, "is": "person"|"body"|"neither", "role": "party"|"counsel"|'
+    'JSON object and nothing else: {"names": [{"n": <number>, "is": "person"|"body"|"cited"|"neither", "role": "party"|"counsel"|'
     '"witness"|"judge"|"company"|"agency"|"other", "role_text": "<the role in the document\'s words, or null>"}]}. '
-    'Answer "neither" when the words there do not name that particular person or body (an ordinary phrase, a place, part '
-    "of a longer name, a case cited by its name).")
+    'Answer "cited" when the name is there only as a party to another case the document cites (in a case name such as '
+    '"A v B", or a citation). Answer "neither" when the words there do not name that particular person or body: an '
+    "ordinary phrase, a place, part of a longer name; and for the court, tribunal or authority that made this document.")
+#: 3 December 2026, the first night (74 judgments, 118 added): the deciding body itself, parties to cited cases and pieces
+#: of longer names were among them; the answer now says "cited", and a piece of a longer name is never asked (`_whole`)
 CHECK_MAX = 40              # names in one question; more are asked in further questions of the same shape
 CHECK_AROUND = 160          # characters either side of the name, from the document's own text
 _HON = re.compile(r"\b(hon|rt|justice|judge|mr|mrs|ms|miss|dr|sir|dame|kc|qc|j|ja|cj|p|jj|associate|chief)\b\.?", re.I)
@@ -387,11 +390,47 @@ def unlisted(people: list, sightings: list) -> list:
         if kind not in ("person", "organisation") or len(form.split()) < 2:
             continue
         t = name_tokens(form)
-        if not t or _listed(t, listed) or t in seen:
+        if not t or _listed(t, listed) or t in seen or not _whole(printed or form):
             continue
         seen.append(t)
         out.append((re.sub(r"\s+", " ", printed or form).strip(), kind))
     return out
+
+
+_TAIL = {"of", "on", "the", "and", "for", "to", "in", "by", "v", "at", "with", "from", "as"}
+_LEAD = {"the", "in", "on", "at", "for", "and", "by", "to", "from", "with", "of", "a", "an", "that", "this", "but", "v",
+         "between", "against", "applicant", "respondent", "appellant", "plaintiff", "defendant"}
+
+
+def _whole(printed: str) -> bool:
+    """A sighting that can be a whole name: its brackets close, and it does not end on a joining word."""
+    words = printed.split()
+    return (bool(words) and printed.count("(") == printed.count(")") and words[-1].lower() not in _TAIL
+            and words[0] not in _TAIL)
+
+
+_BENCH = re.compile(r"\b(authority|tribunal|court|commission)\b", re.I)
+HEADING_CHARS = 400
+
+
+def _deciding_body(name: str, text: str) -> bool:
+    """The court, tribunal or authority that made the document: a name of that shape printed in its heading."""
+    if not _BENCH.search(name):
+        return False
+    return bool(re.search(r"\s+".join(map(re.escape, name.split())), text[:HEADING_CHARS], re.I))
+
+
+def _inside_longer(name: str, text: str) -> bool:
+    """Every place the name is printed, a capitalised word (not a joining or opening word) runs straight into it: it is
+    a piece of a longer name ("Zealand Ltd" in "New Zealand Ltd")."""
+    places = list(re.finditer(r"\s+".join(map(re.escape, name.split())), text, re.I))
+    if not places:
+        return False
+    for m in places:
+        before = re.search(r"([^\W\d_][\w'’&.-]*)[ \t]+$", text[max(0, m.start() - 40):m.start()])
+        if not before or not before.group(1)[0].isupper() or before.group(1).lower().strip(".") in _LEAD:
+            return False
+    return True
 
 
 def _around(name: str, text: str) -> str:
@@ -423,6 +462,8 @@ def parse_check(text: str, asked: list) -> list:
             continue
         if not 0 <= item["n"] < len(asked) or item["n"] in seen:
             continue
+        if "cited" in str(item.get("role_text") or "").lower():     # "party in cited case" under another answer
+            continue
         seen.add(item["n"])
         role = str(item.get("role") or "other").strip().lower()
         out.append({"name": asked[item["n"]][0], "kind": item["is"], "role": role if role in ROLES else "other",
@@ -442,8 +483,9 @@ def check_one(sha256: str, texts: dict, reading: dict, sightings: list, *, profi
     key = check_key(sha256, profile, version, model, rule, used)
     if store.has(key):
         return {**_unpack_check(store.get(key)), "replayed": True, "calls": 0}
-    asked = unlisted(reading.get("people") or [], sightings)
     full = "\n".join(texts[k] for k in sorted(texts))
+    asked = [(name, kind) for name, kind in unlisted(reading.get("people") or [], sightings)
+             if not _inside_longer(name, full) and not _deciding_body(name, full)]
     people, served, calls, bad = [], model, 0, 0
     for at in range(0, len(asked), CHECK_MAX):
         batch = asked[at:at + CHECK_MAX]
@@ -570,6 +612,26 @@ def waiting(conn, schema: str = "courts") -> list:
     return sorted(rows, key=lambda r: (rank.get(r[1], 9), r[3]))
 
 
+CHECK_PIECES = 20000      # a night's row of the names check over documents read before it (about 1.5 a second, 3 December 2026)
+
+
+def unchecked(conn, store: rd.Store, schema: str = "courts", limit: int = CHECK_PIECES) -> list:
+    """The documents the text reader has read and the names check has not, judgments first (Arthur, 2 December 2026:
+    "yes" to checking the 100,945 already read). Looked up by key only, one key a document (never a scan of the store);
+    a document the rule's fallback cut is listed and its piece replays both answers without a call."""
+    from registers.courts.read import JUDGMENT_SLUGS
+    rows = conn.execute(f"SELECT DISTINCT document, profile, profile_version FROM {schema}.documents "
+                        "WHERE outcome = 'read' AND read_from = 'text' AND document IS NOT NULL").fetchall()
+    rows.sort(key=lambda r: (r[1] not in JUDGMENT_SLUGS, r[0]))
+    out = []
+    for sha, slug, version in rows:
+        if not store.has(check_key(sha, slug, version)):
+            out.append(sha)
+            if len(out) >= limit:
+                break
+    return out
+
+
 def piece(sha256: str, *, url: str, model: str, store: rd.Store = None, conn=None, post=None, request: dict = None,
           wait_s: float = 0.0) -> dict:
     """One piece of `qv4-courts-read`: the document's text (text layer, or
@@ -622,6 +684,12 @@ def main(argv=None) -> int:
     argv = argv if argv is not None else sys.argv[1:]
     database = argv[argv.index("--database") + 1] if "--database" in argv else "querynz_v4"
     from support import db
+    if "--check-pieces" in argv:
+        with db.connect(db.READ_KEY, database) as conn:
+            conn.execute("SET statement_timeout = '300s'")
+            for sha in unchecked(conn, rd.Store()):
+                print(sha)
+        return 0
     if "--pieces" in argv:
         with db.connect(db.READ_KEY, database) as conn:
             conn.execute("SET statement_timeout = '60s'")

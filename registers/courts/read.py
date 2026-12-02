@@ -60,7 +60,7 @@ from registers.courts import pieces as PC
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROPOSED = os.path.join(HERE, "profile-proposed.jsonl")
-READER = "registers.courts.read 4"
+READER = "registers.courts.read 5"
 CAPTION_READER = caption.VERSION
 
 #: the profiles, by the kind of document they read

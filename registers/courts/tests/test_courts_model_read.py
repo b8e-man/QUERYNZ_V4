@@ -309,3 +309,50 @@ def test_a_document_with_nothing_left_out_is_checked_without_a_call_and_never_ag
                           post=_server("{}", calls))
         assert got["asked"] == 0 and got["people"] == [] and calls == []
         assert M.stored_check(SHA, NZSC, 3, store) == []
+
+
+def test_a_piece_of_a_longer_name_a_cited_case_s_party_and_an_open_bracket_are_never_added():
+    """3 December 2026, the first night: "Zealand Ltd" (of "New Zealand Ltd"), "Woolworths (NZ", a cited case's party."""
+    reading = {"people": []}
+    sightings = [("zealand ltd", "Zealand Ltd", "organisation"), ("woolworths nz", "Woolworths (NZ", "organisation"),
+                 ("attorney general sued on behalf of", "ATTORNEY-GENERAL sued on behalf of", "organisation"),
+                 ("ports of auckland ltd", "Ports of Auckland Ltd", "organisation"), ("other person", "Other Person", "person")]
+    texts = {1: "Medical Assurance Society New Zealand Ltd is the respondent. In Ports of Auckland Ltd v Someone the court "
+                "said so. Other Person gave evidence."}
+    calls = []
+    answer = json.dumps({"names": [{"n": 0, "is": "cited", "role": "other", "role_text": "cited case party"},
+                                   {"n": 1, "is": "person", "role": "witness"}]})
+    with tempfile.TemporaryDirectory() as td:
+        got = M.check_one(SHA, texts, reading, sightings, profile=NZSC, version=3, url=URL, model="qwen4exp",
+                          store=rd.Store(td), post=_server(answer, calls))
+    user = calls[0]["messages"][1]["content"]
+    assert got["asked"] == 2 and '0. "Ports of Auckland Ltd"' in user and '1. "Other Person"' in user
+    assert [p["name"] for p in got["people"]] == ["Other Person"], "a cited case's party is not added"
+
+
+def test_the_deciding_body_a_leading_joining_word_and_a_cited_role_are_never_added():
+    texts = {1: "IN THE EMPLOYMENT RELATIONS AUTHORITY\nBETWEEN  Other Person  Applicant\n" + "x " * 300 +
+                "The Employment Relations Authority found the Modern Transport group of companies liable. Sample Trust is cited."}
+    sightings = [("employment relations authority", "EMPLOYMENT RELATIONS AUTHORITY", "organisation"),
+                 ("of companies", "of companies", "organisation"), ("sample trust", "Sample Trust", "organisation")]
+    calls = []
+    answer = json.dumps({"names": [{"n": 0, "is": "body", "role": "party", "role_text": "party in cited case"}]})
+    with tempfile.TemporaryDirectory() as td:
+        got = M.check_one(SHA, texts, {"people": []}, sightings, profile=NZSC, version=3, url=URL, model="qwen4exp",
+                          store=rd.Store(td), post=_server(answer, calls))
+    assert got["asked"] == 1 and '0. "Sample Trust"' in calls[0]["messages"][1]["content"] and got["people"] == []
+
+
+def test_the_backlog_lists_read_documents_not_yet_checked_judgments_first():
+    class Conn:
+        def execute(self, sql, *a):
+            class R:
+                def fetchall(self_):
+                    return [("b" * 64, "courts-case-page", 1), ("c" * 64, NZSC, 3), ("d" * 64, NZSC, 3)]
+            return R()
+    with tempfile.TemporaryDirectory() as td:
+        store = rd.Store(td)
+        M.check_one("d" * 64, {1: "text"}, {"people": []}, [], profile=NZSC, version=3, url=URL, store=store,
+                    post=_server("{}", []))
+        assert M.unchecked(Conn(), store) == ["c" * 64, "b" * 64]
+        assert M.unchecked(Conn(), store, limit=1) == ["c" * 64]

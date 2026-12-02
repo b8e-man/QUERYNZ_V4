@@ -908,6 +908,22 @@ pieces = true
 can_share = true
 concurrency = 8   # pieces in flight on one row (31 October; the text-reader profile's 8 streams); was 4 rows of serial pieces
 
+[jobs.qv4-courts-check]
+description = "Courts: the names check over documents the text reader read before it existed (Arthur, 2 December 2026: \"yes\"): the register names the name pass sighted and the reading left out, asked in one short question a document and stored; the next load adds the persons and bodies. Up to 20,000 documents a night, judgments first; ends when every read document is checked. Keys from python -m registers.courts.model_read --check-pieces."
+needs = "model-profile"
+profile = "text-reader"
+memory_gb = 0.5
+deadline_s = 900
+query_timeout_s = 300
+class = "whenever"
+priority = 136   # after every reader of new documents
+command = ["python", "-m", "registers.courts.model_read", "--piece"]
+pieces_command = ["python", "-m", "registers.courts.model_read", "--check-pieces"]
+pieces = true
+can_share = true
+concurrency = 8
+at_utc = "09:45"   # 22:45 NZDT, after the text-reader profile is loaded at 22:00
+
 [jobs.qv4-courts-pages]
 description = "Courts: the page reader over one document with no text layer (piece key sha256), every page as an image through the page-reader profile; the next load reads the stored pages."
 needs = "model-profile"
