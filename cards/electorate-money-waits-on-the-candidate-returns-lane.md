@@ -46,3 +46,5 @@ summary (the Commission's spreadsheet row; no return read)") and states the Comm
 labels now group the home page's race sections, so this cause on the home page fell 311 → 270 (frozen 2026-10-30T0617, both builds
 in scratch); the rest is unchanged: donor 1,412, pickers 542, subject 919, electorate 3, electorates 2. What remains waits on Part A
 from the scans' readings (ruling 79), the window (2017) and Christchurch Central 2020's two Webbs. Owner: candidate-returns.
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.

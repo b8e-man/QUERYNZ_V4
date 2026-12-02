@@ -32,3 +32,5 @@ comparison (4.5) will meet:
 
 None is a silent gap: every blank names what is not held. Fixed by the
 lanes publishing and the template growing, one tranche each.
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.

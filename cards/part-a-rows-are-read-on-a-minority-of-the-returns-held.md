@@ -33,3 +33,5 @@ needs: National 2023 (Arthur's rule on a rounding cent), National 2024
 and Labour 2023 (a re-read of named pages), Green 2020 and 2023,
 National 2020, NZ First 2020, Te Pāti Māori 2023 and 2025 (a cell-scale
 re-read of one page each). The card stays open until those land.
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.

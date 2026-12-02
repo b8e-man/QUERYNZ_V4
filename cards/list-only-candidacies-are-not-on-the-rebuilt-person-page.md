@@ -23,3 +23,5 @@ list-only candidates who were not elected, and Arthur's ruling on the window for
 
 30 November 2026, Arthur leaves 2017 out of the rebuilt site ("leave it"), so the person pages whose candidacies are all before 2020 stay out. Left: the
 2020 and 2023 party lists (house card `the-2020-and-2023-party-lists-are-not-held`).
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.

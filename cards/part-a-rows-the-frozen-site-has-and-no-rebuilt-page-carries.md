@@ -32,3 +32,5 @@ Gloria Bruni, Michael Kelly …) sits on party-years whose rebuilt return
 is set aside or whose frozen row came from another copy of the return;
 the next comparison run, after the integrator loads this tranche, gives
 the count that is left. Stays open.
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.

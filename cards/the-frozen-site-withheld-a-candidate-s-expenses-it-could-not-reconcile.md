@@ -14,3 +14,5 @@ figure on the electorate page and one on the person page.
 
 Which side is right: the rebuilt one. Owner: comparison; stays until the
 frozen site is retired.
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.

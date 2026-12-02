@@ -16,3 +16,5 @@ $5,000 and that same $75,000 aggregated. Arthur ruled on 8 November 2026 that th
 Not fixed in the frozen product (hard limit 19: a wrong published figure is an emergency fix only on Arthur's word). As
 with National 2023 ($23,000, left by Arthur on 30 November), Arthur's call whether $75,000 on Opportunity's 2026 disclosures
 is worth one. The comparison files the difference under this card (`replaced-declaration-counted`).
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.

@@ -35,3 +35,5 @@ again. The five stay open; not asked of the provider (the Gazette lane is Digita
 
 3 December 2026: the 21 cancellation notices' own texts searched (not the titles). One of the five is there: 2012-au1572, the Commission's cancellation of Jim Anderton's Progressive "party and logo" on 9 March 2012 at the party's request, which the reader had filed as a logo cancellation. Fixed (`registers.parties.notices 3`); staged, it joins the 2002 registration and four are left: Outdoor Recreation NZ, Destiny New Zealand, New Zealand Family Rights Protection Party, New Zealand People's Party. No notice held names any of the four with a cancellation. Their notices are the unlock still: the Gazette is read through DigitalNZ (the provider's question, wave 3).
 Asked: estate-three-gaps@2026-12-03, section `party-cancellation-notices` (held anywhere; else from DigitalNZ, never past a challenge).
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.

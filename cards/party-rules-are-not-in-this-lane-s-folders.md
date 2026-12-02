@@ -20,3 +20,5 @@ holds the registrations and their windows.
 
 Decided 30 November 2026 (integrator, the decision this card asks for; its own recommendation): the parties lane
 takes the party rules. Open until that lane reads them.
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.

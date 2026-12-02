@@ -18,3 +18,5 @@ not agree with itself, and $50 is what it declares on its face.
 
 The comparison files the two figures under this card (`step-cell-expenses`), right: new by the lane's rule. Arthur's word
 if he reads the return otherwise.
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.

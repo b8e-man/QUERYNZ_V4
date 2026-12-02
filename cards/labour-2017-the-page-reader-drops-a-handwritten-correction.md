@@ -25,3 +25,5 @@ rule that a declared total the Commission's table contradicts, where the
 page shows ink, is set aside. The second thins the register on the
 Commission's own slips (card `the-commission-s-table-differs-from-four-returns-that-are-right`),
 so it waits for the first.
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.

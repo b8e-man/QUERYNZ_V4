@@ -25,3 +25,5 @@ set aside the same way and stays so: its text layer and the page reader
 both print $56,623.73 over parts of $51,623.73; the filer mis-added, the
 Commission states the parts. Not mended, since the lane does not correct
 a figure two readings agree is printed.
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.

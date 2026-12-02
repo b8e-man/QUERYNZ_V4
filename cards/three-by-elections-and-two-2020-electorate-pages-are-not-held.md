@@ -31,3 +31,5 @@ before the switch.
 Carried here 30 November 2026 from candidacies-the-frozen-site-shows-and-the-house-lane-lacks (closed): the rows
 that card found the lane to lack are Mana and Rongotai 2020, by house-2's measure of 20 October. Its other figures
 are rows held under another name form, each with its own card.
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.

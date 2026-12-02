@@ -27,3 +27,5 @@ reworded declaration is two lines where the frozen's anchored body was
 one; 335 differences today, unchanged by this tranche. Whether a count is
 right is read against the register page by page, the lane's; the card stays
 with interests-expenses.
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.

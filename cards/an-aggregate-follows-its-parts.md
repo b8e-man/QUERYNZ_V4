@@ -29,3 +29,5 @@ site-3 (2026-10-20), main's code against this branch's on the same tables:
 1,890 → 1,920. The 58 twinned donor pages folded into one carry every row,
 so each merged page's totals follow more differing parts; nothing of the
 aggregate's own moved.
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.

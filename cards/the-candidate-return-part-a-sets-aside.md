@@ -31,3 +31,5 @@ Closed from the first list: the 8 candidate copies without the part's
 heading are known by their printed total (7 publish, 26 rows); the 6
 scans' Part A is read from pixels where it pairs. Part D is declared on one
 return ($140) and no return read declares a loan, so neither has a reader.
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.

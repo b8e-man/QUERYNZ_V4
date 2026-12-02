@@ -23,3 +23,5 @@ once one return is marked replaced, the year comes back on every surface
 with no change here. The comparison will card the 2022 difference against
 the frozen site until then; this card says which side is right (neither
 chose by a ruling; the frozen site chose by code).
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.

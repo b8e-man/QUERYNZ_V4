@@ -28,3 +28,5 @@ member printed in brackets (`official-number@1`, 8). And
 `declared-directorship@1` joins 86 members' returns to their own director
 rows (434 links, confirmed; queued). The tree and the industry exposure
 are the site's to draw from these links. Owner from here: site.
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.

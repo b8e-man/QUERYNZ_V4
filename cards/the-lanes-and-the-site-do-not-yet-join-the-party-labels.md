@@ -21,3 +21,5 @@ YYYY where the lane keeps only the year.
 Owners: party-returns, disclosures, house, expenses, interests (a fix
 each: join the view, or call `keys.parties.party_name` with
 `pub.party_names` and the day), then site.
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.

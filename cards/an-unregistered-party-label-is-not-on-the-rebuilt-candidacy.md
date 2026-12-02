@@ -59,3 +59,5 @@ Independent is the candidate-returns lane's to read off the spreadsheet,
 not the site's to guess); 7 with no return and no Commission row joined
 (a "Return not received" row is not published, or no row). Owner now:
 candidate-returns, for the blank cells.
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.

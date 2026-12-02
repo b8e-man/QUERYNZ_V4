@@ -28,3 +28,5 @@ party-boards-1 (2026-10-21): the declared tier is built, not deployed (`register
 the build. Nothing public without his word at that time (hard limit 14).
 
 1 December 2026: the "nothing in the links" above stopped being so on 28 October (ruling 114): the links read `pub.party_board_roles`.
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.

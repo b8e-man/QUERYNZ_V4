@@ -80,3 +80,7 @@ Arthur, 2 December: "I want a plan to close all but the hardest grade of card". 
 ## Left out (64)
 
 The big ones, the three that wait for the frozen site to retire, and `waitangi-tribunal-reports-are-held-and-not-read` (measured 30 November: not small). Not regraded.
+
+## Held, 3 December 2026
+
+Arthur: "the follow the money work is taking too much time let's hold those cards and do some other things". Every open card of the frozen site's family (sessions comparison, site, candidate-returns, disclosures, parties, party-returns, party-finance, house, and four of the integrator's) carries a "Held" line and is not worked until he lifts it. The comparison and the lanes' jobs keep running; only the card work stops.

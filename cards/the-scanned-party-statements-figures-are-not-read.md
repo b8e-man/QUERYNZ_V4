@@ -29,3 +29,5 @@ reading's tables come as markdown or plain lines, so it needs its own
 tokeniser and the same two checks.
 
 reconcile-1 (21 October, ruling 66): the arithmetic set-aside is now one, NZ Loyal 2024 ($80,354.02 out); Aotearoa Legalise Cannabis 2024 is reconciled with issue `-0.21`.
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.

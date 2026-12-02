@@ -42,3 +42,5 @@ rereads RUN.json` lists each with its hash and the pages to ask for.
 - **1, nothing to reconcile against** (NZ Outdoors and Freedom 2022).
 
 reconcile-1 (21 October, ruling 66): 24 set aside; National 2023 leaves the "add to something else" list (reconciled, issue `+0.01`). The rest differ by $100 or more and stay.
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.

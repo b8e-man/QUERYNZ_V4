@@ -24,3 +24,5 @@ suppressions"). Proposed: `links` publishes `pub.suppressed_names` from a
 suppressions table it owns, the two old rows copied across untouched at
 the switch. Until then nothing is in force, which matches the old estate.
 Blocks nothing before the switch (step 4.8); blocks the switch.
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.

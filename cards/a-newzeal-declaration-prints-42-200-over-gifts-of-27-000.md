@@ -24,3 +24,5 @@ box. To settle it: the Commission's word (Arthur's), or an amended
 declaration if one is published.
 
 2 December 2026, Arthur: "Shelf the letters". A draft is kept, not sent: `/home/user/querynzv4-work/notes/letters/electoral-commission-two-declarations.md`.
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.

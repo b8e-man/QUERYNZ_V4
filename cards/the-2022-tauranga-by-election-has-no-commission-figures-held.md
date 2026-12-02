@@ -15,3 +15,5 @@ West by-election of 2022 is not held at all. Capture of the Commission's
 by-election pages comes with the lane's capture job after the switch (step
 4.1 fetches nothing); until then these rows publish with no Commission
 figure beside them.
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.

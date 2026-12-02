@@ -13,3 +13,5 @@ missing. The Commission's 2026 release states the totals they would
 reach: 567 candidates in 2023 and 667 in 2020. The source is the
 Commission's party list documents for those elections; no old folder
 holds them. Nothing is fetched before the switch.
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.

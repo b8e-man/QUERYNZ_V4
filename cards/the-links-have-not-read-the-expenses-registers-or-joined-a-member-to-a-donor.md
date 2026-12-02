@@ -32,3 +32,5 @@ then site.
 the build: 113 donor rows to 35 members' groups, none to two members; 95 donor rows were in no group; 13 were in six groups of their own, which join too and bring
 one charity officer row, one society officer row and seven diary attendee rows with them. In 81 of the 114 neither side files a middle name. Open: the
 build, then the site reads the group into `donations_made`.
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.

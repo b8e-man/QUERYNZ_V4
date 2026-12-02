@@ -18,3 +18,5 @@ nil, 6 set aside:
   a $50 figure was read in a blank lender block of a nil Part H.
 
 `select * from party_returns.set_aside where stage in ('loans', 'part-h')`.
+
+Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.
