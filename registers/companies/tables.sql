@@ -81,18 +81,25 @@ CREATE TABLE IF NOT EXISTS companies.directors (
     loaded_at        timestamptz NOT NULL
 );
 
--- one row per shareholding a file lists. No allocation number is held: the key is the company and the holding's
--- filed content (name, shares, status), so a change in shares is a new row and the old one leaves the file
+-- one row per shareholding a file lists. The key is the company and the holding's filed content (name, shares,
+-- status), so a change in shares is a new row and the old one leaves the file; the same content in a second
+-- allocation of one package is a row of its own, its allocation in its key (3 December 2026). A package's line gives
+-- the allocation (parcel, assignment), the day filed and the extensive-shareholding mark; a row only the export's
+-- old tables list (it left before October 2026) has none of them
 CREATE TABLE IF NOT EXISTS companies.shareholders (
-    key              text PRIMARY KEY,                      -- companies/<nzbn>/shareholder/<12 hex of name, shares, status>
+    key              text PRIMARY KEY,                      -- companies/<nzbn>/shareholder/<12 hex of name, shares, status[, allocation]>
     entity_key       text NOT NULL,
     nzbn             text NOT NULL,
     company_number   text,
-    shareholder_type text,                                  -- individual | company, as filed
+    shareholder_type text,                                  -- individual | company | other (a body not a NZ company), as filed
     name             text NOT NULL,                         -- as filed
     holder_nzbn      text,                                  -- as filed (empty in every file read so far)
     shares           numeric,
     allocation_status text,
+    parcel           text,                                  -- PARCEL_IDENTIFIER: the allocation; joint holders share it
+    assignment       text,                                  -- ASSIGNMENT_IDENTIFIER: the line within the allocation
+    started_on       date,                                  -- START_DATE: the day the holding was filed
+    extensive        boolean,                               -- SH_EXTENSIVE_SHAREHOLDING_YN
     in_latest        boolean NOT NULL,
     first_file       text NOT NULL,
     last_file        text NOT NULL,

@@ -8,7 +8,12 @@ original not held" and cites the export part's hash and line.
 Directors and shareholders are listed with their window as the files give it: appointed on the filed start date, and
 "in the files from <first> to <last>". A role that has left the latest file says so and carries no end date, because
 the file states none. A holding whose shares changed shows as one holding leaving and one starting. A suppressed name
-reads "name suppressed"; the row stays.
+reads "name suppressed"; the row stays. A holding from a monthly package (October 2026 on) carries its allocation
+(parcel, and the assignment within it), the day it was filed and the company's extensive-shareholding mark; joint
+holders share an allocation, and the company's issued shares (`pub.company_share_allocations`) count each allocation
+once, so a holder's fraction is its shares over them. A holder filed as "Shareholder Other" (an overseas company, a
+trust, an estate, a council) is a body, `other`, never a person. A holding that left before October 2026 has no
+allocation or filing day: the old tables kept none.
 
 A person pane lists every role filed under a name, never linked across companies here: that is the links' work. No
 residential address is ever shown; the monthly files carry no individual's.
@@ -22,6 +27,12 @@ withholds reads "name withheld by the register". No address of a sole trader, pa
 shareholder is shown.
 
 ## Known limits
+
+- Past directorships are held only for a company the register's interface has answered (the backfill, about 9,500 a
+  day: 17,835 of 756,196 registered companies on 3 December 2026); the monthly files list current roles only. The
+  check prints the count and the day the queue ends (`check.history_failed`).
+- Where the export's old tables folded two equal holdings into one (20,725 lines in July 2026, 20,688 in August), the
+  holding is one row until a package lists it again with its allocations.
 
 - A shareholder that is a company carries no business number: the bulk files have no column for it, so `holder_nzbn` is empty on every row
   (card `a-company-holder-carries-no-business-number`).

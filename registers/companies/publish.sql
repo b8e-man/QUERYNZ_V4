@@ -26,8 +26,23 @@ CREATE OR REPLACE VIEW pub.shareholders AS
 SELECT key, entity_key, nzbn, company_number, shareholder_type,
        CASE WHEN suppressed THEN 'name suppressed' ELSE name END AS name,
        holder_nzbn, shares, allocation_status, in_latest, first_file, last_file, suppressed, source_note,
-       document, page, place, read_from, reader, profile, profile_version, loaded_at
+       document, page, place, read_from, reader, profile, profile_version, loaded_at,
+       parcel, assignment, started_on, extensive AS extensive_shareholding
 FROM companies.shareholders;
+
+-- each company's shares as the latest file lists them: one allocation (parcel) counted once however many hold it
+-- jointly, so `issued_shares` is the sum of its allocations; a holder's fraction is its row's shares over it. Where
+-- the company is marked extensive-shareholding the file may not list every allocation, and the sum is what it lists.
+-- It names nobody (the company is its pub.companies row by entity_key), so the links lane has nothing to read in it
+CREATE OR REPLACE VIEW pub.company_share_allocations AS
+SELECT entity_key, last_file AS file, count(*) AS allocations, sum(holders) AS holdings,
+       sum(shares) AS issued_shares, bool_or(extensive) AS extensive_shareholding,
+       count(*) FILTER (WHERE shares_differ) AS allocations_with_differing_counts
+FROM (SELECT entity_key, last_file, parcel, max(shares) AS shares, count(*) AS holders,
+             bool_or(extensive) AS extensive, count(DISTINCT shares) > 1 AS shares_differ
+      FROM companies.shareholders WHERE in_latest AND parcel IS NOT NULL
+      GROUP BY entity_key, last_file, parcel) a
+GROUP BY entity_key, last_file;
 
 CREATE OR REPLACE VIEW pub.company_addresses AS
 SELECT key, entity_key, register, 'registered office'::text AS kind, started_on, care_of, line_1, line_2, line_3,

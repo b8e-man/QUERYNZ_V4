@@ -35,8 +35,8 @@ COLUMNS = {
                   "full_name", "role_type", "appointed_on", "ended_on", "in_latest", "first_file", "last_file",
                   "suppressed", "old_id", "source_note") + _CITE,
     "shareholders": ("key", "entity_key", "nzbn", "company_number", "shareholder_type", "name", "holder_nzbn",
-                     "shares", "allocation_status", "in_latest", "first_file", "last_file", "suppressed", "old_id",
-                     "source_note") + _CITE,
+                     "shares", "allocation_status", "parcel", "assignment", "started_on", "extensive", "in_latest",
+                     "first_file", "last_file", "suppressed", "old_id", "source_note") + _CITE,
     "registered_offices": ("key", "entity_key", "register", "started_on", "care_of", "line_1", "line_2", "line_3",
                            "line_4", "postcode", "country", "in_latest", "last_file", "source_note") + _CITE,
     # the package-only files (monthly.py, 2 November 2026)

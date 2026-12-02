@@ -49,8 +49,8 @@
    "registers/companies/load.py",
    "registers/companies/monitor.py"
   ],
-  "reader": "registers.companies.monitor 10",
-  "sha256": "3d00ba8ea0962e0b47edf676ba5701030dbbbeb6257811684f6380322ee7c562"
+  "reader": "registers.companies.monitor 11",
+  "sha256": "76b43b19410da5ec4ce060a9933e7df5ea7b2cc66574d46657750cff88843d19"
  },
  "registers/companies/read.py": {
   "files": [
@@ -58,8 +58,8 @@
    "registers/companies/monthly.py",
    "registers/companies/read.py"
   ],
-  "reader": "registers.companies.read 3",
-  "sha256": "cbd1dd8d8ea629de5548bfc7a42b17f148d5331284850e18f03b2bc782f254ac"
+  "reader": "registers.companies.read 4",
+  "sha256": "b746642175801b96635120b7112ef78a29ae785ea0a3e477259d357d44928dde"
  },
  "registers/contract_disclosures/read.py": {
   "files": [
