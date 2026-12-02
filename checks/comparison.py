@@ -902,6 +902,14 @@ CAUSES = [
     dict(id="disclosure-donor-names-read-differently", card="the-frozen-site-read-declaration-donor-names-off-the-scans", right="new", owner="site",
          why="page titling: on 275 of the frozen site's 282 large-declaration lines the donor is the name the Commission's table prints, on both sides (measured 20 October 2026), but the frozen site titles a page from its fold over candidate-return and party-return spellings (five Toorak Chambers pages each carrying the one $34,000 declaration; 'Warwick and Averil Norman' beside 'Warwick & Averil Norman'), so a declaration-only donor page sits under another title on each side; the other seven lines the frozen site read off scans the table does not link, or counted twice",
          match=lambda d, ctx: False),
+    dict(id="replaced-declaration-counted", card="opportunity-2026-the-frozen-site-counts-a-replaced-declaration", right="new", owner="site",
+         why="Opportunity 2026: one donor's $75,000 form of 30 June and the amended form of 29 June ($80,000, the same $75,000 aggregated) on one listing entry; the amended replaces the other (Arthur, 8 November 2026), the frozen site adds both, $75,000 over",
+         match=lambda d, ctx: ("disclosed/2026" in d["figure"] and _fig_party(d) == "Opportunity Party")
+         or (d["kind"] == "home" and d["figure"] == "recent_disclosures/n" and d["old"] == 174 and d["new"] == 173)),
+    dict(id="step-cell-expenses", card="a-candidate-s-expenses-typed-in-the-nil-box-are-read-on-the-rebuilt-site-only", right="new", owner="candidate-returns",
+         why="Selwyn 2023: a return whose parts and total print $0.00 with $50 typed where the form says NIL; the lane takes the step cell's figure (the Commission's reading of such a form), the frozen site the summary, which has none",
+         match=lambda d, ctx: (d["kind"] == "electorate" and d["figure"] == "race/2023/candidate/coulter abe/expenses")
+         or (d["kind"] == "home" and d["figure"] == "electorates/Selwyn/spend/2023")),
     dict(id="national-2023-counted-twice", card="national-2023-the-frozen-site-counts-one-declaration-twice", right="new", owner="disclosures",
          why="", match=lambda d, ctx: "disclosed/2023" in d["figure"] and _fig_party(d) == "The New Zealand National Party"),
     dict(id="declaration-dated-by-the-day-received", card="two-declarations-sit-in-2023-on-the-frozen-site-and-2024-on-the-rebuilt-one", right="frozen", owner="site",
