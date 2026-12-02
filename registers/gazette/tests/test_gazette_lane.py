@@ -845,6 +845,24 @@ def test_an_appointment_reads_body_term_and_each_appointee_and_keeps_where_they_
     assert role.people == [] and [w for p, w in role.unread] == ["the notice names no appointee the reader can take"]
 
 
+def test_appointees_whose_lines_the_old_capture_ran_together_are_read_one_by_one():
+    # the old estate stored a notice's lines with nothing between them (card: appointees run together, 3 December 2026)
+    glued = ("Pursuant to section 9 of the Example Act 2000, the Minister has been pleased toappointAnn Bea Example of "
+             "ExampletownBob Sample of Othertown as members of the Example Board for a term of three years.")
+    r = AP.read("Appointment of Members to the Example Board", glued)
+    assert [p.name for p in r.people] == ["Ann Bea Example", "Bob Sample"]
+    assert "Exampletown" not in repr(r.people) and "Othertown" not in repr(r.people)
+    assert AP.unglue("Ann McDonald and Bo MacKenzie, PhD") == "Ann McDonald and Bo MacKenzie, PhD", "a surname's own capital"
+    assert AP.unglue("appointDr.Ann Example") == "appoint\nDr. Ann Example"
+    provisions = AP.read("Appointment to the Example Board", "The Minister hereby reappoints: Ann Example 9(1)(a) Bob Sample "
+                         "9(1)(b) as members of the Example Board for terms of office expiring on 1 May 2020.")
+    assert [p.name for p in provisions.people] == ["Ann Example", "Bob Sample"]
+    table = AP.read("Appointment of Members of Conservation Boards", "The Minister hereby appoints the persons named "
+                    "hereunder as members of the specified boards for a term commencing on 1 July 2000:\nExample "
+                    "Conservation Board Member appointed Residence\nAnn Example Exampletown\nBob Sample Othertown")
+    assert table.people == [], "a table's rows print where each member lives: never read into a name"
+
+
 def test_the_appointments_outside_check_wants_honourable_appointees_to_be_members():
     rows = _closed_years() + [("2016-go5", "Marriage Celebrants for 2016 Notice No. 2", check.CELEBRANT),
                               ("2016-ot5", "Notice Prohibiting Person From Managing Companies", check.PROHIBITION),

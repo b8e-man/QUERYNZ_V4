@@ -68,7 +68,7 @@ READER_PROHIBITIONS = "registers.gazette.prohibitions 1"
 READER_LIQUIDATIONS = "registers.gazette.liquidations 2"
 READER_BANKRUPTCIES = "registers.gazette.bankruptcies 2"
 APPOINTMENT_PROFILE = "gazette-public-appointment"
-READER_APPOINTMENTS = "registers.gazette.appointments 1"
+READER_APPOINTMENTS = "registers.gazette.appointments 2"
 READER_POSSESSIONS = "registers.gazette.possessions 1"
 #: the company-notice readers: (module, profile, reader stamp, kind), tried in this order
 COMPANY_READERS = (
