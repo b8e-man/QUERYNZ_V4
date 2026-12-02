@@ -71,7 +71,7 @@ def where(schema: str = L.SCHEMA, shared: bool = False):
 
 def _readers(slug: str, doc: dict) -> dict:
     """by → (reader, model) for a document of the profile."""
-    rules = caption.VERSION if slug in R.JUDGMENT_SLUGS else R.READER
+    rules = R.CAPTION_READER if slug in R.JUDGMENT_SLUGS else R.READER
     return {"rules": (rules, None), "pattern": (identifiers.READER, None),
             "model": (doc.get("model_reader"), doc.get("model"))}
 

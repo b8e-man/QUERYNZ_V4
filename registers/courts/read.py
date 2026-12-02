@@ -56,12 +56,13 @@ from support.docread.pagereader import page_total
 from registers.courts import caption
 from registers.courts import capture as CAP
 from registers.courts import identifiers
+from registers.courts import outcome
 from registers.courts import pieces as PC
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROPOSED = os.path.join(HERE, "profile-proposed.jsonl")
-READER = "registers.courts.read 5"
-CAPTION_READER = caption.VERSION
+READER = "registers.courts.read 6"   # 6: the outcome of a judgment with no orders, from its result section (outcome.py)
+CAPTION_READER = caption.VERSION + "; " + outcome.VERSION
 
 #: the profiles, by the kind of document they read
 CASE_PAGE, RELEASE, TRANSCRIPT, SUBMISSION, SYNOPSIS, SCANNED = (
@@ -83,6 +84,9 @@ ERA_EARLY = "courts-era-early-determination"
 JUDGMENT_PROFILES = {"SUPREME COURT": "courts-nzsc-judgment", "COURT OF APPEAL": "courts-nzca-judgment",
                      "HIGH COURT": None, "DISTRICT COURT": NZDC, "OTHER": "courts-judgment"}
 NZHC = {"civil": "courts-nzhc-civil-judgment", "criminal": "courts-nzhc-criminal-judgment"}
+#: the judgments whose outcome, when no orders are read under the heading, is read from their result section or a
+#: sentencing's last paragraphs (outcome.py; card high-court-outcomes-are-not-read, measured 3 December 2026)
+OUTCOME_READ = {"courts-nzhc-civil-judgment", "courts-nzhc-criminal-judgment", "courts-nzca-judgment", "courts-nzsc-judgment"}
 JUDGMENT_SLUGS = {"courts-nzsc-judgment", "courts-nzca-judgment", "courts-nzhc-civil-judgment",
                   "courts-nzhc-criminal-judgment", "courts-judgment", ERA, HRRT, TRIBUNAL, NZDC, MAORI, ERA_EARLY}
 KIND_OF = {CASE_PAGE: "case page", RELEASE: "media release", TRANSCRIPT: "hearing transcript",
@@ -114,7 +118,7 @@ SPEAKER = re.compile(r"^\s*(?:(?:MR|MS|MRS|MISS|DR|SIR|DAME|JUSTICE) )?(?:[A-Z][
 SUBMISSIONS = re.compile(r"\bSUBMISSIONS?\b|\bOUTLINE OF (?:ORAL )?ARGUMENT\b|\bSYNOPSIS OF (?:ORAL )?ARGUMENT\b|\bCHRONOLOGY\b|"
                          r"Submissions? (?:of|for|on behalf of) the\b|Outline of (?:Oral )?Argument", re.M | re.I)
 SYNOPSIS_WORDS = re.compile(r"This synopsis is provided|CASE SYNOPSIS|CASE SUMMARY|^\s*SYNOPSIS\s*$", re.M | re.I)
-JUDGMENT_HEADING = re.compile(r"^\s*(?:\(?ORAL\)?\s+|RESERVED\s+|INTERLOCUTORY\s+|COSTS\s+|SUPPLEMENTARY\s+|FURTHER\s+|RESULT\s+)?"
+JUDGMENT_HEADING = re.compile(r"^\s*(?:\(?ORAL\)?\s+|RESERVED\s+|INTERLOCUTORY\s+|COSTS\s+|SUPPLEMENTARY\s+|FURTHER\s+|RESULT\s+|CHAMBERS\s+)?"
                               r"(JUDGMENT|SENTENCING NOTES|SENTENCING REMARKS|SENTENCE|DECISION|RULING|REASONS|MINUTE|FINDINGS?|DETERMINATION)\b", re.M)
 LABELS = re.compile(r"^\s*(Hearings?|Court|Counsel|Appearances|Judgments?|Appearance|Before|Coram|Date of Hearing|Decision|Witnesses|"
                     r"Member of Authority|Representatives|Representation|Investigation Meeting|Determination|Date of Determination)\s*:", re.M)
@@ -185,6 +189,37 @@ WAI_DOWNLOADED = re.compile(r"Downloaded from www\.waitangi-?tribunal\.govt\.nz"
 WAI_NUMBER = re.compile(r"\bWai\s?(\d{1,5})\b", re.I)
 #: the head of page 1 a stamp is looked for in (the stamp is the page's header: lines 1 to 3 in the 600 measured)
 WAI_HEAD_CHARS = 400
+
+
+#: the record of inquiry as the Ministry's search serves it (forms.justice.govt.nz/search/Documents/WT/), its file named
+#: by its stamp: "Wai 1750, 6.2.004(b).pdf", "2358, 3.1.23.pdf", "Wai 3300, B023(a).pdf" (3 December 2026: 747 of the 811
+#: Waitangi files there set aside as no shape, 489 of them with a text layer, carry no stamp at the head of page 1)
+WAI_HOST_PATH = re.compile(r"^https?://forms\.justice\.govt\.nz/search/Documents/WT/", re.I)
+WAI_FILE = re.compile(r"/(?:Wai\s?)?(\d{1,5}),?\s+#?([A-Z]{1,2}\d{1,4}|\d{1,2}(?:\.\d{1,4}){1,3})((?:\([a-z0-9]{1,3}\))*)[^/]*\.pdf",
+                      re.I)
+
+
+def wai_file_stamp(url: str):
+    """The record-of-inquiry stamp a WT file's name carries, as "Wai 1750, #6.2.4(b)", or None."""
+    from urllib.parse import unquote
+    if not WAI_HOST_PATH.match(url or ""):
+        return None
+    m = WAI_FILE.search(unquote(url.split("?")[0]))
+    if not m:
+        return None
+    place = m.group(2)
+    if "." in place:
+        place = ".".join(str(int(x)) for x in place.split("."))
+    elif place[-1].isdigit():
+        place = re.sub(r"^([A-Z]{1,2})0*(\d)", r"\1\2", place.upper())
+    return f"Wai {int(m.group(1))}, #{place}{m.group(3)}"
+
+
+#: what a set-aside file is when it is no decision of this lane's: named, so the unrecognised count is what no one has
+#: shaped yet (3 December 2026: 13,635 of the 16,439 set aside as no shape were the Tenancy Tribunal's orders)
+TENANCY_ORDER = re.compile(r"^https?://forms\.justice\.govt\.nz/search/Documents/TTV2/", re.I)
+HEARING_LIST = re.compile(r"^\s*(?:NOTICE OF (?:HEARING|MEDIATION)|HEARINGS IN PERSON OR VIA REMOTE PARTICIPATION|"
+                          r"(?:DAILY |WEEKLY )?(?:HEARING|COURT) (?:LIST|SCHEDULE))\b", re.M)
 
 
 def wai_stamp(p1: str):
@@ -454,7 +489,19 @@ def recognise(entry: dict, data: bytes, texts: dict = None) -> tuple:
         return JUDGMENT_PROFILES["OTHER"], "a neutral citation and a judgment heading with no court line"
     if court_text and numbered and re.search(r"^\s*(BETWEEN|AND|Between|And)\b", head, re.M):
         return SUBMISSION, "a caption with no judgment heading or labels: a filed document (submissions)"
+    # the courts plan (3 December 2026): a record-of-inquiry file named by its stamp; then the files that are no
+    # decision of this lane's, named and set aside
+    if wai_file_stamp(entry.get("url")):
+        return WAI_RECORD, "a Waitangi Tribunal record-of-inquiry file named by its stamp (Wai number and record place) on the Ministry's search"
+    if TENANCY_ORDER.match(entry.get("url") or ""):
+        return None, NOT_OURS_TENANCY
+    if HEARING_LIST.search(head):
+        return None, NOT_OURS_LIST
     return None, "no shape recognised: not a judgment, release, transcript, submission, synopsis or case page"
+
+
+NOT_OURS_TENANCY = "a Tenancy Tribunal order: the tenancy_tribunal lane's (registers/tenancy_tribunal), not read here"
+NOT_OURS_LIST = "a court's hearing list or notice of hearing or mediation: no decision, not read"
 
 
 _URL_DATE = re.compile(r"(?<!\d)((?:18|19|20)\d\d)-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?!\d)")
@@ -680,6 +727,11 @@ def _read(entries, orders, store, data_of, now) -> Result:
             if unread:
                 j.notes.append(f"{len(unread)} pages with no text layer not read")
             parsed.append((e, sha, slug, version, j, how))
+            if not j.outcome and slug in OUTCOME_READ:
+                sentencing = slug == NZHC["criminal"] or bool(re.search(r"SENTENC", j.heading or "", re.I))
+                j.outcome, basis = outcome.read(texts, sentencing)
+                if basis:
+                    j.notes.append(f"outcome from the {basis}")
             if slug == MAORI:
                 maori_citation(j, texts)
             if slug == TRIBUNAL and not j.citation:
@@ -693,6 +745,10 @@ def _read(entries, orders, store, data_of, now) -> Result:
             doc.update(citation=j.citation, case_numbers=j.case_numbers, dated=j.judgment_date)
         else:
             sh = sheet(texts, slug)
+            if slug == WAI_RECORD and not sh["citation"]:
+                sh["citation"] = wai_file_stamp(e.get("url"))       # the stamp the file's name carries
+                if sh["citation"] and sh["citation"].split(",")[0] not in sh["case_numbers"]:
+                    sh["case_numbers"].insert(0, sh["citation"].split(",")[0])
             sheets.append((e, sha, slug, sh))
             doc.update(citation=sh["citation"], case_numbers=sh["case_numbers"], dated=sh["dated"])
         if doc.get("dated") is None and _impossible_date(texts.get(1) or ""):
