@@ -1,9 +1,10 @@
 # The name reading keeps a judge's title as a given name, drops a surname particle, and keeps a post-nominal without a comma
 kind: finding
-state: open
+state: closed
 use-case: links (4.2); the board's search
 session: links-2
 opened: 2026-10-20
+closed: 2026-12-03
 
 Three shapes `keys.names.person_name` reads wrongly, found reading the
 Gazette appointments and the House's rows into `pub.names` (links-2):
@@ -28,3 +29,5 @@ read every name through this one function and need no change.
 30 November 2026: built in keys/names.py: the honourable and a judge's title after it, and a bare post-nominal in capitals, when two words remain.
 Not done, on measurement: bare "Justice X" (18,853 court rows leave one word), bare KC (a surname), particles (one printing order alone would stop
 rows meeting; "Van" and "Le" are middle names). Proved by the 1 December links build.
+
+3 December 2026: closed on its condition. The links builds of 1 and 2 December read every name through the new `keys/names.py` and ran their checks green (row 9793). The parts left out on measurement stay out, as written above.

@@ -1,9 +1,10 @@
 # The organisation-name rule reaches past the exact filed name
 kind: finding
-state: open
+state: closed
 use-case: 9
 session: scan-1
 opened: 2026-10-21
+closed: 2026-12-03
 
 The proving scan `donors-named-as-companies` asks for donors whose exact
 filed name is a company name, by the links' own rule
@@ -22,3 +23,5 @@ exact filed name, so a template can choose. Owner: links; the decision
 queue already holds "may a company name alone confirm a donor".
 
 30 November 2026: built (branch commit 707001d), not merged: it changes the reason on every near link, so it goes with the name-reading tranche and one links build.
+
+3 December 2026: closed. The change reached main as 412231c on 30 November (707001d is its branch copy); the links builds of 1 and 2 December carried it and ran their checks green (rows 9268, 9793). A near reason now names the fold that matched, so a template can take the exact filed name alone.

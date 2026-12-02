@@ -1,9 +1,10 @@
 # No monthly company file is held, and no director residential address is in any old table
 kind: finding
-state: open
+state: closed
 use-case: step 4.3, "Hold the director addresses from before 18 November"
 session: companies
 opened: 2026-10-20
+closed: 2026-12-03
 
 Step 4.3 asks to confirm the last monthly company file before 18 November
 is in the document store, on both boxes and off site. Measured 20 October
@@ -34,3 +35,5 @@ companies-2026-10), so "neither package is in the document store" above was wron
 "other" in November (205,758 rows; no individual's counted), so the package carries no individual's address. Where directors' addresses are: the NZBN lookups keep each
 role's address privately (`companies_private.lookup_addresses`, kind role): 162,888 from 64,677 companies, 87,458 asked before 18 November and 75,430 since, with no fall in
 addresses an answer after it. `companies.history_wanted` holds 1,102,529 rows, asked at about 1,350 to 2,760 a day lately.
+
+3 December 2026: closed on step 4.3's condition. The last monthly package before 18 November (October, loaded) and November's are both in the document store and read (`companies.files`, six kinds each). The store is node2's disk, which node1 mounts. November's package (13cc8830…) is in the off-site copy of 1 December (manifest tree qv4-docs, stamp 20261201T210009). Directors' addresses: the package never carried them; the NZBN lookups keep each role's address privately, as above.
