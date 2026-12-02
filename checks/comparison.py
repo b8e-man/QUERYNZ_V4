@@ -35,6 +35,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import sys
 from collections import Counter, defaultdict
 
@@ -603,9 +604,22 @@ def _disclosure_verdict(d, ctx):
     rows = _side_rows(doc, side, None, "disclosure")
     if not rows or _side_rows(doc, side):
         return False
-    if all(y >= "2023" for y, _, _ in rows):
+    # 3 December 2026 (the card's last point): titling only where the other side holds each declaration, by its row or, for a
+    # frozen page, by the Commission's file it came from (the frozen site read some scans into other names and amounts);
+    # a declaration the other side does not hold at all is a dropped row, never a title
+    other = ctx.get("new_rows" if side == "old" else "old_rows") or {}
+    filings = ctx.get("new_filings") or set()
+    files = [h.get("source_file") for h in doc.get("history") or [] if h.get("source") == "disclosure"]
+    by_file = side == "old" and files and all(f and _filing(f) in filings for f in files)
+    if all(y >= "2023" for y, _, _ in rows) and (by_file or all(other.get(r) for r in rows)):
         return "disclosure-donor-names-read-differently"
     return False
+
+
+def _filing(name: str) -> str:
+    """A Commission declaration's file, by its last name in a path or a captured file name: lower case, no version tail."""
+    base = str(name or "").rsplit("/", 1)[-1].rsplit("__", 1)[-1].lower()
+    return re.sub(r"(-v\d+)?\.pdf$", "", base)
 
 
 def _rows_verdict(d, ctx, year: str = None):
@@ -1000,7 +1014,7 @@ def context(new_root: str, new_files: dict) -> dict:
             for r in doc.get("races") or []:
                 if r.get("result_held") is False:
                     no_result.add((str(r.get("year") or str(r.get("election", ""))[-4:]), F.fold(doc.get("electorate"))))
-    rows_index, new_multi = defaultdict(set), Counter()
+    rows_index, new_multi, new_files_held = defaultdict(set), Counter(), set()
     for rel, k in new_files.items():
         if k == "donor":
             try:
@@ -1012,7 +1026,10 @@ def context(new_root: str, new_files: dict) -> dict:
                 if h.get("source") in ("return", "disclosure", "candidate"):
                     receiver = h.get("receiver") if h.get("source") == "candidate" else h.get("party_name")
                     rows_index[(str(h.get("year")), F.cents(h.get("amount")), F.fold(receiver))].add(F.fold(doc.get("name")))
+                if h.get("source") == "disclosure" and h.get("href"):
+                    new_files_held.add(_filing(h.get("href")))
     return {"unread_party_years": unread, "donor_causes": {}, "new_rows": rows_index, "old_parties": set(),
+            "new_filings": new_files_held,
             "new_multi": new_multi, "race_causes": {}, "withheld_expenses": set(),
             "left_out_party_years": left_out, "unheld_party_years": unheld, "new_people": new_people,
             "no_result": no_result, "old_people": Counter(), "old_rows": defaultdict(set),

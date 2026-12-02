@@ -1,9 +1,10 @@
 # The frozen site read declaration donor names off the scans
 kind: finding
-state: open
+state: closed
 use-case: 1
 session: comparison
 opened: 2026-10-20
+closed: 2026-12-03
 
 The frozen site took a large declaration's donor name from its own OCR of
 the scan, and some are mangled: five Toorak Chambers pages under five
@@ -51,3 +52,5 @@ right for each of those pages; the cause text in `checks/comparison.py`
 owner site. Left open for that.
 
 30 November 2026: wording and owner changed (2ea5dff). The matcher also explains away a build that drops rows (270 on 30 November, from 305 disclosures whose listing is not in the frozen release's): the cause of the refused build, to be looked at first.
+
+3 December 2026: closed. The matcher no longer explains away a dropped row: a page one side alone has is put to this cause only where the other side holds each of its declarations, by its row or by the Commission's file it came from. On the 2 December pair it holds the same 19 (two of them pages the frozen site read off scans into other names and amounts: "Wal IEF Limited" $3,000 and $20,000 for IEF Limited's one $23,000; "Charles DAVE" $36,066.60 for Vision New Zealand's $19,250.22, amended), and nothing is left uncarded.
