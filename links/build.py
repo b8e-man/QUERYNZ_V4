@@ -53,6 +53,13 @@ pairs (a name carried by 300 rows would otherwise be 44,850 links).
   asker and minister, a Beehive release's minister and a diary release's
   minister, to the one member sitting on the row's day; near where two or
   none sat (`member_day_links`). These rows take no `name-only@1` star.
+- `office-holder-on-the-date@1` (ruling 196, 3 December 2026): a dated
+  row that is a minister's office ("Minister of Health") to the diary
+  release row of the one minister whose own release for the row's month
+  lists the portfolio by its own name, confirmed; the release and month in
+  the evidence. Several ministers listing it, the written questions or the
+  Gazette naming another holder on the day, or a month with no release:
+  no link, the row in `holder_conflicts` (`office_holder_links`).
 - `name-only@1`: every other shared first and last name, near, with the
   reason; one star per name over the confirmed components.
 
@@ -68,6 +75,7 @@ Work tables (`address_counts`, `name_at_address`, `row_regions`,
 from __future__ import annotations
 
 import json
+import re
 import sys
 import time
 
@@ -269,6 +277,11 @@ def build_links(conn, s: str, log=print, reader=None) -> dict:
         out[name] = step(conn, s, reader=reader) if step is member_day_links else step(conn, s)
         log(f"links.build: {name}: {out[name]} ({time.monotonic() - t0:.0f} s)")
     out[rules.RULE_NUMBER] = conn.execute(f"SELECT count(*) FROM {s}.links WHERE rule = %s", (rules.RULE_NUMBER,)).fetchone()[0]
+    # ruling 196 (3 December 2026): a dated minister's office to the one minister whose diary for the month lists the
+    # portfolio; the conflicts (several ministers, another source naming another holder, no release) watched, never resolved
+    out[rules.RULE_OFFICE_HOLDER] = office_holder_links(conn, s)
+    log(f"links.build: {rules.RULE_OFFICE_HOLDER}: {out[rules.RULE_OFFICE_HOLDER]['links']} links, "
+        f"conflicts {out[rules.RULE_OFFICE_HOLDER]['conflict_rows']} ({time.monotonic() - t0:.0f} s)")
     # a registered party by each of its names (C, Arthur, 27 November 2026)
     out[rules.RULE_PARTY_NAME] = party_name_links(conn, s)
     log(f"links.build: {rules.RULE_PARTY_NAME}: {out[rules.RULE_PARTY_NAME]} ({time.monotonic() - t0:.0f} s)")
@@ -713,6 +726,160 @@ def member_day_links(conn, s: str, reader=None, members: str = "pub.members") ->
             batch = []
     conn.commit()
     return {"links": n, "held_from": str(held_from), "rows": tally}
+
+
+#: the Gazette's appointment of a minister reads as the holder until a later one, no longer than a Parliament's term and the
+#: weeks a government takes to form (an appointment older than this is not a reading of the office on the day)
+GAZETTE_TERM_DAYS = 3 * 366 + 60
+_GAZETTE_SPLIT = re.compile(r"\s*,\s*(?:and\s+)?|\s+and\s+(?=(?:the\s+)?(?:minister|prime minister|deputy|associate)\b)", re.I)
+_GAZETTE_LEAD = re.compile(r"^(?:the\s+)?offices?\s*of\s+", re.I)
+
+
+def gazette_offices(role: str) -> list:
+    """The offices one Gazette appointment names: "the Offices of Prime Minister, and Minister for Arts, Culture and
+    Heritage" → ["Prime Minister", "Minister for Arts, Culture and Heritage"]; a piece that does not open an office (the
+    tail of a portfolio's own comma) is joined back to the one before it."""
+    s = _GAZETTE_LEAD.sub("", (role or "").strip())
+    out: list = []
+    for part in _GAZETTE_SPLIT.split(s):
+        part = part.strip()
+        if not part:
+            continue
+        if out and not re.match(r"(?i)^(the\s+)?(minister|prime minister|deputy|associate)\b", part):
+            out[-1] = f"{out[-1]}, {part}"
+        else:
+            out.append(part)
+    return out
+
+
+def holder_readings(conn) -> tuple:
+    """The two other sources the estate holds of who held a minister's office on a day (ruling 196's watch):
+    Parliament's written questions (`pub.parliament_written_questions`: the minister who answers as "Minister of X" on
+    the day the question is released) and the Gazette's appointments of ministers (`pub.gazette_appointments`, the
+    Ministers notices). Returns (questions {(portfolio, month): {day: {minister: question key}}}, gazette {portfolio:
+    [(dated_on, name, key)]} sorted)."""
+    wq: dict = {}
+    if conn.execute("SELECT to_regclass('pub.parliament_written_questions')").fetchone()[0]:
+        ports = {d: rules.portfolio_of(d) for (d,) in conn.execute(
+            "SELECT DISTINCT ministerial_display_name FROM pub.parliament_written_questions WHERE ministerial_display_name IS NOT NULL").fetchall()}
+        for disp, minister, day, key in conn.execute("""
+                SELECT ministerial_display_name, minister_name, question_released_on, key FROM pub.parliament_written_questions
+                WHERE question_released_on >= '2017-09-01' AND coalesce(minister_name, '') NOT IN ('', 'No Minister')
+                  AND ministerial_display_name IS NOT NULL""").fetchall():
+            p = ports.get(disp)
+            if p:
+                wq.setdefault((p, rules.month_of(day)), {}).setdefault(day, {}).setdefault(minister, key)
+    gz: dict = {}
+    if conn.execute("SELECT to_regclass('pub.gazette_appointments')").fetchone()[0]:
+        for role, name, dated, key in conn.execute("""
+                SELECT role, name, dated_on, key FROM pub.gazette_appointments
+                WHERE action = 'appointed' AND dated_on IS NOT NULL AND role ~* 'minister'
+                  AND name ~* '^the\\s+(right\\s+)?honourable\\s'""").fetchall():
+            for office in gazette_offices(role):
+                p = rules.portfolio_of(office)
+                if p:
+                    gz.setdefault(p, []).append((dated, name, key))
+        for v in gz.values():
+            v.sort()
+    return wq, gz
+
+
+def readings_on(p: str, day, wq: dict, gz: dict) -> list:
+    """The other sources' readings of portfolio `p`'s holder on `day`: the written questions released nearest the day in
+    its month (every minister who answered as the office that day), and the Gazette's latest appointment to the office on
+    or before the day, within GAZETTE_TERM_DAYS. Each {source, holders, families, evidence}."""
+    import datetime as dt
+    out = []
+    days = wq.get((p, rules.month_of(day)))
+    if days:
+        near = min(abs((d - day).days) for d in days)
+        on = sorted(d for d in days if abs((d - day).days) == near)
+        names = {m: k for d in on for m, k in days[d].items()}
+        out.append({"source": "parliament_written_questions", "holders": sorted(names),
+                    "families": {rules.family_of(m) for m in names} - {None},
+                    "evidence": {"released_on": [str(d) for d in on], "questions": sorted(set(names.values()))[:5]}})
+    apps = [a for a in gz.get(p, ()) if a[0] <= day and (day - a[0]).days <= GAZETTE_TERM_DAYS]
+    if apps:
+        last = apps[-1][0]
+        got = [a for a in apps if a[0] == last]
+        out.append({"source": "gazette_appointments", "holders": sorted({a[1] for a in got}),
+                    "families": {rules.family_of(a[1]) for a in got} - {None},
+                    "evidence": {"dated_on": str(last), "notices": sorted({a[2] for a in got})[:5],
+                                 "days_before": (day - last).days if isinstance(day, dt.date) else None}})
+    return out
+
+
+def office_holder_links(conn, s: str, readings: tuple = None, diaries: str = "pub.minister_diary_releases") -> dict:
+    """`office-holder-on-the-date@1` (ruling 196): every dated office row (`kind` office, a text reader's model rows
+    left out, as in the measured set) judged by `rules.office_holder` against the diary releases of its month; the one
+    holder's release row (`minister_diary_releases`, itself joined to the member by `member-on-the-day@1`) is the
+    row's link, the release and month its evidence. The conflicts (several ministers list the portfolio; the written
+    questions or the Gazette name another holder; a month inside the diaries' years with no release) are written to
+    `<s>.holder_conflicts` and the row is not resolved. `readings`: (written questions, Gazette) as `holder_readings`
+    returns them, for a test. Returns the counts."""
+    listed: dict = {}
+    covered: set = set()
+    for key, minister, ports, first, last, file_name, document, month, months, ref in conn.execute(f"""
+            SELECT d.key, d.minister, d.portfolios, d.first_on, d.last_on, d.file_name, d.document, d.month, d.months, r.ref
+            FROM {diaries} d JOIN {s}.rows r ON r.ref = 'ministers_diaries:' || d.key AND r.view = 'minister_diary_releases'
+            WHERE d.first_on IS NOT NULL AND coalesce(d.minister, '') NOT IN ('', 'No Minister')""").fetchall():
+        last = last or first
+        rel = {"ref": ref, "key": key, "file_name": file_name, "document": document, "month": month, "months": months,
+               "first_on": first, "last_on": last}
+        y, mo = first.year, first.month
+        while (y, mo) <= (last.year, last.month):
+            covered.add(f"{y:04d}-{mo:02d}")
+            y, mo = (y + 1, 1) if mo == 12 else (y, mo + 1)
+        for p in {rules.release_portfolio(x) for x in ports or []} - {None}:
+            for m in {rules.month_of(first), rules.month_of(last)}:     # the release's month (and its last), as measured
+                listed.setdefault((p, m), {}).setdefault(minister, []).append(rel)
+    window = (min(covered), max(covered)) if covered else None
+    wq, gz = readings if readings is not None else holder_readings(conn)
+    tally: dict = {}
+    made, conflicts = [], []
+    undated = conn.execute(f"SELECT count(*) FROM {s}.rows WHERE kind = 'office' AND started_on IS NULL AND NOT (view = ANY(%s))",
+                           (sorted(lrows.MODEL_VIEWS),)).fetchone()[0]
+    for ref, view, name, day in conn.execute(f"""
+            SELECT ref, view, name_filed, started_on FROM {s}.rows
+            WHERE kind = 'office' AND started_on IS NOT NULL AND NOT (view = ANY(%s)) ORDER BY ref COLLATE "C" """,
+                                             (sorted(lrows.MODEL_VIEWS),)).fetchall():
+        p = rules.portfolio_of(name)
+        others = readings_on(p, day, wq, gz) if p else []
+        got, p, holders, link, against = rules.office_holder({"ref": ref, "name": name, "day": day}, listed, covered, window, others)
+        t = tally.setdefault(view, {})
+        t[got] = t.get(got, 0) + 1
+        if link:
+            other, j = link
+            made.append((*links.pair(ref, other), j["rule"], json.dumps(j["evidence"], default=str), j["grade"], j["reason"]))
+        diary = [{"minister": h, "releases": [{"file_name": r["file_name"], "document": r["document"], "month": r["month"]}
+                                              for r in listed.get((p, rules.month_of(day)), {}).get(h, [])]} for h in holders]
+        if got == rules.HOLDER_SEVERAL or got == rules.HOLDER_NO_RELEASE:
+            conflicts.append((ref, view, name, day, p, got, holders, json.dumps(diary, default=str), None, None, None))
+        for o in against:
+            conflicts.append((ref, view, name, day, p, got, holders, json.dumps(diary, default=str), o["source"], o["holders"],
+                              json.dumps(o["evidence"], default=str)))
+    conn.execute(f"DELETE FROM {s}.links WHERE rule = %s", (rules.RULE_OFFICE_HOLDER,))
+    conn.execute(f"DELETE FROM {s}.holder_conflicts")
+    with conn.cursor() as w:
+        with w.copy(f"COPY {s}.links (row_a, row_b, rule, evidence, grade, reason) FROM STDIN") as copy:
+            for b in made:
+                copy.write_row(b)
+        with w.copy(f"""COPY {s}.holder_conflicts (ref, view, office, on_date, portfolio, conflict, diary_holders, diary_evidence,
+                                                   other_source, other_holders, other_evidence) FROM STDIN""") as copy:
+            for c in conflicts:
+                copy.write_row(c)
+    conn.commit()
+    total = {}
+    for t in tally.values():
+        for k, n in t.items():
+            total[k] = total.get(k, 0) + n
+    by_source: dict = {}
+    for c in conflicts:
+        if c[8]:
+            by_source[c[8]] = by_source.get(c[8], 0) + 1
+    return {"links": len(made), "office_rows_undated": int(undated), "rows": total, "by_view": tally,
+            "conflict_rows": {k: total.get(k, 0) for k in rules.HOLDER_CONFLICTS}, "other_source_readings_against": by_source,
+            "sources_read": {"parliament_written_questions": bool(wq), "gazette_appointments": bool(gz)}}
 
 
 def declared_links(conn, s: str) -> dict:
@@ -1252,7 +1419,8 @@ def build_entities(conn, s: str, log=print) -> dict:
     group is in its donation's entity, ruling 183) (never a lone row a text reader's model read: it is cited
     evidence of its own tier, not an entity, 1 November 2026). The display name
     is chosen by the one ordering every reader shares (pane.md): among the
-    entity's rows of `<schema>.rows`, an unsuppressed name before a suppressed
+    entity's rows of `<schema>.rows`, a person's or body's name before an office's (ruling 196: an office row joined to
+    its holder never names the holder's entity), an unsuppressed name before a suppressed
     one (ruling 142: `suppressed` says the name shown is one), a donation as filed before a person it names,
     then the filed name with the most words (a person's titles and a bracketed number at the end not counted, ruling 183),
     one with nothing to leave out, then the most characters (whitespace folded to one space), then the
@@ -1282,7 +1450,7 @@ def build_entities(conn, s: str, log=print) -> dict:
         chosen AS (
             SELECT DISTINCT ON (entity_id) entity_id, name, kind, suppressed
             FROM (SELECT n.*, CASE WHEN n.kind = 'person' THEN {counted_name_sql('n.name')} ELSE n.name END AS counted FROM named n) n
-            ORDER BY entity_id, filed DESC, suppressed, part, array_length(string_to_array(counted, ' '), 1) DESC NULLS LAST, counted <> name,
+            ORDER BY entity_id, filed DESC, coalesce(kind = 'office', false), suppressed, part, array_length(string_to_array(counted, ' '), 1) DESC NULLS LAST, counted <> name,
                      length(name) DESC, ref {links.ORDER}),
         counted AS (
             SELECT entity_id, count(*) AS rows, array_agg(DISTINCT register ORDER BY register) AS registers,

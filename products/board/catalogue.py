@@ -1808,6 +1808,8 @@ LINKS_PUBLISHED = frozenset({"links", "groups", "decisions", "names", "old_decis
 LINKS_PUBLISHED = LINKS_PUBLISHED | {"court_company_numbers", "court_case_documents"}
 #: 25 November 2026: the pairs a links rule finds are two people (middle-names-differ@1), the links lane's own record
 LINKS_PUBLISHED = LINKS_PUBLISHED | {"links_different"}
+#: 3 December 2026 (ruling 196): the office rows office-holder-on-the-date@1 left unresolved for a conflict, a reviewer's listing
+LINKS_PUBLISHED = LINKS_PUBLISHED | {"office_holder_conflicts"}
 #: 26 November 2026: the news read's finished articles, read by the news tab (news.py), not a search pane
 LINKS_PUBLISHED = LINKS_PUBLISHED | {"news_read", "news_read_items", "news_read_text", "news_entities", "news_ties", "news_subjects", "news_articles"}
 

@@ -39,7 +39,10 @@ alone.
 Among the entity's rows of `pub.names`, the filed name (`name_filed`, its
 whitespace folded to one space and trimmed) is chosen by:
 
-0. **an unsuppressed name** before a suppressed one (ruling 142), then
+0. **a person's or body's name before an office's** (ruling 196, 3
+   December 2026: "Minister of Health" joined to the minister who held it
+   on the row's date never names the minister's entity), then **an
+   unsuppressed name** before a suppressed one (ruling 142), then
 1. **a donation as filed** before a person its name names (ruling 183), then
 2. **the most words**, a person's titles ("Hon", "Rt Hon", "Dr", "Sir" and
    the like, `links.rows.MEMBER_TITLES`) and a bracketed number at the end

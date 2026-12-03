@@ -66,3 +66,9 @@ SELECT case_id, document, kinds, citations, case_numbers, case_slugs, documents,
 -- Two rows a rule finds are different people (links.different; 25 November 2026)
 CREATE OR REPLACE VIEW pub.links_different AS
 SELECT row_a, row_b, rule, evidence, reason, built_at FROM links.different;
+
+-- Ruling 196 (3 December 2026): the office rows `office-holder-on-the-date@1` left unresolved for a conflict, with both
+-- holders and their evidence (links.holder_conflicts). Offices and ministers only: no address, no suppressed name.
+CREATE OR REPLACE VIEW pub.office_holder_conflicts AS
+SELECT ref, view, office, on_date, portfolio, conflict, diary_holders, diary_evidence, other_source, other_holders, other_evidence, built_at
+FROM links.holder_conflicts;

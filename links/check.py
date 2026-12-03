@@ -66,6 +66,13 @@
 13. Every published view with a name, NZBN, company number or charity
    number column is read by the rows or excluded with its reason
    (links.opportunities.EXCLUDED; 3 November 2026).
+14. Ruling 196, counted in SQL apart from the Python: every
+   `office-holder-on-the-date@1` link is confirmed and joins a dated office
+   row to a diary release row, one link a row, and no resolved row is in
+   the conflict watch. Beside it, a measurement line, never red: the office
+   rows left unresolved by each conflict (several ministers list the
+   portfolio; the written questions or the Gazette name another holder; no
+   diary release for the month), listed in `pub.office_holder_conflicts`.
 """
 from __future__ import annotations
 
@@ -310,6 +317,33 @@ def check_ruling_116(conn, s: str, members: str = "pub.members") -> list:
              "ok": n == judged and not_named == 0 and not_sat == 0 and others == 0 and twice == 0}]
 
 
+def check_ruling_196(conn, s: str) -> list:
+    """Ruling 196 against the tables as they stand: every `office-holder-on-the-date@1` link joins a dated office row to a
+    diary release row, the row resolved once and never also in the conflict watch (a conflict never resolves a row). And
+    the watch's counts as a measurement line: it is read, never red."""
+    if not conn.execute("SELECT to_regclass(%s)", (f"{s}.holder_conflicts",)).fetchone()[0]:
+        return [{"check": "ruling 196's conflict watch", "measurement": True, "note": "the table is made at the next build", "ok": True}]
+    row = conn.execute(f"""
+        WITH l AS (SELECT link_id, row_a, row_b, grade FROM {s}.links WHERE rule = %s),
+             o AS (SELECT l.link_id, l.grade, x.ref, x.started_on, y.view AS other_view
+                   FROM l JOIN {s}.rows x ON x.ref IN (l.row_a, l.row_b) AND x.kind = 'office'
+                   LEFT JOIN {s}.rows y ON y.ref IN (l.row_a, l.row_b) AND y.ref <> x.ref)
+        SELECT (SELECT count(*) FROM l), count(*), count(*) FILTER (WHERE grade <> 'confirmed'),
+               count(*) FILTER (WHERE started_on IS NULL), count(*) FILTER (WHERE other_view IS DISTINCT FROM 'minister_diary_releases'),
+               count(*) - count(DISTINCT ref),
+               count(*) FILTER (WHERE EXISTS (SELECT 1 FROM {s}.holder_conflicts c WHERE c.ref = o.ref))
+        FROM o""", (rules.RULE_OFFICE_HOLDER,)).fetchone()
+    n, office, not_confirmed, undated, not_release, twice, in_conflict = (int(x) for x in row)
+    counts = {k: int(v) for k, v in conn.execute(f"""SELECT conflict || coalesce(' (' || other_source || ')', ''), count(DISTINCT ref)
+                                                     FROM {s}.holder_conflicts GROUP BY 1 ORDER BY 1""").fetchall()}
+    return [{"check": f"every {rules.RULE_OFFICE_HOLDER} link is a dated office row and its holder's diary release, never a row in conflict",
+             "links": n, "of_an_office_row": office, "not_confirmed": not_confirmed, "undated_row": undated,
+             "other_row_not_a_diary_release": not_release, "rows_resolved_twice": twice, "rows_resolved_in_conflict": in_conflict,
+             "ok": n == office and not_confirmed == 0 and undated == 0 and not_release == 0 and twice == 0 and in_conflict == 0},
+            {"check": "ruling 196's conflict watch: office rows left unresolved, by conflict (pub.office_holder_conflicts)",
+             "measurement": True, "resolved": n, "conflict_rows": counts, "ok": True}]
+
+
 def check_entities(conn, s: str, pub: str = "pub") -> list:
     """Ruling 123 against the tables as they stand (SQL apart from
     `build.build_entities`): one entity per group and per lone row, no more
@@ -460,6 +494,7 @@ def run(conn, s: str, oldconn=None, pub: str = "pub") -> list:
     out += check_ruling_109(conn, s)
     out += check_ruling_114(conn, s)
     out += check_ruling_116(conn, s)
+    out += check_ruling_196(conn, s)
     out += check_entities(conn, s, pub)
     out += check_model_tier(conn, s)
     out += check_reasons_and_different(conn, s)

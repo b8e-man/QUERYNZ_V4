@@ -16,6 +16,10 @@ started_on) is held by the minister whose own diary release for that month lists
 never "Associate Health"; pub.minister_diary_releases, October 2017 to August 2026), when exactly one minister does. The
 Prime Minister by the same diaries' "Prime Minister" portfolio. Not applied: this set is the twenty cases Arthur judges
 first, one a portfolio that file offices.
+
+RULED (196, 3 December 2026): "the questions as posed cant be answered and I am happy for the rule to be considered valid
+but we can watch for conflicts". Applied as `office-holder-on-the-date@1` (links.rules.office_holder, links.build
+.office_holder_links); the conflicts in pub.office_holder_conflicts. The set is retired unanswered.
 """
 from __future__ import annotations
 
@@ -26,25 +30,8 @@ import sys
 from pathlib import Path
 
 REVIEW = Path("/home/user/querynzv4-work/live/review")
-_OF = re.compile(r"^(the\s+)?minister\s+(of|for)\s+(the\s+)?", re.I)
-
-
-def fold(s: str) -> str:
-    import unicodedata
-    s = "".join(c for c in unicodedata.normalize("NFKD", s or "") if not unicodedata.combining(c)).lower()
-    return " ".join(re.sub(r"[^a-z0-9]+", " ", s.replace("&", " and ")).split())
-
-
-def portfolio_of(office: str) -> str | None:
-    """"MINISTER OF HEALTH" → "health"; "The Prime Minister" → "prime minister"; an office not a minister's: None."""
-    s = re.sub(r"\([^()]*\)", " ", office or "").strip()
-    if re.match(r"^(the\s+)?prime minister$", s, re.I):
-        return "prime minister"
-    if not _OF.match(s):
-        return None
-    p = fold(_OF.sub("", s))
-    p = re.sub(r"\s+of new zealand$", "", p)
-    return p or None
+# Ruling 196 (3 December 2026) accepted the rule; its readings now live in links.rules, applied by links.build
+from links.rules import holder_fold as fold, portfolio_of, release_portfolio  # noqa: E402
 
 
 def holders(conn) -> dict:
@@ -54,11 +41,7 @@ def holders(conn) -> dict:
             "SELECT minister, portfolios, first_on, last_on FROM pub.minister_diary_releases "
             "WHERE first_on IS NOT NULL AND portfolios IS NOT NULL").fetchall():
         months = {first.strftime("%Y-%m"), (last or first).strftime("%Y-%m")}
-        for p in ports or []:
-            f = fold(p)
-            if not f or f.startswith(("associate", "withh", "all")) or f in ("minister", "ministerial", "attend"):
-                continue
-            f = "prime minister" if f in ("prime minister", "pm") else f
+        for f in {release_portfolio(p) for p in ports or []} - {None}:
             for m in months:
                 out.setdefault((f, m), set()).add(minister)
     return out

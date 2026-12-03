@@ -95,6 +95,17 @@ One more, Arthur 25 November 2026 ("let's use the shared associates ... to link"
    sat together. Where both names are common (each carried by more than
    ASSOCIATE_COMMON rows) the pair needs ASSOCIATE_BODIES_COMMON bodies.
 
+One more, ruling 196 (3 December 2026), on ruling B's "a mention resolves to the holder on its date":
+
+12. `office-holder-on-the-date@1`: a dated row that is a minister's office
+   ("Minister of Health") and the diary release row of the one minister
+   whose own release for the row's month lists the portfolio by its own
+   name ("Health", never "Associate Health"). Confirmed. Several ministers
+   listing it, another source (Parliament's written questions, the
+   Gazette's appointments) naming another minister on the day, or a month
+   with no release: no link, the row counted in the conflict watch
+   (`office_holder`).
+
 Everything else that shares a name is near, with the reason. A
 politician's row (a candidate, a member, a declared-interests return)
 joined to the director register by name is near whatever the name
@@ -853,6 +864,101 @@ def member_on_the_day(row: dict, members: list, held_from) -> tuple:
         else:
             out.append((m["ref"], {"rule": RULE_MEMBER_DAY, "grade": "near", "reason": NEAR_DAY_TWO if on else NEAR_DAY_NONE, "evidence": ev}))
     return (DAY_ONE if len(on) == 1 else DAY_TWO if on else DAY_NONE), out
+
+
+# Ruling 196 (Arthur, 3 December 2026, on the set office-holder-1; ruling B of 27 November: "an office is not a person ... a
+# mention resolves to the holder on its date"): a dated register row that is a minister's office is held by the one minister
+# whose own diary release for that month lists the portfolio by its own name. "the questions as posed cant be answered and I
+# am happy for the rule to be considered valid but we can watch for conflicts": a conflict never resolves a row.
+RULE_OFFICE_HOLDER = "office-holder-on-the-date@1"
+#: what an office row came to, for the counts and the conflict watch (`links.holder_conflicts` holds the three conflicts)
+HOLDER_ONE, HOLDER_SEVERAL, HOLDER_OTHER_SOURCE, HOLDER_NO_RELEASE, HOLDER_OUTSIDE, HOLDER_NOT_LISTED, HOLDER_NOT_PORTFOLIO, \
+    HOLDER_UNDATED = ("one holder", "several ministers list the portfolio", "another source names another holder",
+                      "no diary release for the month", "outside the diaries' months", "no release lists the portfolio",
+                      "not a minister's portfolio", "undated")
+HOLDER_CONFLICTS = (HOLDER_SEVERAL, HOLDER_OTHER_SOURCE, HOLDER_NO_RELEASE)
+_OF = re.compile(r"^(the\s+)?minister\s+(of|for)\s+(the\s+)?", re.I)
+_RELEASE_NOT_A_PORTFOLIO = ("associate", "withh", "all")      # "Associate Health", "Withheld under OIA", "All"
+
+
+def holder_fold(s: str) -> str:
+    """A portfolio's words compared: accents off, lower case, "&" as "and", punctuation a space."""
+    import unicodedata
+    s = "".join(c for c in unicodedata.normalize("NFKD", s or "") if not unicodedata.combining(c)).lower()
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", s.replace("&", " and ")).split())
+
+
+def portfolio_of(office: str) -> str | None:
+    """An office's portfolio: "MINISTER OF HEALTH" → "health"; "The Prime Minister" → "prime minister"; "Associate
+    Minister of Health", "Deputy Prime Minister" or any office not a minister's own: None."""
+    s = re.sub(r"\([^()]*\)", " ", office or "").strip()
+    if re.match(r"^(the\s+)?prime minister$", s, re.I):
+        return "prime minister"
+    if not _OF.match(s):
+        return None
+    p = holder_fold(_OF.sub("", s))
+    p = re.sub(r"\s+of new zealand$", "", p)
+    return p or None
+
+
+def release_portfolio(printed: str) -> str | None:
+    """A portfolio as a diary release lists it, by its own name only: "Health" → "health"; "Associate Health", a
+    withheld line, "All", "Ministerial": None; "PM" is the Prime Minister's."""
+    f = holder_fold(printed)
+    if not f or f.startswith(_RELEASE_NOT_A_PORTFOLIO) or f in ("minister", "ministerial", "attend"):
+        return None
+    return "prime minister" if f in ("prime minister", "pm") else f
+
+
+def family_of(printed: str) -> str | None:
+    """A minister's family name as any source prints the minister ("Hon Dr Ayesha Verrall", "The Honourable Dr Ayesha
+    Jennifer Verrall", "Damien Peter O’Connor"), folded: the one part every source prints the same way. Used to see
+    whether two sources name one minister, never to make a link."""
+    from links import rows as lrows
+    bare = lrows.member_name(re.sub(r"(?i)^the\s+(right\s+)?honourable\s+", "", (printed or "").strip()))
+    fam = lrows.read_name(bare).get("family")
+    return holder_fold(fam).replace(" ", "") or None if fam else None
+
+
+def month_of(day) -> str:
+    return day.strftime("%Y-%m")
+
+
+def office_holder(row: dict, listed: dict, months_released: set, window: tuple, others: list = ()) -> tuple:
+    """`office-holder-on-the-date@1` (ruling 196). `row`: ref, name (the office as filed), day; `listed`: {(portfolio,
+    "YYYY-MM"): {minister: [release, ...]}} from the diary releases (`release_portfolio`; a release is a dict with at
+    least `ref`); `months_released`: every month some minister's release covers; `window`: (first, last) month of the
+    releases; `others`: the other sources' readings of the office's holder on the row's day, each {source, holders,
+    families, evidence}. Returns (what it came to, the portfolio, the diary holders, the link (other ref, {rule, grade,
+    reason, evidence}) or None, the conflicting readings). Only one holder and no reading naming another resolves."""
+    day = row.get("day")
+    if day is None:
+        return HOLDER_UNDATED, None, [], None, []
+    p = portfolio_of(row.get("name"))
+    if not p:
+        return HOLDER_NOT_PORTFOLIO, None, [], None, []
+    m = month_of(day)
+    got = listed.get((p, m)) or {}
+    if not got:
+        if window and not (window[0] <= m <= window[1]):
+            return HOLDER_OUTSIDE, p, [], None, []
+        return (HOLDER_NOT_LISTED if m in months_released else HOLDER_NO_RELEASE), p, [], None, []
+    holders = sorted(got)
+    if len(holders) > 1:
+        return HOLDER_SEVERAL, p, holders, None, []
+    holder = holders[0]
+    fam = family_of(holder)
+    against = [o for o in others if o.get("families") and fam not in o["families"]]
+    if against:
+        return HOLDER_OTHER_SOURCE, p, holders, None, against
+    releases = sorted(got[holder], key=lambda r: (r.get("months") or 1, r["ref"]))
+    rel = releases[0]
+    ev = {"office": row.get("name"), "portfolio": p, "day": day, "month": m, "holder": holder,
+          "release": {k: rel.get(k) for k in ("key", "file_name", "document", "month", "first_on", "last_on")},
+          "releases_of_the_holder_this_month": len(releases), "ministers_listing_the_portfolio": 1,
+          "other_sources_agreeing": [o["source"] for o in others if o.get("families")],
+          "registers": [row["ref"].split(":", 1)[0], rel["ref"].split(":", 1)[0]]}
+    return HOLDER_ONE, p, holders, (rel["ref"], {"rule": RULE_OFFICE_HOLDER, "grade": "confirmed", "reason": None, "evidence": ev}), []
 
 
 # Ruling 1 (Arthur, 3 November 2026): a court party confirmed to the company whose NZBN or company number its judgment

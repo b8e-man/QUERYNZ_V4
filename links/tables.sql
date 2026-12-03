@@ -301,6 +301,28 @@ CREATE TABLE IF NOT EXISTS links.different (
 );
 CREATE INDEX IF NOT EXISTS different_row_b ON links.different (row_b);
 
+-- Ruling 196 (Arthur, 3 December 2026: "happy for the rule to be considered valid but we can watch for conflicts"): every
+-- dated office row `office-holder-on-the-date@1` did not resolve because of a conflict, with both holders and their
+-- evidence. `conflict` is one of three: several ministers list the portfolio in the month (`diary_holders` names them);
+-- another source names another holder on the day (one row per source: `other_source` is parliament_written_questions or
+-- gazette_appointments, `other_holders` its names, `other_evidence` its questions or notices); no diary release covers
+-- the month. A conflict never resolves a row. Rebuilt with the links; edited by nobody. Regenerable.
+CREATE TABLE IF NOT EXISTS links.holder_conflicts (
+    ref            text NOT NULL,          -- the office row (links.rows)
+    view           text NOT NULL,
+    office         text NOT NULL,          -- the office as filed
+    on_date        date NOT NULL,          -- the row's date (links.rows.started_on)
+    portfolio      text NOT NULL,          -- the portfolio read from the office (links.rules.portfolio_of)
+    conflict       text NOT NULL,          -- links.rules.HOLDER_CONFLICTS
+    diary_holders  text[] NOT NULL,        -- the ministers whose own release for the month lists the portfolio
+    diary_evidence jsonb NOT NULL,         -- each one's releases: file name, document, month
+    other_source   text,
+    other_holders  text[],
+    other_evidence jsonb,
+    built_at       timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS holder_conflicts_ref ON links.holder_conflicts (ref);
+
 -- THE REGENERABLE TABLES WRITE NO WAL (Arthur, 26 November 2026: "stop the regenerable links tables writing WAL
 -- now"; WAL ran 157 GB a day against a budget of 64, the build rewriting tens of millions of rows a day). Every
 -- table a build wipes and refills is UNLOGGED: its writes skip the WAL, the standby holds it empty, and after a
@@ -313,7 +335,8 @@ BEGIN
     FOREACH t IN ARRAY ARRAY['links.links', 'links.rows', 'links.rows_catch', 'links.entities', 'links.groups',
                              'links.bodies', 'links.row_regions', 'links.name_at_address', 'links.name_forms',
                              'links.org_names', 'links.entity_addresses', 'links.different', 'links.watch',
-                             'links.name_counts', 'links.address_counts', 'links.row_numbers', 'links.cases'] LOOP
+                             'links.name_counts', 'links.address_counts', 'links.row_numbers', 'links.cases',
+                             'links.holder_conflicts'] LOOP
         IF to_regclass(t) IS NOT NULL AND (SELECT relpersistence FROM pg_class WHERE oid = to_regclass(t)) = 'p' THEN
             EXECUTE format('ALTER TABLE %s SET UNLOGGED', t);
         END IF;
