@@ -216,3 +216,13 @@ docs/research/curation-plan.md. One line a close, the time first.
 ## 3 December, item 6: the news quotes re-checked (Arthur: "re check them")
 
 The quotes gates 2 dropped as "the words are not in the text" were judged again by gates 3 (curly and straight marks alike, any run of whitespace one space), on readings stamped gates 2 whose article text is unchanged: 58,420 articles, 100,025 items, 80,691 now kept, 19,334 still dropped. Each re-checked reading is stamped gates 3 and its quote counts moved by what changed; `pub.news_read` agrees with its items on every gates-3 reading (0 differ). Kept quotes 2,340,322 → 2,423,010. The links build reads the whole stored reading, not the gates, so no link changes. Script: querynzv4-work/scratch/integrator-365efcb/regate/apply.py. A first trial of 200 in key order kept 19 of 252 (one site's cluster); the next 3,000 kept 68%, the whole 81%.
+
+## 3 December, afternoon: the five plans (Arthur: "Make a plan to do all these things and execute in parallel")
+
+Five agents, one per item, each in its own worktree; the integrator merged, tested and released.
+- Failover: docs/research/failover-plan-2026-12-03.md. Every unit on both boxes unless `ONE_BOX` names its box and reason; jobs timed in New Zealand time (`at_local`, 62 moved, run times unchanged); `checks.boxes` gains `units` and `network`. node1 now holds board, report, scan and site preview; the stale qv4-offsite-dump unit is gone from node2; both workers restarted. checks.boxes (from the release copy): units, network and release green.
+- Companies: docs/research/companies-plan-2026-12-03.md. Every holding line with its parcel, filing day and extensive mark; Shareholder Other read as bodies; issued shares; pub.company_files; the past-roles light. The load is staged by hand and publishes on its check.
+- Gazette: docs/research/gazette-plan-2026-12-03.md. Run-together appointees and stopless celebrant lists read; ratchets; a numbering light. 3,955 notice numbers missing; DigitalNZ holds none of them. The provider ask waits on Arthur.
+- Courts: docs/research/courts-plan-2026-12-03.md. High Court outcomes without a model; Waitangi record files recognised; tenancy orders and hearing lists named; nightly coverage lines. Sent: estate-courts-standing@2026-12-03.
+- Grants: docs/research/grants-plan-2026-12-03.md. Lottery readers fixed; one light per funder; two legal positions. Sent: estate-grants-makers@2026-12-03 (the held list offered, not attached).
+- The provider's residential browser lane, raised again by the grants agent, was answered by Arthur on 13 November ("no let it try the proxy. that's fine").
