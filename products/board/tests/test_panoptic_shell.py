@@ -1,0 +1,230 @@
+"""Panoptic's shell (products/board/panoptic/__init__.py, page.py): two fake domains, no database."""
+from __future__ import annotations
+
+import datetime as dt
+
+import pytest
+
+from products.board import panoptic
+from products.board.panoptic import domain as dm
+from products.board.panoptic.domain import Domain, Filter, Name, Story
+
+TODAY = dt.date(2026, 12, 4)
+SEEN: list = []
+
+
+def _stories(conn, since, until, f, limit):
+    SEEN.append((since, until, dict(f), limit))
+    return [
+        Story("a", TODAY - dt.timedelta(days=3), "Old but connected", section="High Court", connections=5,
+              source="/doc/" + "a" * 64, source_label="judgment PDF", tags=(("court", "High Court"),),
+              names=(Name("Acme Limited", "organisation", "companies:123"), Name("A Person", "person"))),
+        Story("b", TODAY - dt.timedelta(days=1), "Newest, connected too", section="District Court", connections=5),
+        Story("c", TODAY, "Newest of all", section="High Court", connections=1),
+        Story("d", TODAY - dt.timedelta(days=2), "In a section not named", section="Tribunal"),
+        Story("e", TODAY - dt.timedelta(days=1), "<script>alert(1)</script>", blurb='a "quoted" & <b>bold</b> blurb',
+              section="District Court", source='javascript:"x"<', source_label="<i>label</i>",
+              tags=(("court", "<img src=x>"),), names=(Name("<b>N</b>", "person", "x:<1>"),)),
+    ]
+
+
+def _choices(conn):
+    return [("high", "High Court"), ("district", "District Court")]
+
+
+COURTS = Domain(key="courts", label="Courts", date_column="pub.court_judgments.decided_on", stories=_stories,
+                filters=(Filter("court", "Court", "choice", _choices), Filter("kind", "Kind of case", "text")),
+                limits="Judgments only.", sections=("District Court", "High Court"))
+
+
+def _raises(conn, since, until, f, limit):
+    raise RuntimeError("relation pub.gazette_notices does not exist\nLINE 1: ...")
+
+
+GAZETTE = Domain(key="gazette", label="Gazette", date_column="pub.gazette_notices.published_on", stories=_raises)
+
+
+@pytest.fixture(autouse=True)
+def two(monkeypatch):
+    SEEN.clear()
+    monkeypatch.setattr(panoptic, "domains", lambda: ([COURTS, GAZETTE], {}))
+
+
+def test_the_domain_row_is_a_tile_per_domain_with_its_count_and_a_raising_domain_does_not_crash_it():
+    html = panoptic.render(None, "/panoptic", {}, today=TODAY)
+    assert 'data-tab="panoptic"' in html and 'class="on" data-tab="panoptic"' in html
+    assert '<nav class="po-row big">' in html
+    assert 'href="/panoptic/courts"><div class="t">Courts</div><div class="n">5 stories</div>' in html
+    assert 'href="/panoptic/gazette"><div class="t">Gazette</div><div class="n" title="RuntimeError: relation' in html
+    assert html.index(">Courts<") < html.index(">Gazette<")
+
+
+def test_the_lead_is_the_most_connections_then_the_newest_and_sections_keep_the_domains_order():
+    html = panoptic.render(None, "/panoptic/courts", {}, today=TODAY)
+    assert '<nav class="po-row">' in html and 'class="on" href="/panoptic/courts"' in html
+    lead = html.index("<h2>lead story</h2>")
+    assert html.index("Newest, connected too", lead) < html.index("<h2>District Court</h2>"), "5 connections, newer of two"
+    assert 'class="pp-story lead"><div class="go"><h3>Newest, connected too</h3>' in html
+    assert html.index("<h2>District Court</h2>") < html.index("<h2>High Court</h2>") < html.index("<h2>Tribunal</h2>")
+    high = html[html.index("<h2>High Court</h2>"):html.index("<h2>Tribunal</h2>")]
+    assert high.index("Newest of all") < high.index("Old but connected"), "newest first within a section"
+    assert html.count("Newest, connected too") == 1, "the lead is shown once"
+    assert "Known limits: Judgments only. Stories are placed by pub.court_judgments.decided_on." in html
+
+
+def test_lead_of_breaks_ties_by_date_then_the_domains_order():
+    s = [Story("x", TODAY, "x"), Story("y", TODAY, "y"), Story("z", TODAY - dt.timedelta(days=1), "z", connections=1)]
+    assert panoptic.lead_of(s).key == "z"
+    assert panoptic.lead_of(s[:2]).key == "x"
+    assert panoptic.lead_of([]) is None
+
+
+def test_a_story_shows_its_names_as_board_links_its_tags_as_filters_and_its_source():
+    html = panoptic.render(None, "/panoptic/courts", {"since": ["2026-11-01"]}, today=TODAY)
+    assert '<a href="/?q=Acme+Limited&amp;d=companies%3A123">Acme Limited</a> · A Person' in html
+    assert '<a href="/panoptic/courts?since=2026-11-01&amp;court=High+Court">High Court</a>' in html
+    assert '<a href="/doc/' + "a" * 64 + '" target="_blank" rel="noopener noreferrer">judgment PDF</a>' in html
+    assert "3 Dec 2026 · no source held" in html
+
+
+def test_a_raising_domain_is_one_line_on_its_page():
+    html = panoptic.render(None, "/panoptic/gazette", {}, today=TODAY)
+    assert '<p class="po-why">Gazette could not be read: RuntimeError: relation pub.gazette_notices does not exist</p>' in html
+    assert "LINE 1" not in html and "Known limits: none recorded" in html
+
+
+def test_an_unknown_domain_and_a_broken_module_are_lines(monkeypatch):
+    assert "no domain called nowhere yet" in panoptic.render(None, "/panoptic/nowhere", {}, today=TODAY)
+    monkeypatch.setattr(panoptic, "domains", lambda: ([COURTS], {"parliament": "SyntaxError: bad"}))
+    assert "the parliament domain could not be loaded: SyntaxError: bad" in panoptic.render(None, "/panoptic", {}, today=TODAY)
+
+
+def test_the_window_defaults_to_the_last_seven_days_and_reads_since_and_until():
+    assert dm.window({}, TODAY) == (TODAY - dt.timedelta(days=7), TODAY)
+    assert dm.window({"until": "2026-11-30"}, TODAY) == (dt.date(2026, 11, 23), dt.date(2026, 11, 30))
+    assert dm.window({"since": "2026-12-03", "until": "2026-12-01"}, TODAY) == (dt.date(2026, 12, 1), dt.date(2026, 12, 3))
+    assert dm.window({"since": "not a date"}, TODAY) == (TODAY - dt.timedelta(days=7), TODAY)
+    panoptic.render(None, "/panoptic/courts", {}, today=TODAY)
+    assert SEEN[-1][:2] == (TODAY - dt.timedelta(days=7), TODAY) and SEEN[-1][3] == dm.LIMIT
+
+
+def test_filters_are_passed_through_and_drawn_in_the_bar():
+    qs = {"since": ["2026-11-20"], "until": ["2026-11-27"], "name": ["Acme"], "place": ["Nelson"], "q": ["fraud"],
+          "court": ["district"], "kind": ["civil"], "stray": ["dropped"]}
+    html = panoptic.render(None, "/panoptic/courts", qs, today=TODAY)
+    since, until, f, limit = SEEN[-1]
+    assert (since, until) == (dt.date(2026, 11, 20), dt.date(2026, 11, 27))
+    assert f == {"since": "2026-11-20", "until": "2026-11-27", "name": "Acme", "place": "Nelson", "q": "fraud",
+                 "court": "district", "kind": "civil"}, "the window, the common filters and the domain's own; nothing else"
+    assert '<select name="court"><option value="">any</option><option value="high">High Court</option>' \
+           '<option value="district" selected>District Court</option></select>' in html
+    assert '<input type="text" name="kind" value="civil"' in html and '<input type="date" name="since" value="2026-11-20">' in html
+    for c in dm.COMMON:
+        assert f'name="{c.key}"' in html
+
+
+def test_no_story_field_is_printed_unescaped():
+    html = panoptic.render(None, "/panoptic/courts", {}, today=TODAY)
+    for raw in ("<script>alert(1)", "<b>bold</b>", "<i>label</i>", "<img src=x>", "<b>N</b>", 'javascript:"x"<'):
+        assert raw not in html, raw
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
+    assert "a &quot;quoted&quot; &amp; &lt;b&gt;bold&lt;/b&gt; blurb" in html
+    assert 'href="javascript:&quot;x&quot;&lt;"' in html and "&lt;i&gt;label&lt;/i&gt;" in html
+
+
+def test_the_real_domains_load_in_order_and_a_missing_module_is_skipped(monkeypatch):
+    monkeypatch.undo()                          # the real domains(), not the two fakes
+    ds, broken = panoptic.domains()
+    assert not broken, broken
+    keys = [d.key for d in ds]
+    assert "news" in keys and keys == [k for k in panoptic.ORDER if k in keys]
+    monkeypatch.setattr(panoptic, "ORDER", ("no_such_domain", "news"))
+    assert [d.key for d in panoptic.domains()[0]] == ["news"] and panoptic.domains()[1] == {}
+
+
+def test_news_is_the_paper_on_the_contract():
+    from products.board.panoptic import news
+    from products.board.tests import test_paper as tp
+    from products.board import paper
+    got = news.stories(tp.Conn(20), TODAY - dt.timedelta(days=7), TODAY, {"publisher": "RNZ.co.nz"}, 120, store=tp.Store())
+    assert len(got) == 20 and all(isinstance(s, Story) for s in got)
+    s = got[0]
+    assert s.source == "https://www.rnz.co.nz/0" and s.picture == "/paper/picture?k=rnz.co.nz%2F0"
+    assert ("publisher", "rnz.co.nz") in s.tags and s.section == "business"
+    assert set(news.DOMAIN.sections) == {d for d, _ in paper.DESKS} | {paper.MORE}
+    named = news.stories(tp.Conn(20), TODAY - dt.timedelta(days=7), TODAY, {"name": "hurrell"}, 120, store=tp.Store())
+    assert len(named) == 10
+    worded = news.stories(tp.Conn(20), TODAY - dt.timedelta(days=7), TODAY, {"q": "story <3>"}, 120, store=tp.Store())
+    assert [x.key for x in worded] == ["rnz.co.nz/3"]
+
+
+def test_an_empty_window_says_the_domains_own_line_and_a_raising_one_falls_back(monkeypatch):
+    import dataclasses
+
+    def none(conn, since, until, f, limit):
+        return []
+    said = dataclasses.replace(GAZETTE, stories=none,
+                               empty=lambda conn, since, until, f: "the newest release covers to 31 August 2026")
+    monkeypatch.setattr(panoptic, "domains", lambda: ([said], {}))
+    html = panoptic.render(None, "/panoptic/gazette", {}, today=TODAY)
+    assert '<p class="why">the newest release covers to 31 August 2026</p>' in html
+    broke = dataclasses.replace(said, empty=lambda *a: 1 / 0)
+    monkeypatch.setattr(panoptic, "domains", lambda: ([broke], {}))
+    html = panoptic.render(None, "/panoptic/gazette", {}, today=TODAY)
+    assert "no gazette story from 27 Nov 2026 to 4 Dec 2026 with these filters" in html
+
+
+def test_a_domain_shows_and_receives_only_the_common_filters_it_applies(monkeypatch):
+    import dataclasses
+    noplace = dataclasses.replace(COURTS, common=("name", "q"))
+    monkeypatch.setattr(panoptic, "domains", lambda: ([noplace], {}))
+    html = panoptic.render(None, "/panoptic/courts", {"place": ["Nelson"], "name": ["Acme"]}, today=TODAY)
+    assert 'name="place"' not in html and 'name="name"' in html and 'name="q"' in html
+    assert "place" not in SEEN[-1][2] and SEEN[-1][2]["name"] == "Acme"
+
+
+def test_a_name_ref_opens_the_row_on_the_boards_own_route():
+    from urllib.parse import parse_qs, urlsplit
+    from products.board import dossier, server
+    ref = "companies:9429000000000"
+    u = urlsplit(panoptic.linker(None)(Name("Acme Limited", "organisation", ref)))
+    assert u.path == "/" and parse_qs(u.query)["d"] == [ref], "the page that opens a row's dossier reads d="
+    assert server.parse_centre(ref) == dossier.parse(ref) == ref
+
+
+class Found:
+    """A connection whose pub.names knows one lane ref and whose members view holds one key."""
+    names = {"house:m-7": ("members", "m-7")}
+
+    def execute(self, sql, params=()):
+        rows, cols = [], ["x"]
+        if "information_schema" in sql:
+            rows = [(1,)]
+        elif "from pub.names" in sql:
+            cols = ["view", "key"]
+            rows = [self.names[params[0]]] if params[0] in self.names else []
+        elif "pub.court_judgment_parties" in sql and params and params[0] == "abc/party/1":
+            rows = [(1,)]
+        return type("C", (), {"description": [(c,) for c in cols],
+                              "fetchone": lambda _s: rows[0] if rows else None,
+                              "fetchall": lambda _s: rows, "__iter__": lambda _s: iter(rows)})()
+
+
+def test_a_lane_ref_resolves_to_the_boards_centre_and_one_that_does_not_is_plain_text(monkeypatch):
+    from products.board import catalogue as cat
+    assert panoptic.centre_of(Found(), "house:m-7") == "members:m-7", "pub.names places a lane ref"
+    monkeypatch.setattr(cat, "views_of", lambda register: [cat.BY_NAME["court_judgment_parties"]] if register == "courts" else [])
+    assert panoptic.centre_of(Found(), "courts:abc/party/1") == "court_judgment_parties:abc/party/1", "else the register's view"
+    assert panoptic.centre_of(Found(), "courts:nowhere") == "" and panoptic.centre_of(Found(), "house:gone") == ""
+    assert panoptic.centre_of(None, "house:m-7") == "", "no connection: nothing to resolve by"
+    stories = [Story("s", TODAY, "Two names", names=(Name("A Member", "person", "house:m-7"),
+                                                       Name("Gone Person", "person", "house:gone")))]
+    monkeypatch.setattr(panoptic, "domains", lambda: ([dm.Domain("courts", "Courts", "d", lambda *a: stories)], {}))
+    html = panoptic.render(Found(), "/panoptic/courts", {}, today=TODAY)
+    assert '<a href="/?q=A+Member&amp;d=members%3Am-7">A Member</a> · Gone Person</div>' in html
+
+
+def test_a_blurbs_two_lines_are_a_line_break_each_escaped(monkeypatch):
+    stories = [Story("s", TODAY, "h", blurb="first <line>\nsecond & last")]
+    monkeypatch.setattr(panoptic, "domains", lambda: ([dm.Domain("courts", "Courts", "d", lambda *a: stories)], {}))
+    assert "<p>first &lt;line&gt;<br>second &amp; last</p>" in panoptic.render(None, "/panoptic/courts", {}, today=TODAY)

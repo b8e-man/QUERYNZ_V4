@@ -26,6 +26,8 @@ Routes:
   GET  /feeds       the feeds tab (feeds.py): a feed made from an entity, newest first; POST /feeds/new, /feeds/save
   GET  /paper       the paper tab: the newest read articles as a front page; /paper/picture?k= a story's picture,
                     a redirect to the publisher's, its address found once (paper.py)
+  GET  /panoptic    the Panoptic tab (Arthur, 4 December 2026, panoptic/): the domain row; /panoptic/<key>?since=&until=&…
+                    that domain's front page with its filter bar, the paper's layout (panoptic/page.py)
   GET  /pinned      the pinned panes       GET /saved     the saved paths
   POST /pin         pin a pane             POST /save     save the path walked
   GET  /doc/<sha256>  the captured document a row cites, its bytes read only from the store with its content type,
@@ -67,7 +69,7 @@ from support.docstore import landing as docstore
 from products.board import assets
 from products.board import catalogue as cat
 from products.board import chat, collapse, db, document, dossier, graph, lights, lineage, links_view, near, panes, people, search, state, uses
-from products.board import feeds, news, paper, papers_past, review, subject_report
+from products.board import feeds, news, panoptic, paper, papers_past, review, subject_report
 
 PORT = int(os.environ.get("QV4_BOARD_PORT") or 8420)
 BIND = os.environ.get("QV4_BOARD_BIND") or "0.0.0.0"   # the local network; never a public address (hard limit 13)
@@ -487,6 +489,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if url.path == paper.PATH:       # the paper tab (Arthur, 26 November 2026)
                 with RENDER_LOCK, db.read_connect() as conn:
                     self.send_html(paper.render(conn, qs=qs), policy=paper.POLICY)
+                return
+            if url.path == panoptic.PATH or url.path.startswith(panoptic.PATH + "/"):   # Panoptic (Arthur, 4 December 2026)
+                with RENDER_LOCK, db.read_connect() as conn:
+                    self.send_html(panoptic.render(conn, url.path[:200], qs), policy=paper.POLICY)
                 return
             if url.path == paper.PICTURE:    # a story's picture: a redirect to the publisher's, found once (no lock held)
                 where = paper.picture((qs.get("k") or [""])[0][:600])

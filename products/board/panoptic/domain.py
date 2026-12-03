@@ -20,7 +20,8 @@ from typing import Callable
 
 @dataclass(frozen=True)
 class Name:
-    """A person, organisation or place a story names; `ref` is the row ref the board opens (`/?open=<ref>`), or ""."""
+    """A person, organisation or place a story names; `ref` is the row the board opens, `view:key` (the shell links
+    it as `/?q=<text>&d=<ref>`, panes.dossier_href), or ""."""
     text: str
     kind: str = ""          # person | organisation | place
     ref: str = ""
@@ -55,9 +56,12 @@ class Domain:
     label: str
     date_column: str         # documented, for the known-limits line: which date a story is placed by
     stories: Callable        # (conn, since: date, until: date, f: dict[str, str], limit: int) -> list[Story]
-    filters: tuple = ()      # Filter, the domain's own; the shell adds date, name, place and word to every domain
+    filters: tuple = ()      # Filter, the domain's own; the shell adds the window and the COMMON ones in `common`
     limits: str = ""         # one paragraph: what this domain cannot see (its known-limits line)
     sections: tuple = ()     # the section order on the front page; others after, alphabetically
+    empty: Callable | None = None   # (conn, since, until, f) -> str: what an empty window says (e.g. "the newest
+    #                                 release covers to 31 August 2026"); None: the shell's default line
+    common: tuple = ("name", "place", "q")   # the COMMON filters this domain applies; the shell shows only these
 
 
 #: the filters the shell gives every domain; a domain's `stories` receives them in `f` and applies those it can
