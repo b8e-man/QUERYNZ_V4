@@ -39,7 +39,7 @@ def dia_csv() -> bytes:
         # 5 no recipient: set aside
         ["Invented Gaming Trust", "", "", "", "", "Accepted", "100", "100", "1/01/2024", "2024", "", "", "", "No", "",
          "", "", "", ""],
-        # 6 decided before the window (ruling 71): set aside
+        # 6 decided in 2016: read (ruling 195: no 2017 floor)
         ["Invented Gaming Trust", "Matai Bowls Club", "", "", "", "Accepted", "100", "100", "1/01/2016", "2016", "",
          "", "", "No", "", "", "", "", ""],
         # 7 thirteen digits that fail the NZBN's check digit: kept as published, no NZBN
@@ -86,14 +86,13 @@ def properties(mod) -> list:
         except Exception as exc:  # noqa: BLE001 — a reading that raises breaks every rule after it
             return broken + [f"the national file reads without raising ({type(exc).__name__}: {exc})"]
         g = {x["place"]: x for x in r.grants}
-        if r.records != 8 or len(r.grants) != 5 or len(r.set_aside) != 3:
-            broken.append("eight records in: five grants, three set aside")
+        if r.records != 8 or len(r.grants) != 6 or len(r.set_aside) != 2:
+            broken.append("eight records in: six grants, two set aside")
         e = g.get("record 7", {})
         if e.get("nzbn") is not None or e.get("nzbn_as_published") != "9429000000018":
             broken.append("thirteen digits failing the check digit are no NZBN")
-        stages = {a["place"]: a["stage"] for a in r.set_aside}
-        if stages.get("record 6") != "window":
-            broken.append("a decision before 2017 is set aside by the window")
+        if g.get("record 6", {}).get("period") != "2016":
+            broken.append("a decision before 2017 is read (ruling 195)")
         a = g.get("record 1", {})
         if a.get("nzbn") != VALID_NZBN or a.get("charity_number") != "CC12345" or a.get("amount_nzd") != 4500.50:
             broken.append("a valid NZBN, a charity number and an amount in cents are read")
@@ -177,8 +176,8 @@ def properties(mod) -> list:
             broken.append("a row of the wrong width is set aside, not raised on")
         old = mod.read_lottery_page(lottery_page(heading="2015/16 round one Lottery Invented record of grants"),
                                     PAGE_SHA)
-        if old.grants:
-            broken.append("a record before 2017 is not read (ruling 71)")
+        if len(old.grants) != 3 or old.grants[0]["period"] != "2015/16":
+            broken.append("a record before 2017 is read (ruling 195)")
     finally:
         mod.NAME_FORMS.pop("invented gaming trust", None)
         mod.SOCIETIES.pop(SOCIETY[0], None)

@@ -96,9 +96,6 @@ def reading(conn, schema: str = SCHEMA) -> list:
     n = one(f"SELECT count(*) FROM {T('grants')} WHERE amount_nzd IS NOT NULL AND status <> 'Accepted'")
     if n:
         out.append(f"{n} grants not accepted carry an amount granted")
-    n = one(f"SELECT count(*) FROM {T('grants')} WHERE period < '{read.WINDOW_FROM}'")
-    if n:
-        out.append(f"{n} grants before {read.WINDOW_FROM} (ruling 71)")
     from registers.grants import load
     # the read login may not use the private schema; the board's job counts through the owner (db.private_reader)
     with db.private_reader(conn, load.private_table(schema, "x").split(".")[0]) as pc:
@@ -167,6 +164,17 @@ def views(conn, prefix: str = "pub.") -> list:
     return out
 
 
+def held_copies(conn) -> dict:
+    """coverage.HELD key → every address on its host (and the host's www.) the provider's copy holds: landed, held
+    unread. None where the pull's tables are not on this database (the sample)."""
+    from support.mcpsource import replay
+    if conn.execute("SELECT to_regclass('mcpsource.files')").fetchone()[0] is None:
+        return {}
+    return {key: replay.addresses(conn, capture.MCP_CORPORA, host) + replay.addresses(conn, capture.MCP_CORPORA,
+                                                                                     "www." + host)
+            for key, host, _ in coverage.HELD}
+
+
 def outside(conn, schema: str = SCHEMA, read_bytes=None, today: dt.date = None) -> dict:
     from support.docstore.landing import read_bytes as rb
     read_bytes = read_bytes or rb
@@ -213,8 +221,11 @@ def outside(conn, schema: str = SCHEMA, read_bytes=None, today: dt.date = None) 
     # one light per funder (the grants plan, 3 December 2026): its newest period held against the one due by today
     rows = conn.execute(f"SELECT grantor_key, grantor_as_published, committee, profile, period, count(*) "
                         f"FROM {T('grants')} GROUP BY 1, 2, 3, 4, 5").fetchall()
-    lights = coverage.funders(rows, today, {k: v[0] for k, v in read.SOCIETIES.items() if v[2]})
+    lights = coverage.funders(rows, today, {k: v[0] for k, v in read.SOCIETIES.items() if v[2]}, held_copies(conn))
     problems += coverage.problems(lights)
+    read_held = [d for d in docs if read.held_unread(d[2])]
+    if read_held:
+        problems.append(f"{len(read_held)} documents held unread were read (ruling 195): {read_held[0][2]}")
     return {"ok": not problems, "problems": problems, "files": len(files), "records_of_grants": len(pages),
             "file_records": sum(d[4] for d in files), "grants_by_year": per_year, "newest_decision": newest,
             "societies_listed": len(listed), "societies_with_grants": len(with_grants),

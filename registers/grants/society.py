@@ -5,7 +5,7 @@ the publisher and the grantor of every row. A recipient is kept as printed
 (a name the society cut short with '…' stays cut short) and never looked
 up. Milestone's contact person and the applicant's description are kept
 privately (`private`, grants_private), never on a published table or view.
-Decisions from 2017 on (ruling 71).
+Every year a list carries is read (ruling 195: no 2017 floor).
 
 Each layout in `LAYOUTS` says: the society; the title lines that mark it and
 give its period or decision date; the column heads, left to right; the anchor
@@ -21,7 +21,7 @@ import re
 
 from registers.grants import pdftable, read
 
-READER = "registers.grants.society 6"   # 6: read.py, capture.py and check.py changed beside it (record footnotes, the copy's records seeded, one light per funder, 3 Dec 2026); 5: check.py changed beside it (calendar-year periods only, 30 Nov 2026); 4: read.py changed beside it (the Department's funds, 25 Nov 2026); 14-15 November 2026: six layouts; the private columns kept;
+READER = "registers.grants.society 7"   # 7: no 2017 floor (ruling 195, 3 Dec 2026); 6: read.py, capture.py and check.py changed beside it (record footnotes, the copy's records seeded, one light per funder, 3 Dec 2026); 5: check.py changed beside it (calendar-year periods only, 30 Nov 2026); 4: read.py changed beside it (the Department's funds, 25 Nov 2026); 14-15 November 2026: six layouts; the private columns kept;
 #   3 (25 November): check.py, whose STREET flags the private values, changed (the private count); the reading did not
 MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov",
                                       "dec"), 1)}
@@ -446,12 +446,6 @@ def read_file(data: bytes, sha: str, slug: str) -> read.Reading:
     if t.text_pages < t.pages:
         out.notes["pages with no text layer (a scan): their rows are not read"] += t.pages - t.text_pages
     out.records = len(t.rows)
-    if end.year < read.WINDOW_FROM:
-        for i, _ in enumerate(t.rows, 1):
-            out.set_aside.append({"document": sha, "place": f"row {i}", "stage": "window",
-                                  "reason": f"a list for {period}, before {read.WINDOW_FROM} (ruling 71)"})
-        read._reconcile(out)
-        return out
     grantor = read.SOCIETIES[layout["society"]][0]
     measured = []                  # every row's printed figures, decided or not: what a printed total covers
     for i, row in enumerate(t.rows, 1):

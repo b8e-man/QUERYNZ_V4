@@ -211,6 +211,7 @@ def society_properties(mod) -> list:
              "https://newhorizoncommunitytrust.co.nz/declined-grants/": (200, declined, ""),
              f"{NH}/privacy-policy": (200, b"<html>privacy</html>", ""),
              f"{NH}/wp-content/uploads/Grants-Approved-June-2024-May-2025.pdf": (200, b"%PDF-1.7 a", ""),
+             f"{NH}/wp-content/uploads/Grants-Approved-April-2013-to-July-2013.pdf": (200, b"%PDF-1.7 c", ""),
              "https://newhorizoncommunitytrust.co.nz/wp-content/uploads/Grants-Declined-2025.pdf":
                  (200, b"%PDF-1.7 b", "")}
     sites = {"new-horizon-community-trust": start}
@@ -220,12 +221,12 @@ def society_properties(mod) -> list:
         out, t, asked, clock = _run(mod, pages, ("society-file",))
         files = [d["url"] for d in t.docs if d["list"] == "society-file"]
         if sorted(files) != sorted([f"{NH}/wp-content/uploads/Grants-Approved-June-2024-May-2025.pdf",
+                                    f"{NH}/wp-content/uploads/Grants-Approved-April-2013-to-July-2013.pdf",
                                     "https://newhorizoncommunitytrust.co.nz/wp-content/uploads/Grants-Declined-2025.pdf"]):
             broken.append("every grants file the grants pages link is landed as society-file, the society's own "
-                          "www and bare hosts alike")
-        if any("2013" in u or "Annual-Report" in u or "contact" in u for u in asked):
-            broken.append("a file dated wholly before 2017, a file not about grants and a page not about grants are "
-                          "never asked")
+                          "www and bare hosts alike, of every year (ruling 195: no 2017 floor)")
+        if any("Annual-Report" in u or "contact" in u for u in asked):
+            broken.append("a file not about grants and a page not about grants are never asked")
         if any("cdn.example" in u for u in asked):
             broken.append("a file on another host is never asked")
         lists = [d["list"] for d in t.docs]

@@ -36,7 +36,6 @@ FUNDS = {
 #: them); the order is the plan's rank by use
 NOT_YET = (
     ("lottery-before-2026", "The Lottery committees' records before 2026/27 (the site keeps only the current year)"),
-    ("kanoa", "Kānoa: the Provincial Growth Fund, the Regional Infrastructure Fund and the other regional funds"),
     ("tec", "The Tertiary Education Commission's funding of providers"),
     ("creative-nz", "Creative New Zealand's funding decisions"),
     ("sport-nz", "Sport New Zealand's investments"),
@@ -47,6 +46,22 @@ NOT_YET = (
     ("mbie-science", "MBIE's science funds (the Endeavour Fund and others)"),
     ("community-trusts", "The twelve community trusts' grants"),
 )
+
+
+#: grant-makers whose documents are landed and held unread (read.HELD_UNREAD): their light is "held", never "missing"
+HELD = (
+    ("kanoa", "growregions.govt.nz",
+     "Kānoa: the Provincial Growth Fund, the Regional Infrastructure Fund and the other regional funds"),
+)
+
+
+def held_light(key: str, funder: str, addresses: list) -> dict:
+    """A funder held unread: the documents landed, listed by count, none read into rows."""
+    n = len(addresses or ())
+    return {"funder": funder, "kind": "held unread", "newest": None, "expected": None, "by_year": {},
+            "light": "held", "documents": n,
+            "why": (f"{n} documents landed and held unread (CC BY-NC 4.0, ruling 195)" if n
+                    else "asked of the provider (estate-grants-makers@2026-12-03b); nothing landed yet")}
 
 
 def committee_key(name: str) -> str:
@@ -95,8 +110,9 @@ def _order(year: str) -> int:
     return int(year[:4]) + (1 if "/" in year else 0)      # 2026/27 runs to June 2027: after calendar 2026
 
 
-def funders(rows, today: dt.date, societies: dict) -> list:
-    """`societies`: society key → name, the Department's own list (each society's grants are in its national file)."""
+def funders(rows, today: dt.date, societies: dict, held: dict = None) -> list:
+    """`societies`: society key → name, the Department's own list (each society's grants are in its national file).
+    `held`: HELD key → the addresses of its documents landed (the provider's copy)."""
     national, lottery, funds, society = {}, {}, {}, {}
     for grantor_key, grantor, committee, profile, period, n in rows:
         y = year_of(period)
@@ -130,6 +146,8 @@ def funders(rows, today: dt.date, societies: dict) -> list:
     for key, name in sorted(societies.items()):
         out.append(_light(name, "class 4 society", society.get(key, {}), cal,
                           "no grant of this year in the national file or the society's own lists"))
+    for key, _, name in HELD:
+        out.append(held_light(key, name, (held or {}).get(key)))
     for key, name in NOT_YET:
         out.append({"funder": name, "kind": "not read yet", "newest": None, "expected": None, "by_year": {},
                     "light": "grey", "why": "asked of the provider (grants plan, 3 December 2026); no reader yet"})

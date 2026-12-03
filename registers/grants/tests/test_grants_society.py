@@ -219,8 +219,6 @@ def society_properties(soc=society, docs=None) -> list:
                 broken.add("no figure, footer or contact line runs into a recipient's name")
             if g["publisher_key"] != g["grantor_key"] or g["grantor_key"] != soc.LAYOUTS[slug]["society"]:
                 broken.add("the society is publisher and grantor of every row")
-            if g["period"] < str(read.WINDOW_FROM):
-                broken.add("nothing before 2017 (ruling 71)")
     return sorted(broken)
 
 

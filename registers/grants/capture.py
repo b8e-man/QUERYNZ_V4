@@ -27,8 +27,8 @@ Two publishers' documents, both the Department of Internal Affairs':
                 `SOCIETY_DEPTH`; every file those pages link whose address or
                 link words say the same is landed once (`society-file`) and
                 never asked again: a society publishes a new list as a new file.
-                A file whose name dates it wholly before 2017 is left unasked
-                (ruling 71). A page is asked again after `RECRAWL_DAYS`.
+                Every year is asked (ruling 195: no 2017 floor). A page is
+                asked again after `RECRAWL_DAYS`.
 
 Politeness (hard limit 7): one request at a time, at least `FLOOR_S` apart
 (the gate's floor binds too: the catalogue states a crawl delay of 10 s),
@@ -209,16 +209,6 @@ def quoted(url: str) -> str:
     """The address as a request can carry it: a space in a file's name (AGT's `download.php?file=… Q1 2026 ….pdf`)
     is percent-encoded, an escape already there is kept."""
     return urllib.parse.quote(url, safe=":/?=&%#;,+@~!$'()*")
-
-
-def _years(text: str) -> list:
-    return [int(y) for y in re.findall(r"(?<!\d)(20[0-3]\d)(?!\d)", text)]
-
-
-def before_window(url: str) -> bool:
-    """A file whose name carries years and every one of them is before ruling 71's 2017."""
-    ys = _years(urllib.parse.unquote(urllib.parse.urlsplit(url).path + "?" + urllib.parse.urlsplit(url).query))
-    return bool(ys) and max(ys) < read.WINDOW_FROM
 
 
 def society_links(base: str, body: bytes):
@@ -409,7 +399,7 @@ class Run:
         self.blocked = {}
         self.run_id = None
         self.counts = {"requests": 0, "landed": 0, "already_held": 0, "set_aside": 0, "records_of_grants": 0,
-                       "society_lists": 0, "before_window": 0}
+                       "society_lists": 0}
         self.stopped = ""
 
     def time_left(self) -> bool:
@@ -658,9 +648,6 @@ class Run:
                 if got is not None and got[0] == 200:
                     self.land(got[1], final, "about", key)
         for url in self.t.frontier_unasked(host, FILE_DEPTH):
-            if before_window(url):
-                self.counts["before_window"] += 1
-                continue
             if self.t.last("society-file", url) is not None:
                 self.t.frontier_asked(host, url, 200)
                 self.counts["already_held"] += 1

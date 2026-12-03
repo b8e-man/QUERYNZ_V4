@@ -30,3 +30,7 @@ the lane folder; the integrator moves it. Read 22 October 2026 through the fetch
 Crawl delay: none stated where read. Floor: 5 s, one request at a time, off-peak. Outcome: nothing read; Kānoa's
 file waits on the licence question, TEC on a read that is not challenged (card
 `regional-and-tertiary-funding-not-read`). Author: grants-2 session (Opus), 22 October 2026.
+
+**Amended 3 December 2026 (ruling 195).** Kānoa's files are landed by the provider, whole, and held unread: the
+grants lane lists them (`read.HELD_UNREAD`) and its per-funder light shows them as held; no row is read from them
+until Arthur's later word or Kānoa's permission. Copying them to hold is Arthur's decision on this licence.

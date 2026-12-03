@@ -1666,3 +1666,10 @@ that depend on it): "this is too much lets just move ahead with collection". The
 
 191. Arthur, 1 December, asked whether the change search should put the changed companies at the front of the register lookups
 and have them asked again: "yes". Same pace and limits.
+
+195. Arthur, 3 December, on the grants plan's two questions (docs/research/grants-plan-2026-12-03.md), relayed by the
+integrator. Read grants from every year the sources give, with no 2017 floor (ruling 71's window binds the template that
+named it, not the lane): "yes". Land Kānoa's files, licensed CC BY-NC 4.0, and hold them unread: "yes". The queue item
+`whether-a-non-commercial-licence-file-is-read` closes on this: a non-commercial file is landed and held unread (the
+lane lists it and its light shows it as held), and is read only on a later word. Asked of the provider as
+estate-grants-makers@2026-12-03b.
