@@ -8,15 +8,15 @@
 
 [[gap]]
 register = "courts"
-reason = "the ingest MCP lacks most of the High Court and Court of Appeal back catalogue (31,554 and 10,326 decisions by its own gaps tool) and holds no Tenancy Tribunal, Waitangi Tribunal or Māori Land Court decisions"
-since = "2026-11-03"
-source = "docs/research/mcp-gaps-for-provider-2026-11-03.md, section 1"
+reason = "the provider's copy is not whole: by the courts' own numbering the lane holds 91% of the Supreme Court's decisions, 70% of the Employment Relations Authority's (2026: 300 of 883), 52% of the Employment Court's and 17% of the Environment Court's; the provider's comparison index names 31,982 published High Court decisions (29,634 held) and 5,029 District Court decisions (1,746 held); 2 coroners' findings; a standing collection of every court and tribunal, every year, was asked on 3 December (estate-courts-standing@2026-12-03)"
+since = "2026-12-03"
+source = "docs/research/courts-plan-2026-12-03.md, section 1; registers/courts/coverage.py, printed by the lane's check every night"
 
 [[gap]]
 register = "courts"
-reason = "the boxes stopped their own capture of Judicial Decisions Online, the decisions finder and the Employment Relations Authority on 9 November, since the ingest MCP gathers them; qv4-mcp-pull copies its estate-courts-jdo and estate-courts-era, but the courts load does not take them yet (an adapter is owed), so those decisions stand as captured to 9 November"
-since = "2026-11-09"
-source = "commit 3429166 (Arthur, 9 November 2026); docs/research/mcp-copying-plan-2026-11-09.md, step 3; was the walk of the back catalogue declared 2026-11-04"
+reason = "not every document held is read: 16,439 matched no profile on 3 December (13,635 of them the Tenancy Tribunal's orders, read by the tenancy lane); about 1,300 still match none (the Health Practitioners Disciplinary Tribunal's 536 charge pages, and about 720 files that are mostly no decision: Environment Court filed evidence, coroners' papers, guides and forms); the Waitangi Tribunal's newsletter, hearing calendars and Rangahaua Whānui research volumes are held with no profile; 491 Waitangi record files wait on the text reader"
+since = "2026-12-03"
+source = "docs/research/courts-plan-2026-12-03.md, tranches 2, 5 and 7; the check's 'unread' lines"
 
 [[gap]]
 register = "tenders"

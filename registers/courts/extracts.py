@@ -47,6 +47,8 @@ def produces(slug: str) -> dict:
         out = {f: ("rules", None) for f in R.CASE_FIELDS}
     else:
         out = {f: ("rules", None) for f in R.sheet_fields()}
+        if slug == R.WAI_REPORT:
+            out["inquiry"] = ("rules", None)      # the courts plan, tranche 7 (waitangi.py)
     out.update({f: ("model", None) for f in model_read.FIELDS})
     out["details"] = ("model", tuple(model_read.DETAIL_KINDS))      # ruling 142: each person's details, private
     out["identifiers"] = ("pattern", tuple(identifiers.SHAPE_KINDS))
