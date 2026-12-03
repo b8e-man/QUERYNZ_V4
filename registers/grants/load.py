@@ -173,7 +173,8 @@ def listing(conn, schema: str = SCHEMA) -> list:
         f"SELECT DISTINCT ON (url) url, sha256 FROM {T('capture_docs')} WHERE list = 'society-file' "
         "ORDER BY url, at DESC").fetchall()
     out += [("society-file", u, s) for u, s in rows]
-    return out
+    # a document held unread (Kānoa's CC BY-NC files, ruling 195) is landed and listed by the light, never read
+    return [e for e in out if read.held_unread(e[1]) is None]
 
 
 def load(conn, schema: str, log=print) -> int:

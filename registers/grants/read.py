@@ -43,6 +43,7 @@ import html
 import io
 import os
 import re
+import urllib.parse
 from dataclasses import dataclass, field
 
 from keys.dates import filed_date
@@ -52,14 +53,31 @@ from support import profiles
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROPOSED = os.path.join(HERE, "profiles-proposed.jsonl")
-READER = "registers.grants.read 6"   # 6: a record's footnotes by their marks ('**3 year multi-year grant', 3 December 2026); 5: check.py changed beside it (30 Nov 2026); 4: the Department's own funds' records of grants (25 Nov 2026); 3: six society layouts
+READER = "registers.grants.read 8"   # 8: a file a profile of society.UNREAD recognises is set aside as profiled, no reader yet (3 Dec 2026); 7: no 2017 floor (ruling 195, 3 Dec 2026); 6: a record's footnotes by their marks ('**3 year multi-year grant', 3 December 2026); 5: check.py changed beside it (30 Nov 2026); 4: the Department's own funds' records of grants (25 Nov 2026); 3: six society layouts
 #   3 (25 November): society.py's READER moved (its check.py dependency); no reading changed
 DIA_CSV = "dia-class4-grants-csv"
 LOTTERY_PAGE = "lottery-record-of-grants-page"
 #: the Department's own funds' records of grants on Community Matters (25 November 2026): the Community and Volunteering
 #: Capability Fund (a calendar year, a category in brackets) and the Community-led Development Programme (a financial year)
 FUND_PAGE = "community-matters-fund-record-of-grants"
-WINDOW_FROM = 2017      # ruling 71: the window is 2017 on
+#: hosts whose documents are landed and held, never read into rows: the reason, as ruled. Kānoa's site is licensed
+#: CC BY-NC 4.0 (no commercial use); Arthur, 3 December 2026 (ruling 195): its files are landed and held unread
+HELD_UNREAD = {
+    "growregions.govt.nz": "Kānoa's files are CC BY-NC 4.0: landed and held unread (ruling 195)",
+}
+
+
+def held_unread(url: str):
+    """The reason a document at `url` is held unread, or None: a host in HELD_UNREAD, or a subdomain of one."""
+    host = (urllib.parse.urlsplit(url or "").hostname or "").lower()
+    for h, why in HELD_UNREAD.items():
+        if host == h or host.endswith("." + h):
+            return why
+    return None
+
+
+#: no floor on the year: every year the sources give is read (ruling 195, Arthur, 3 December 2026; ruling 71's 2017 was
+#: one template's window, which the template applies at its own surface)
 SCAN_WORDS = 60         # a PDF carrying fewer words than this on its text layer is a scan
 EXCEL_EPOCH = dt.date(1899, 12, 30)
 
@@ -349,11 +367,6 @@ def read_dia_csv(data: bytes, sha: str, only=None) -> Reading:
         if year is None or not re.fullmatch(r"\d{4}", year):
             out.set_aside.append({"document": sha, "place": place, "stage": "read", "reason": "no year of decision"})
             continue
-        if int(year) < WINDOW_FROM:
-            out.notes["before the window (ruling 71), not read"] += 1
-            out.set_aside.append({"document": sha, "place": place, "stage": "window",
-                                  "reason": f"decided in {year}, before {WINDOW_FROM} (ruling 71)"})
-            continue
         nz_pub = blank(g["Organisation_NZBN"])
         cc_pub = blank(g["Organisation_Charities_Registration_Number"])
         nz = nzbn_ok(nz_pub) if nz_pub and re.fullmatch(r"\d{13}", nz_pub) else None
@@ -471,9 +484,6 @@ def read_lottery_page(data: bytes, sha: str, only=None, slug: str = LOTTERY_PAGE
         period, rnd, committee = heading_parts(heading)
     if period is None:
         raise ValueError("the heading names no financial year")
-    if int(period[:4]) < WINDOW_FROM:
-        out.notes["a record before the window (ruling 71), not read"] += 1
-        return out
     table = next(t for t in _TABLE.findall(page) if head_of(t) in table_heads(r))
     head = head_of(table)
     notes_by_marks = footnotes(page[page.find(table) + len(table):])
@@ -553,6 +563,12 @@ def read_document(data: bytes, sha: str, only=None) -> Reading:
             out.stated = {"pages": pdftable.page_count(data), "text_words": len(ws)}
             if len(ws) < SCAN_WORDS:
                 out.set_aside[0]["reason"] = "a scan: no text layer to read (no page reader runs in this lane)"
+            else:
+                from registers.grants import society
+                unread = society.recognise_unread(data, ws)
+                if unread:                 # profiled, no reader yet (the grants plan's tranche 4, 3 December 2026)
+                    out.stated["profiled_unread"] = unread
+                    out.set_aside[0]["reason"] = f"recognised by profile {unread}; no reader yet"
         return out
     if slug in READERS:
         return READERS[slug](data, sha, only)

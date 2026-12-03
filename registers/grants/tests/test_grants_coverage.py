@@ -80,3 +80,50 @@ def test_an_old_structure_committee_is_shown_and_never_red():
     lights = cv.funders(r, DEC, SOC)
     old = [x for x in lights if "old structure" in x["funder"]]
     assert len(old) == 1 and old[0]["light"] == "green" and not cv.problems(lights)
+
+
+# ── held unread (ruling 195, Arthur, 3 December 2026: Kānoa's CC BY-NC files landed and held unread) ──────────────────
+
+def test_a_held_funder_shows_held_with_its_documents_never_missing_or_red():
+    addresses = ["https://www.growregions.govt.nz/assets/all-kanoa-managed-projects.xlsx",
+                 "https://www.growregions.govt.nz/copyright"]
+    lights = cv.funders(rows(), DEC, SOC, {"kanoa": addresses})
+    k = [x for x in lights if x["funder"].startswith("Kānoa")]
+    assert len(k) == 1 and k[0]["light"] == "held" and k[0]["documents"] == 2 and "held unread" in k[0]["why"]
+    assert not cv.problems(lights)
+
+
+def test_a_held_funder_with_nothing_landed_says_so_and_is_not_red():
+    k = [x for x in cv.funders(rows(), DEC, SOC) if x["funder"].startswith("Kānoa")][0]
+    assert k["light"] == "held" and k["documents"] == 0 and "nothing landed" in k["why"]
+
+
+def test_a_held_host_s_documents_are_never_listed_for_reading():
+    from registers.grants import read
+    assert read.held_unread("https://www.growregions.govt.nz/assets/projects.xlsx")
+    assert read.held_unread("https://growregions.govt.nz/x")
+    assert read.held_unread("https://notgrowregions.govt.nz/x") is None
+    assert read.held_unread("https://www.communitymatters.govt.nz/lottery-fund") is None
+
+
+class _Listing:
+    """grants.capture_docs as load.listing asks it: one file on a held host among ordinary ones."""
+
+    def __init__(self):
+        self.rows = {"dia-file": [("https://catalogue.data.govt.nz/x.csv", "a" * 64)],
+                     "lottery-page": [("https://www.communitymatters.govt.nz/x-record-of-grants", "b" * 64,
+                                       "lottery-record-of-grants-page")],
+                     "society-file": [("https://www.growregions.govt.nz/assets/projects.xlsx", "c" * 64),
+                                      ("https://www.agt.nz/a.pdf", "d" * 64)]}
+
+    def execute(self, sql, params=None):
+        import types
+        rows = self.rows[next(k for k in self.rows if f"'{k}'" in sql)]
+        return types.SimpleNamespace(fetchone=lambda: rows[0] if rows else None, fetchall=lambda: rows)
+
+
+def test_the_load_never_lists_a_held_document():
+    from registers.grants import load
+    assert [u for _, u, _ in load.listing(_Listing())] == ["https://catalogue.data.govt.nz/x.csv",
+                                                          "https://www.communitymatters.govt.nz/x-record-of-grants",
+                                                          "https://www.agt.nz/a.pdf"]

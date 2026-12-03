@@ -5,7 +5,7 @@ the publisher and the grantor of every row. A recipient is kept as printed
 (a name the society cut short with '…' stays cut short) and never looked
 up. Milestone's contact person and the applicant's description are kept
 privately (`private`, grants_private), never on a published table or view.
-Decisions from 2017 on (ruling 71).
+Every year a list carries is read (ruling 195: no 2017 floor).
 
 Each layout in `LAYOUTS` says: the society; the title lines that mark it and
 give its period or decision date; the column heads, left to right; the anchor
@@ -21,7 +21,7 @@ import re
 
 from registers.grants import pdftable, read
 
-READER = "registers.grants.society 6"   # 6: read.py, capture.py and check.py changed beside it (record footnotes, the copy's records seeded, one light per funder, 3 Dec 2026); 5: check.py changed beside it (calendar-year periods only, 30 Nov 2026); 4: read.py changed beside it (the Department's funds, 25 Nov 2026); 14-15 November 2026: six layouts; the private columns kept;
+READER = "registers.grants.society 8"   # 8: 17 layouts profiled, not read (UNREAD, 3 Dec 2026); 7: no 2017 floor (ruling 195, 3 Dec 2026); 6: read.py, capture.py and check.py changed beside it (record footnotes, the copy's records seeded, one light per funder, 3 Dec 2026); 5: check.py changed beside it (calendar-year periods only, 30 Nov 2026); 4: read.py changed beside it (the Department's funds, 25 Nov 2026); 14-15 November 2026: six layouts; the private columns kept;
 #   3 (25 November): check.py, whose STREET flags the private values, changed (the private count); the reading did not
 MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov",
                                       "dec"), 1)}
@@ -374,6 +374,89 @@ def recognise(data: bytes, ws: list = None):
     return None
 
 
+_MONTH = r"[A-Za-z]{3,9}"
+#: layouts profiled, not read yet (profiles before readers: Arthur, 26 September 2026; the grants plan of 3 December
+#: 2026, tranche 4): slug → the society and the marks its first page carries (every pattern matched by one of the first
+#: TITLE_LINES lines; `words_max`, the most words on the whole text layer). Each slug is a document profile in
+#: support/profiles/profiles.jsonl whose `recognise` is this entry (tests/test_grants_unread_profiles.py holds both
+#: ways). A file one of these recognises is set aside as "recognised, no reader yet", never as a layout unknown.
+UNREAD = {
+    "society-air-rescue-picture-pages-pdf": {
+        "society": "air-rescue-services", "words_max": 200,
+        "title": [r"^Air Rescue Services Limited$", r"^All Applications$", r"^Key - NFA - No funds available"]},
+    "society-milestone-grant-details-2020-pdf": {
+        "society": "milestone-foundation",
+        "title": [r"^Details of Grant Applications Milestone Foundation\b", r"\bGrant No\. Applicant's Name Purpose Requested\b"]},
+    "society-milestone-recipients-numbered-2016-pdf": {
+        "society": "milestone-foundation",
+        "title": [r"^Milestone Foundation Recipients$", r"^" + _MONTH + r" 2016$", r"^Recipient Amount$",
+                  r"^\d+, .+ \$[\d,]+\.\d\d$"]},
+    "society-trust-aoraki-successful-year-sheet-pdf": {
+        "society": "trust-aoraki",
+        "title": [r"^SUCCESSFUL GRANT APPLICANTS " + _MONTH + r" \d{4} to " + _MONTH + r" \d{4}$"]},
+    "society-trust-aoraki-unsuccessful-year-sheet-pdf": {
+        "society": "trust-aoraki",
+        "title": [r"^UNSUCCESSFUL GRANT APPLICANTS " + _MONTH + r" \d{4} - " + _MONTH + r" \d{4}$"]},
+    "society-trust-aoraki-funds-granted-poster-pdf": {
+        "society": "trust-aoraki",
+        "title": [r"^Funds Granted in " + _MONTH + r" \d{4}\b", r"^• "]},
+    "society-trust-aoraki-month-grant-poster-pdf": {
+        "society": "trust-aoraki",
+        "title": [r"^YOUR TRUST AORAKI [A-Z]+ GRANT$", r"\$[\d,]+\.\d\d"]},
+    "society-trust-aoraki-supporting-locals-brochure-pdf": {
+        "society": "trust-aoraki",
+        "title": [r"^Supporting Locals$", r"\bDistributed to\b"]},
+    "society-we-care-period-approved-numbered-pdf": {
+        "society": "we-care-community-trust",
+        "title": [r"^Grants Approved for the period \d{1,2} [A-Za-z]{3,9} \d{4} - \d{1,2} [A-Za-z]{3,9} \d{4}$",
+                  r"^Organisation Category No\. Requested ?Date Approved\b"]},
+    "society-we-care-period-declined-numbered-pdf": {
+        "society": "we-care-community-trust",
+        "title": [r"^Grants Declined for the period \d{1,2} [A-Za-z]{3,9} \d{4} - \d{1,2} [A-Za-z]{3,9} \d{4}$",
+                  r"^Organisation Category No\. Requested Date Declined\b"]},
+    "society-we-care-grant-results-approved-pdf": {
+        "society": "we-care-community-trust",
+        "title": [r"^We Care Community Trust Limited$", r"^Grant Results \d{4} - Approved Results$"]},
+    "society-we-care-declined-for-the-period-pdf": {
+        "society": "we-care-community-trust",
+        "title": [r"^Grants Declined$", r"^We Care Community Trust Limited$",
+                  r"^For the period \d{1,2} [A-Za-z]{3,9} \d{4} to \d{1,2} [A-Za-z]{3,9} \d{4}$"]},
+    "society-we-care-approved-report-ga-pdf": {
+        "society": "we-care-community-trust",
+        "title": [r"^Application Amount Date Of NCP$", r"^Grant Number Organisation Name Amount Granted$",
+                  r"^GA\d{6}-\w+ "]},
+    "society-we-care-declined-report-ga-pdf": {
+        "society": "we-care-community-trust",
+        "title": [r"^App Amount Date Of$", r"^Organisation Name Grant Number Application Category", r"^Declined .+ GA\d{6}-"]},
+    "society-pelorus-declined-applications-report-pdf": {
+        "society": "pelorus-trust",
+        "title": [r"^Declined Applications Report for Pelorus Trust$", r"^Meeting date: " + _DAY + r"$"]},
+    "society-pelorus-year-accepted-pdf": {
+        "society": "pelorus-trust",
+        "title": [r"^Pelorus Trust$", r"^Accepted Grants - " + _MONTH + r", \d{4} To " + _MONTH + r", \d{4}$",
+                  r"^Applicant Name Purpose Requested Approved Outcome$"]},
+    "society-pelorus-year-declined-pdf": {
+        "society": "pelorus-trust",
+        "title": [r"^Pelorus Trust$", r"^Declined Grants - " + _MONTH + r", \d{4} To " + _MONTH + r", \d{4}$",
+                  r"^Applicant Name Purpose Requested Outcome$"]},
+}
+
+
+def recognise_unread(data: bytes, ws: list = None):
+    """The slug of a profiled layout no reader reads yet whose marks the first page carries, or None."""
+    if not data.startswith(b"%PDF"):
+        return None
+    ws = pdftable.words(data) if ws is None else ws
+    first = pdftable.pages_of([w for w in ws if w.page == min((w.page for w in ws), default=1)])
+    texts = [re.sub(r"\s+", " ", ln.text).strip() for ln in next(iter(first.values()), [])[:TITLE_LINES]]
+    for slug, marks in UNREAD.items():
+        if marks.get("words_max") is not None and len(ws) > marks["words_max"]:
+            continue
+        if all(any(re.search(p, t) for t in texts) for p in marks["title"]):
+            return slug
+    return None
+
+
 def _clean(text: str) -> str:
     return re.sub(r"\s+", " ", (text or "")).strip()
 
@@ -446,12 +529,6 @@ def read_file(data: bytes, sha: str, slug: str) -> read.Reading:
     if t.text_pages < t.pages:
         out.notes["pages with no text layer (a scan): their rows are not read"] += t.pages - t.text_pages
     out.records = len(t.rows)
-    if end.year < read.WINDOW_FROM:
-        for i, _ in enumerate(t.rows, 1):
-            out.set_aside.append({"document": sha, "place": f"row {i}", "stage": "window",
-                                  "reason": f"a list for {period}, before {read.WINDOW_FROM} (ruling 71)"})
-        read._reconcile(out)
-        return out
     grantor = read.SOCIETIES[layout["society"]][0]
     measured = []                  # every row's printed figures, decided or not: what a printed total covers
     for i, row in enumerate(t.rows, 1):

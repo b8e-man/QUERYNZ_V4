@@ -15,7 +15,11 @@ from registers.grants.tests.test_grants_society import _docs, society_properties
 LANE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 READ_MUTANTS = {
-    "the window not applied": ("if int(year) < WINDOW_FROM:", "if False:"),
+    "a 2017 floor put back": ('if year is None or not re.fullmatch(r"\\d{4}", year):',
+                              'if year is None or not re.fullmatch(r"\\d{4}", year) or int(year) < 2017:'),
+    "a 2017 floor put back on the records": ('        raise ValueError("the heading names no financial year")\n',
+                                             '        raise ValueError("the heading names no financial year")\n'
+                                             '    if int(period[:4]) < 2017:\n        return out\n'),
     "dates read month first": ('d = filed_date(s) if re.fullmatch', 'd = (lambda p: filed_date(f"{p[1]}/{p[0]}/{p[2]}"))(s.split("/")) if re.fullmatch'),
     "Windows-1252 read as Latin-1": ('return raw.decode("cp1252")', 'return raw.decode("latin-1")'),
     "any 13 digits taken as an NZBN": ('nz = nzbn_ok(nz_pub) if', 'nz = nz_pub if'),
@@ -70,7 +74,6 @@ CAPTURE_MUTANTS = {
     # interstitial's marks itself, so a lane that drops MORE_CHALLENGE_MARKS is no longer broken; the lane's copy may go.
     "a blocked page left at the head of the frontier": ("                self.t.frontier_asked(host, url, exc.status)",
                                                         "                pass"),
-    "a file before the window asked": ("    return bool(ys) and max(ys) < read.WINDOW_FROM", "    return False"),
     "a society's file asked again": ("            if self.t.last(\"society-file\", url) is not None:",
                                      "            if False:"),
     "a file of any name landed": ("            if GRANT_WORDS.search(path + \" \" + said) and u not in files:",
