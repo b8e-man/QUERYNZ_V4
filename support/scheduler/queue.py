@@ -554,7 +554,23 @@ def slot_for(jt: reg.JobType, now: dt.datetime) -> dt.datetime | None:
             return passed[-1]
         h, m = times[-1]
         return now.replace(hour=h, minute=m, second=0, microsecond=0) - dt.timedelta(days=1)
+    if jt.at_local:
+        passed = [t for t in _local_slots(jt, now) if t <= now]
+        return passed[-1]
     return None
+
+
+def _local_slots(jt: reg.JobType, now: dt.datetime) -> list[dt.datetime]:
+    """`at_local`'s times on the local days around `now` (yesterday, today, tomorrow), as UTC instants in order.
+    Each is the wall-clock time in New Zealand that day, so the offset (+13 in summer, +12 in winter) is that day's.
+    A time the spring change skips (02:00 to 03:00 on the last Sunday of September) lands an hour later in wall
+    time, the same instant; a time the autumn change repeats is its first occurrence."""
+    import zoneinfo
+    zone = zoneinfo.ZoneInfo(reg.LOCAL_ZONE)
+    today = now.astimezone(zone).date()
+    times = sorted(tuple(int(x) for x in t.split(":")) for t in jt.at_local)
+    return sorted({dt.datetime.combine(today + dt.timedelta(days=d), dt.time(h, m), tzinfo=zone).astimezone(dt.timezone.utc)
+                   for d in (-1, 0, 1) for h, m in times})
 
 
 def clock_of(jt: reg.JobType) -> str | None:
@@ -565,6 +581,8 @@ def clock_of(jt: reg.JobType) -> str | None:
         return f"every {jt.every_s}s"
     if jt.at_utc:
         return "at " + ",".join(sorted(jt.at_utc))
+    if jt.at_local:
+        return "local " + ",".join(sorted(jt.at_local))
     return None
 
 
@@ -579,6 +597,8 @@ def next_slot(jt: reg.JobType, now: dt.datetime) -> dt.datetime | None:
                 t = now.replace(hour=h, minute=m, second=0, microsecond=0) + dt.timedelta(days=day)
                 if t > now:
                     return t
+    if jt.at_local:
+        return next(t for t in _local_slots(jt, now) if t > now)
     return None
 
 
@@ -624,7 +644,7 @@ def enqueue_due(conn, schema: str, registry: dict = None, *, now=None, created_b
     t = _now(now)
     out = []
     for jt in registry.values():
-        if not jt.enabled or not (jt.every_s or jt.at_utc):
+        if not jt.enabled or not jt.timetabled:
             continue
         slot = slot_for(jt, t)
         if slot is None:

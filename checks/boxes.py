@@ -12,6 +12,9 @@ database address, its release commit, and its database's settings that must matc
     voter       the voter answers, and names as holder the box that holds the address
     settings    the two databases agree on every setting in SAME                                    (old T7.53)
     release     the two release copies stand at one commit, or the newer is under an hour old      (old T7.27, T7.54)
+    network     each box carries the twin cable's drop-in and its own static hostname (the cable card, 21 October)
+    units       the two boxes hold the same qv4- units, at the same text, enabled alike, but for those the installer's
+                ONE_BOX places on one box with its reason (ruling 145; Arthur, 3 December 2026: either box takes over)
 
     python -m checks.boxes [--alarm]     print the items; with --alarm (the qv4-boxes-check job, every 15 minutes)
                                          keep the readings and send one alarm while red, at most every 6 hours"""
@@ -72,6 +75,16 @@ def reading() -> dict:
     out["previous_boot_clean"] = any(("Journal stopped" in l or "Shutting down" in l or "System Power Off" in l
                                       or "System Reboot" in l) for l in last) if last else None
     out["holds_vip"] = f" {VIP}/" in _run(["ip", "-4", "-o", "addr", "show"])
+    try:
+        from support.installer import dropin
+        out["network"] = dropin.plan()
+    except Exception as exc:  # noqa: BLE001
+        out["network"] = {"state": f"unread: {type(exc).__name__}"}
+    try:
+        from support import installer
+        out["units"] = installer.installed()
+    except Exception as exc:  # noqa: BLE001 — a box whose units cannot be read is judged red below
+        out["units"], out["units_error"] = None, type(exc).__name__
     out["release"] = _run(["git", "-C", REPO, "rev-parse", "HEAD"]).strip() or None
     out["release_time"] = int(_run(["git", "-C", REPO, "log", "-1", "--format=%ct"]).strip() or 0) or None
     try:
@@ -129,6 +142,11 @@ def judge(now: dict, before: dict, voter: dict | None, at: float) -> list:
             items.append({"name": f"{b}/reboot", "ok": bool(clean),
                           "detail": f"{b} rebooted since the last reading; the boot before "
                                     + ("shut down cleanly" if clean else "did not shut down cleanly (crash or power)")})
+        net = r.get("network") or {}
+        items.append({"name": f"{b}/network", "ok": net.get("state") == "present" and net.get("static_hostname") == b,
+                      "detail": f"{b}: the twin cable's drop-in {net.get('state') or 'unread'}, static hostname "
+                                f"{net.get('static_hostname') or 'none'} (without both, the primary loses its own "
+                                f"database address when the cable is out)"})
         if r.get("db_error"):
             items.append({"name": f"{b}/database", "ok": False, "detail": f"{b}'s database did not answer: {r['db_error']}"})
     got = {b: r for b, r in now.items() if r}
@@ -158,6 +176,20 @@ def judge(now: dict, before: dict, voter: dict | None, at: float) -> list:
                       "detail": f"both release copies at {str(c1)[:7]}" if c1 == c2 else
                       f"node1 at {str(c1)[:7]}, node2 at {str(c2)[:7]}" + (" (the newer under an hour old)" if young else
                                                                             ": run the installer's release on the older")})
+    if len(got) == 2:
+        u = {b: got[b].get("units") for b in BOXES}
+        unread = [b for b in BOXES if u[b] is None]
+        if unread:
+            items.append({"name": "units", "ok": False,
+                          "detail": f"{', '.join(unread)} gave no list of its units (a release copy older than this "
+                                    f"check, or the unit folder unreadable)"})
+        else:
+            from support import installer
+            diff = installer.parity(u[BOXES[0]], u[BOXES[1]], BOXES)
+            items.append({"name": "units", "ok": not diff,
+                          "detail": f"both boxes hold the same {len(u[BOXES[0]].get('files') or {})} qv4- units" if not diff
+                          else "; ".join(diff) + " (a box that dies leaves these dark: `python -m support.installer apply "
+                                                 "--units` on the box that lacks them)"})
     return items
 
 

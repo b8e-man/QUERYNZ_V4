@@ -10,9 +10,11 @@
 # (someone is waiting), "due" (by a time), "whenever" (bulk).
 # `requires` names the programs the box must have: node1 once lacked the page
 # reader and blanked the totals for 17 days with the board green.
-# A timetable is `every_s` or `at_utc` (HH:MM UTC, one or a list; both
-# clocks hold local time): it lives here, in the queue, not in a timer on
-# one box (step 2.12). `nice` is the child's niceness.
+# A timetable is `every_s` or `at_local` (HH:MM New Zealand time, one or a
+# list): it lives here, in the queue, not in a timer on one box (step
+# 2.12). 3 December 2026: every `at_utc` became `at_local` at the summer-time
+# hour it was written for, so April's change to NZST moves nothing (a UTC
+# time fails support/scheduler/tests/test_clock_and_boxes.py). `nice` is the child's niceness.
 # `wanted` makes a standing service (step 2.13). `pieces` cuts a job into
 # pieces that each record progress (rule 7); the command then takes the
 # piece key as its last argument.
@@ -135,7 +137,7 @@ query_timeout_s = 600
 class = "due"
 priority = 11
 command = ["python", "-m", "checks.board"]
-at_utc = "18:30"
+at_local = "07:30"
 nice = 10
 boxes = ["node2"]   # 30 November 2026: from node1 the beehive, ministers_diaries and hansard checks did not answer in 900 s (node2's disk over NFS); on node2 6 to 12 s. Every run since 22 November was on node1 and timed out five module checks
 
@@ -148,7 +150,7 @@ query_timeout_s = 60
 class = "due"
 priority = 12
 command = ["python", "-m", "checks.board", "--heartbeat"]
-at_utc = ["20:00", "08:00"]
+at_local = ["09:00", "21:00"]
 
 [jobs.qv4-full-tier]
 description = "The full tier (plan 1b.7): every test, the slow ones included, against the real environment. Nightly at 04:30 NZDT, before the board."
@@ -159,7 +161,7 @@ query_timeout_s = 1800
 class = "due"
 priority = 13
 command = ["python", "bin/full-tier"]
-at_utc = "15:30"
+at_local = "04:30"
 nice = 10
 
 # Track B (offsite-2a, offsite-2b): the copy replaced the step 1.8 dump of
@@ -176,7 +178,7 @@ priority = 14
 command = ["python", "-m", "support.offsite", "copy"]
 boxes = ["node2"]   # the document store and the spool are node2's disk; from node1 every file crossed NFS and the run hit its deadline (1 December 2026)
 requires = ["pg_dump", "gpg", "zstd"]
-at_utc = "08:00"
+at_local = "21:00"
 nice = 10
 
 [jobs.qv4-offsite-rehearsal]
@@ -308,7 +310,7 @@ query_timeout_s = 60
 class = "due"
 priority = 34
 command = ["python", "-m", "registers.charities.capture", "--budget-s", "14400"]
-at_utc = "10:30"
+at_local = "23:30"
 nice = 10
 
 # ── the Gazette's notices after the 20 October export, from DigitalNZ (2 November 2026, Arthur: "fix the gazette notices and
@@ -322,7 +324,7 @@ query_timeout_s = 60
 class = "due"
 priority = 124
 command = ["python", "-m", "registers.gazette.capture", "--night", "--requests", "400", "--budget-s", "3300"]
-at_utc = "10:40"
+at_local = "23:40"
 nice = 10
 then = ["qv4-gazette-load"]
 
@@ -352,7 +354,7 @@ query_timeout_s = 60
 class = "due"
 priority = 35
 command = ["python", "-m", "registers.societies.capture", "--night", "--budget-s", "17400"]
-at_utc = "12:00"
+at_local = "01:00"
 nice = 10
 
 # ── step 4.2, the links (links-1) ──────────────────────────────────────────
@@ -377,7 +379,7 @@ query_timeout_s = 3600
 class = "due"
 priority = 36
 command = ["python", "-m", "links.build_all"]
-at_utc = "18:45"   # 07:45 NZDT, after the night's loads (courts 04:40, sanctions 06:35); it had no trigger and last ran 1 November (3 November 2026)
+at_local = "07:45"   # 07:45 NZDT, after the night's loads (courts 04:40, sanctions 06:35); it had no trigger and last ran 1 November (3 November 2026)
 nice = 10
 then = ["qv4-sightings-forms", "qv4-scan-rerun"]   # the forms follow pub.names (31 October 23:55); the stale scans re-run on the new links (2 November 2026: the procurement read-back red)
 
@@ -390,7 +392,7 @@ query_timeout_s = 120
 class = "due"
 priority = 51
 command = ["python", "-m", "products.published_site", "build"]
-at_utc = "19:00"
+at_local = "08:00"
 nice = 10
 
 [jobs.qv4-disclosures-read]
@@ -764,7 +766,7 @@ query_timeout_s = 60
 class = "due"
 priority = 33
 command = ["python", "-m", "registers.tenancy_tribunal.capture", "--budget-s", "16200", "--from-mcp"]   # 10 November 2026: the crawl is the MCP provider's (the 5 November split); docs/research/step-9-mcp-lanes.md: 20,778 of 20,778 orders held, same sha256
-at_utc = "09:30"
+at_local = "22:30"
 nice = 10
 
 [jobs.qv4-real-estate-authority-capture]
@@ -776,7 +778,7 @@ query_timeout_s = 60
 class = "due"
 priority = 31
 command = ["python", "-m", "registers.real_estate_authority.capture", "--budget-s", "14400", "--from-mcp"]   # 10 November 2026: the crawl is the MCP provider's (the 5 November split); docs/research/step-9-mcp-lanes.md: 319 of 319 listing pages read the same, 3,063 of 3,065 abstracts same sha256
-at_utc = "10:00"
+at_local = "23:00"
 nice = 10
 
 [jobs.qv4-real-estate-authority-load]
@@ -788,7 +790,7 @@ query_timeout_s = 600
 class = "due"
 priority = 126   # unique; a daily load after its capture
 command = ["python", "-m", "registers.real_estate_authority.load", "--job"]
-at_utc = "17:35"
+at_local = "06:35"
 nice = 10
 
 [jobs.qv4-read-pages-candidates]
@@ -815,7 +817,7 @@ query_timeout_s = 60
 class = "due"
 priority = 52
 command = ["python", "-m", "checks.comparison", "run"]
-at_utc = "19:45"
+at_local = "08:45"
 nice = 10
 
 # ── step 5.5, company monitoring (the NZBN register's entity detail, one entity at a time) ──
@@ -834,7 +836,7 @@ query_timeout_s = 60
 class = "due"
 priority = 37
 command = ["python", "-m", "registers.companies.monitor", "--night", "--budget-s", "1500"]
-at_utc = "10:30"
+at_local = "23:30"
 nice = 10
 
 [jobs.qv4-companies-history]
@@ -846,7 +848,7 @@ query_timeout_s = 300
 class = "due"
 priority = 200   # unique; after every other job (1 November 2026)
 command = ["python", "-m", "registers.companies.monitor", "--history", "--budget-s", "10500"]
-at_utc = ["17:02", "20:05", "23:05", "02:05", "05:05", "08:05", "11:05"]   # 06:02 to 00:05 NZDT: history_off_peak's nineteen hours (ruling 187, 1 December 2026)
+at_local = ["06:02", "09:05", "12:05", "15:05", "18:05", "21:05", "00:05"]   # 06:02 to 00:05 NZDT: history_off_peak's nineteen hours (ruling 187, 1 December 2026)
 nice = 10
 
 # ── charities (the register's own OData feed; the copy lands in the document store by hash and the lane reads it) ──
@@ -859,7 +861,7 @@ query_timeout_s = 600
 class = "due"
 priority = 38
 command = ["python", "-m", "registers.charities.load", "--job"]
-at_utc = "17:30"
+at_local = "06:30"
 then = ["qv4-scan-rerun", "qv4-names-charities"]   # the stale scan lines re-run (31 October); its names into pub.names (1 November)
 nice = 10
 # ── party boards, the declared tier (ruling 72): read from the held party-website capture, no fetch; a reload when the lane changes ──
@@ -922,7 +924,7 @@ pieces_command = ["python", "-m", "registers.courts.model_read", "--check-pieces
 pieces = true
 can_share = true
 concurrency = 8
-at_utc = "09:45"   # 22:45 NZDT, after the text-reader profile is loaded at 22:00
+at_local = "22:45"   # 22:45 NZDT, after the text-reader profile is loaded at 22:00
 
 [jobs.qv4-courts-pages]
 description = "Courts: the page reader over one document with no text layer (piece key sha256), every page as an image through the page-reader profile; the next load reads the stored pages."
@@ -951,7 +953,7 @@ query_timeout_s = 60
 class = "due"
 priority = 53
 command = ["python", "-m", "registers.limited_partnerships.capture", "--night"]
-at_utc = "08:00"
+at_local = "21:00"
 nice = 10
 
 [jobs.qv4-limited-partnerships-load]
@@ -963,7 +965,7 @@ query_timeout_s = 600
 class = "due"
 priority = 54
 command = ["python", "-m", "registers.limited_partnerships.load", "--job"]
-at_utc = "17:50"
+at_local = "06:50"
 nice = 10
 then = ["qv4-names-limited-partnerships"]   # its names into pub.names (1 November)
 
@@ -976,7 +978,7 @@ query_timeout_s = 60
 class = "due"
 priority = 55
 command = ["python", "-m", "registers.building_practitioners.capture", "--from-mcp"]   # 10 November 2026: the crawl is the MCP provider's; proven that night (docs/research/step-9-mcp-lanes.md: 81 of 81 list pages held, 788 of 789 decisions read the same)
-at_utc = "10:00"
+at_local = "23:00"
 nice = 10
 
 [jobs.qv4-building-practitioners-register-capture]
@@ -988,7 +990,7 @@ query_timeout_s = 60
 class = "due"
 priority = 151
 command = ["python", "-m", "registers.building_practitioners.register", "--from-mcp"]   # 10 November 2026: proven that night (docs/research/step-9-mcp-lanes.md: 26 of 26 searches held, 26,712 of our 26,978 practitioners listed, 198 of 200 sampled pages read the same)
-at_utc = "09:05"
+at_local = "22:05"
 nice = 10
 
 [jobs.qv4-building-practitioners-load]
@@ -1001,7 +1003,7 @@ class = "due"
 priority = 56
 boxes = ["node2"]   # 25 November 2026: its documents and the readings store are node2's disk; from node1 every read crossed NFS and the run hit its deadline twice
 command = ["python", "-m", "registers.building_practitioners.load", "--job"]
-at_utc = "17:40"
+at_local = "06:40"
 nice = 10
 then = ["qv4-names-building-practitioners"]   # its names into pub.names (1 November)
 
@@ -1018,7 +1020,7 @@ query_timeout_s = 60
 class = "due"
 priority = 141
 command = ["python", "-m", "registers.sanctions.capture"]
-at_utc = "10:30"
+at_local = "23:30"
 nice = 10
 
 [jobs.qv4-sanctions-load]
@@ -1030,7 +1032,7 @@ query_timeout_s = 600
 class = "due"
 priority = 142
 command = ["python", "-m", "registers.sanctions.load", "--job"]
-at_utc = "17:35"
+at_local = "06:35"
 nice = 10
 
 # ── step 6.1, the register scan's re-run (scan-1; card the-scan-rerun-job-into-the-catalogue). It runs after the
@@ -1059,7 +1061,7 @@ query_timeout_s = 60
 class = "due"
 priority = 57
 command = ["python", "-m", "registers.tenders.capture", "--refresh", "--from-mcp"]
-at_utc = "10:00"
+at_local = "23:00"
 nice = 10
 
 [jobs.qv4-tenders-load]
@@ -1071,7 +1073,7 @@ query_timeout_s = 600
 class = "due"
 priority = 58
 command = ["python", "-m", "registers.tenders.load", "--job"]
-at_utc = "17:30"
+at_local = "06:30"
 then = ["qv4-scan-rerun", "qv4-names-tenders"]   # the stale scan lines re-run (31 October); its names into pub.names (1 November)
 nice = 10
 
@@ -1084,7 +1086,7 @@ query_timeout_s = 600
 class = "due"
 priority = 129
 command = ["python", "-m", "registers.tenders.listing", "--job"]
-at_utc = "15:40"
+at_local = "04:40"
 nice = 10
 
 # ── step 5.3, the regulator actions (regulators-1; card the-regulator-lanes-jobs-into-the-catalogue). The clock is NZDT (UTC+13) until 5 April 2027. ──
@@ -1098,7 +1100,7 @@ query_timeout_s = 60
 class = "due"
 priority = 61
 command = ["python", "-m", "registers.commerce_commission.capture", "--from-mcp"]   # 10 November 2026: the crawl is the MCP provider's; proven that night (docs/research/step-9-mcp-lanes.md: 200 of 200 sampled entries read the same, 1,210 of 1,210 cards the same, 0 entries to fetch)
-at_utc = "09:30"
+at_local = "22:30"
 nice = 10
 
 [jobs.qv4-commerce-commission-load]
@@ -1110,7 +1112,7 @@ query_timeout_s = 600
 class = "due"
 priority = 62
 command = ["python", "-m", "registers.commerce_commission.load", "--job"]
-at_utc = "17:20"
+at_local = "06:20"
 nice = 10
 then = ["qv4-names-commerce-commission"]   # its names into pub.names (1 November)
 
@@ -1123,7 +1125,7 @@ query_timeout_s = 60
 class = "due"
 priority = 63
 command = ["python", "-m", "registers.fma.capture", "--from-mcp"]   # 9 November 2026 (Arthur): the crawl is the MCP provider's; proven that day (857 addresses answered, 801 of 804 entries, the 3 its undownloadable files and a take-down history explain)
-at_utc = "10:00"
+at_local = "23:00"
 nice = 10
 
 [jobs.qv4-fma-load]
@@ -1135,7 +1137,7 @@ query_timeout_s = 600
 class = "due"
 priority = 64
 command = ["python", "-m", "registers.fma.load", "--job"]
-at_utc = "17:25"
+at_local = "06:25"
 nice = 10
 then = ["qv4-names-fma"]   # its names into pub.names (1 November)
 
@@ -1149,7 +1151,7 @@ query_timeout_s = 60
 class = "due"
 priority = 65
 command = ["python", "-m", "registers.worksafe.capture", "--from-mcp"]   # 13 November 2026: the crawl is the MCP provider's; no request leaves the boxes
-at_utc = "10:30"
+at_local = "23:30"
 nice = 10
 
 [jobs.qv4-worksafe-load]
@@ -1161,7 +1163,7 @@ query_timeout_s = 600
 class = "due"
 priority = 66
 command = ["python", "-m", "registers.worksafe.load", "--job"]
-at_utc = "17:30"
+at_local = "06:30"
 nice = 10
 then = ["qv4-names-worksafe"]   # its names into pub.names (1 November)
 
@@ -1175,7 +1177,7 @@ query_timeout_s = 60
 class = "due"
 priority = 67
 command = ["python", "-m", "registers.overseas_investment.capture"]
-at_utc = "10:10"
+at_local = "23:10"
 nice = 10
 
 [jobs.qv4-overseas-investment-load]
@@ -1187,7 +1189,7 @@ query_timeout_s = 600
 class = "due"
 priority = 68
 command = ["python", "-m", "registers.overseas_investment.load", "--job"]
-at_utc = "17:35"
+at_local = "06:35"
 nice = 10
 then = ["qv4-names-overseas-investment"]   # its names into pub.names (1 November)
 
@@ -1204,7 +1206,7 @@ priority = 69
 # national file from data.govt.nz only. The Lottery records of grants (Community Matters, which blocks us and is held)
 # and the societies' own lists are the MCP provider's, handed over in docs/research/mcp-handover-inventory-2026-11-05.md
 command = ["python", "-m", "registers.grants.capture", "--from-mcp"]   # 14 November 2026: every list answered from estate-grants, never the web (the 416 society files, 415 our bytes plus Milestone's October 2026; the DIA file our bytes); the Lottery records of grants are not in the copy yet (asked, estate-grants-lottery@2026-11-14)
-at_utc = "09:45"
+at_local = "22:45"
 nice = 10
 
 [jobs.qv4-grants-load]
@@ -1216,7 +1218,7 @@ query_timeout_s = 600
 class = "due"
 priority = 70
 command = ["python", "-m", "registers.grants.load", "--job"]
-at_utc = "17:35"
+at_local = "06:35"
 nice = 10
 
 # ── step 6.2 template 3, the settlements lanes (settlements-1). The clock is NZDT (UTC+13) until 5 April 2027. ──
@@ -1229,7 +1231,7 @@ query_timeout_s = 60
 class = "due"
 priority = 71
 command = ["python", "-m", "registers.iwi_directory.capture", "--budget-s", "7200", "--from-mcp"]   # 14 November 2026: answered from estate-iwi_directory, never the web (229 of 229 addresses held, the same bytes as our last walk)
-at_utc = "09:30"
+at_local = "22:30"
 nice = 10
 
 [jobs.qv4-iwi-directory-load]
@@ -1241,7 +1243,7 @@ query_timeout_s = 600
 class = "due"
 priority = 72
 command = ["python", "-m", "registers.iwi_directory.load", "--job"]
-at_utc = "17:35"
+at_local = "06:35"
 then = ["qv4-scan-rerun", "qv4-names-iwi-directory"]   # the stale scan lines re-run (31 October); its names into pub.names (1 November)
 nice = 10
 
@@ -1254,7 +1256,7 @@ query_timeout_s = 60
 class = "due"
 priority = 73
 command = ["python", "-m", "registers.settlement_commitments.capture", "--from-mcp"]   # 14 November 2026: answered from estate-settlement_commitments, never the web (5 of 5 addresses held; the records address read as the login wall)
-at_utc = "10:15"
+at_local = "23:15"
 nice = 10
 
 # ── step 6.3, agency contract disclosures and council procurement (procurement-1). The clock is NZDT (UTC+13) until 5 April 2027. ──
@@ -1267,7 +1269,7 @@ query_timeout_s = 60
 class = "due"
 priority = 74
 command = ["python", "-m", "registers.contract_disclosures.capture", "--refresh"]
-at_utc = "09:40"
+at_local = "22:40"
 nice = 10
 
 [jobs.qv4-contract-disclosures-load]
@@ -1279,7 +1281,7 @@ query_timeout_s = 600
 class = "due"
 priority = 75
 command = ["python", "-m", "registers.contract_disclosures.load", "--job"]
-at_utc = "17:40"
+at_local = "06:40"
 nice = 10
 
 [jobs.qv4-council-procurement-watch]
@@ -1291,7 +1293,7 @@ query_timeout_s = 60
 class = "due"
 priority = 76
 command = ["python", "-m", "registers.council_procurement.capture"]
-at_utc = "09:50"
+at_local = "22:50"
 nice = 10
 enabled = false   # ruling 136 (3 November 2026): the councils' own award lists are stored, off every schedule, lowest priority
 
@@ -1304,7 +1306,7 @@ deadline_s = 10800
 query_timeout_s = 60
 class = "due"
 command = ["python", "-m", "registers.council_minutes.capture", "--budget-s", "7200", "--from-mcp"]   # 10 November 2026: the crawl is the MCP provider's; proven that night (docs/research/step-9-mcp-lanes.md: 986 of our 990 minutes held, 965 the same bytes; the copy's 21 listings name 987 minutes, every one already ours)
-at_utc = "09:15"
+at_local = "22:15"
 nice = 10
 priority = 77
 
@@ -1328,7 +1330,7 @@ deadline_s = 7200
 query_timeout_s = 60
 class = "due"
 command = ["python", "-m", "registers.councillor_interests.capture", "--budget-s", "3600", "--from-mcp"]   # 10 November 2026: the crawl is the MCP provider's; proven that night (docs/research/step-9-mcp-lanes.md: 391 of 391 documents the same bytes, 26 of 26 changed pages read the same)
-at_utc = "11:30"
+at_local = "00:30"
 nice = 10
 priority = 79
 
@@ -1401,7 +1403,7 @@ query_timeout_s = 60
 class = "due"
 priority = 81
 command = ["python", "-m", "registers.local_elections.capture", "listings", "--budget-s", "3600", "--from-mcp"]   # 10 November 2026: proven that night (docs/research/step-9-mcp-lanes.md: 87 of our 89 listing pages held, all 87 read the same: 2,339 returns, 29 sub-listings)
-at_utc = "09:10"
+at_local = "22:10"
 nice = 10
 
 [jobs.qv4-local-elections-files]
@@ -1413,7 +1415,7 @@ query_timeout_s = 60
 class = "due"
 priority = 82
 command = ["python", "-m", "registers.local_elections.capture", "files", "--budget-s", "25200", "--from-mcp"]   # 10 November 2026: proven that night (docs/research/step-9-mcp-lanes.md: 2,004 of our 2,005 returns held under the same address with the same sha256)
-at_utc = "09:20"
+at_local = "22:20"
 nice = 10
 
 [jobs.qv4-local-elections-load]
@@ -1425,7 +1427,7 @@ query_timeout_s = 600
 class = "due"
 priority = 83
 command = ["python", "-m", "registers.local_elections.load", "--job"]
-at_utc = "17:40"
+at_local = "06:40"
 nice = 10
 then = ["qv4-names-local-elections"]   # its names into pub.names (1 November)
 
@@ -1440,7 +1442,7 @@ query_timeout_s = 600
 class = "due"
 priority = 84
 command = ["python", "-m", "registers.disclosures.load", "--job", "--from-mcp"]   # 14 November 2026: the ingest MCP's files first, the old folder filling its gaps (Arthur, 9 November: option 2); publishes only on a green check
-at_utc = "18:40"
+at_local = "07:40"
 then = ["qv4-scan-rerun", "qv4-names-disclosures", "qv4-disclosures-read"]   # its scans to the page reader (30 November); the stale scan lines re-run (31 October); its names into pub.names (1 November)
 nice = 10
 
@@ -1597,7 +1599,7 @@ query_timeout_s = 600
 class = "due"
 priority = 87
 command = ["python", "-m", "registers.ministers_diaries.load"]
-at_utc = "15:20"
+at_local = "04:20"
 nice = 10
 then = ["qv4-names-ministers-diaries"]   # its names into pub.names (1 November)
 
@@ -1640,7 +1642,7 @@ query_timeout_s = 600
 class = "due"
 priority = 102
 command = ["python", "-m", "registers.candidate_returns.load", "--from-mcp"]   # the ingest MCP's copies (Arthur, 9 November 2026: option 2); proven the same as the old folder's: 1,105 returns, 930 read, 482 donors, 2,151 Commission lines
-at_utc = "13:40"
+at_local = "02:40"
 then = ["qv4-scan-rerun", "qv4-names-candidate-returns"]   # the stale scan lines re-run (31 October); its names into pub.names (1 November)
 nice = 10
 
@@ -1958,7 +1960,7 @@ query_timeout_s = 120
 class = "due"
 priority = 175   # unique (2 November 2026)
 command = ["python", "-m", "registers.linz.capture", "--due", "--budget-s", "21600"]
-at_utc = "09:30"
+at_local = "22:30"
 then = ["qv4-linz-load"]
 nice = 10
 
@@ -1983,7 +1985,7 @@ query_timeout_s = 300
 class = "due"
 priority = 181   # unique; the term job: before its capture
 command = ["python", "-m", "registers.insolvency.capture", "--removals"]
-at_utc = "08:00"
+at_local = "21:00"
 nice = 10
 then = ["qv4-insolvency-capture"]
 
@@ -2054,7 +2056,7 @@ query_timeout_s = 300
 class = "due"
 priority = 143   # unique (3 November 2026)
 command = ["python", "-m", "registers.courts.own", "--jdo", "--from-mcp"]   # 10 November 2026: the crawl is the MCP provider's
-at_utc = "15:10"
+at_local = "04:10"
 nice = 10
 
 [jobs.qv4-courts-era-capture]
@@ -2070,7 +2072,7 @@ query_timeout_s = 300
 class = "due"
 priority = 144   # unique (3 November 2026)
 command = ["python", "-m", "registers.courts.own", "--era", "--from-mcp"]   # 10 November 2026: the crawl is the MCP provider's
-at_utc = "15:20"
+at_local = "04:20"
 nice = 10
 
 [jobs.qv4-courts-finder-capture]
@@ -2082,7 +2084,7 @@ query_timeout_s = 300
 class = "due"
 priority = 206   # unique (14 November 2026)
 command = ["python", "-m", "registers.courts.own", "--finder", "--from-mcp"]
-at_utc = "15:30"
+at_local = "04:30"
 nice = 10
 
 # ── ruling 160: the old estate's corpora copied in (support/oldcopy, stream J, 10 November 2026) ──
@@ -2105,7 +2107,7 @@ pieces_command = ["python", "-m", "support.oldcopy", "tables", "--pieces"]
 pieces = true
 can_share = false
 concurrency = 1   # one table at a time against the live database server the frozen site uses
-at_utc = "10:50"
+at_local = "23:50"
 nice = 15
 
 [jobs.qv4-old-copy-files]
@@ -2118,7 +2120,7 @@ query_timeout_s = 300
 class = "whenever"
 priority = 202   # unique (10 November 2026)
 command = ["python", "-m", "support.oldcopy", "files"]
-at_utc = "11:50"
+at_local = "00:50"
 nice = 15
 
 [jobs.qv4-news-read]
@@ -2152,7 +2154,7 @@ pieces_command = ["python", "-m", "registers.news.subjects", "--pieces", "--limi
 pieces = true
 can_share = true
 concurrency = 16
-at_utc = "13:00"   # 02:00 NZDT: node1 stands the 27B through the night; a row of 8,000 a night, about five nights
+at_local = "02:00"   # 02:00 NZDT: node1 stands the 27B through the night; a row of 8,000 a night, about five nights
 then = ["qv4-links-news"]
 enabled = false   # 27 November 2026: held. Arthur judged trial s1 15 of 22 wrong (too specific, compound, place-bound); the re-read waits for the revised prompt (s2) to pass his review
 
@@ -2165,7 +2167,7 @@ query_timeout_s = 300
 class = "due"
 priority = 205   # unique (14 November 2026)
 command = ["python", "-m", "support.oldcopy.news_sites"]
-at_utc = "17:00"
+at_local = "06:00"
 nice = 15
 
 [jobs.qv4-mcp-gaps]
@@ -2178,7 +2180,7 @@ class = "due"
 priority = 203   # unique (10 November 2026)
 command = ["python", "-m", "support.mcpsource.gaps"]
 requires = ["qv4-mcp-tunnel"]   # it reads the MCP's `corpora` and `records` through node2's tunnel
-at_utc = "16:20"
+at_local = "05:20"
 nice = 15
 
 [jobs.qv4-old-consumed]
@@ -2190,5 +2192,5 @@ query_timeout_s = 1200
 class = "due"
 priority = 204   # unique (10 November 2026)
 command = ["python", "-m", "support.oldcopy.consumed"]
-at_utc = "17:10"
+at_local = "06:10"
 nice = 15
