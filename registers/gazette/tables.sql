@@ -255,7 +255,7 @@ CREATE TABLE IF NOT EXISTS gazette.appointments (
     -- the office notices offices.py reads (2 November 2026): what the notice does to the office, the town a Justice
     -- of the Peace's entry ends with (never the rest of the entry: a JP's street and suburb are their home address),
     -- and whether the appointee is a person or a body (a body appointed to control and manage a reserve)
-    action           text NOT NULL DEFAULT 'appointed' CHECK (action IN ('appointed', 'retired', 'resigned', 'revoked')),
+    action           text NOT NULL DEFAULT 'appointed' CHECK (action IN ('appointed', 'retired', 'resigned', 'revoked', 'seat vacant')),
     locality         text,
     appointee_kind   text NOT NULL DEFAULT 'person' CHECK (appointee_kind IN ('person', 'body'))
 );

@@ -18,7 +18,7 @@ import sys
 
 from support import jobrun
 from support.docstore.landing import read_bytes
-from registers.gazette import capture, cut, dissolutions, possessions, read, register
+from registers.gazette import asks, capture, cut, dissolutions, possessions, read, register
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCHEMA = "gazette"
@@ -114,14 +114,14 @@ def _flat(cols: tuple, rows: list):
 
 
 def build(conn, schema: str, export: tuple, aside: list, only=None, shared: bool = False, pages=(),
-          suppressed=()) -> dict:
+          suppressed=(), provider=()) -> dict:
     """export: (sha256, name); aside: [(item, why)] from capture; only: the
     notice numbers to read (the sample's), None for all; pages: the landed
     DigitalNZ answers' hashes, in the order asked; suppressed: the notice
     numbers never read. Wipes and fills `schema`; returns the counts."""
     create_tables(conn, schema, shared)
     res = read.read(read_bytes(export[0]), export[0], only=only, pages=[(p, read_bytes(p)) for p in pages],
-                    suppressed=suppressed)
+                    suppressed=suppressed, provider=provider)
     joined = join_register(conn, res, schema, shared)
     details = join_possessions(res, joined.pop("_index", None))
     res.uncut += cut.rows(res, ("possessions",))     # the names the join chose to show, cut like every other
@@ -213,12 +213,15 @@ JOB = "qv4-gazette-load"
 STAGING = "staging_gazette_load"
 
 
-def staged(conn, schema: str) -> dict:
-    """The export and every landed DigitalNZ answer read into `schema`. Returns the counts."""
+def staged(conn, schema: str, provider=None) -> dict:
+    """The export, every landed DigitalNZ answer and the provider's estate-gazette records read into `schema`.
+    Returns the counts."""
     landed, aside = capture.copy_all(conn)
     export = next((ref.sha256, name) for kind, ref, name, at in landed if kind == "notices")
     pages = [sha for sha, _ in capture.pages_held(conn)]
-    return build(conn, schema, export, aside, pages=pages, suppressed=capture.suppressed_held(conn))
+    if provider is None:
+        provider, _ = capture.provider_lines(conn)
+    return build(conn, schema, export, aside, pages=pages, suppressed=capture.suppressed_held(conn), provider=provider)
 
 
 def load(conn, schema: str, log=print) -> int:
@@ -238,12 +241,16 @@ def job(log=print, publish_on_green: bool = True) -> int:
     started = jobrun.now()
     with db.connect(db.OWNER_KEY, "querynz_v4") as conn:
         conn.execute("SET statement_timeout = '900s'")
+        provider, never = capture.provider_lines(conn)
         with conn.transaction():
-            counts = staged(conn, STAGING)
+            counts = staged(conn, STAGING, provider)
         problems = check.reading(conn, STAGING)
+        counts["new_kinds"] = sum(map(len, check.new_forms(                    # D2: news, never a failure
+            conn.execute(f"SELECT notice, title, format FROM {STAGING}.notices").fetchall()).values()))
         detail = (f"{counts['notices']:,} notices ({counts['from_digitalnz']:,} from DigitalNZ, {counts['pages']} answers), "
                   f"{counts['appointments']:,} appointments, {counts['bankruptcies']:,} bankruptcies, "
-                  f"{counts['liquidations']:,} liquidations, {counts['set_aside']:,} set aside; "
+                  f"{counts['liquidations']:,} liquidations, {counts['set_aside']:,} set aside, "
+                  f"{counts['from_provider']:,} from the provider, {counts['new_kinds']:,} of a new kind; "
                   + ("; ".join(problems[:5]) or "reconciles"))
         if problems:
             log(f"gazette: RED, nothing published: {detail}")
@@ -251,6 +258,10 @@ def job(log=print, publish_on_green: bool = True) -> int:
             return 1
         if publish_on_green:
             publish(conn, STAGING)
+            try:                                  # the standing request to the provider (ruling 194): never fails the load
+                counts["asked_of_provider"] = asks.write(conn, SCHEMA, answered=asks.numbers(never))["missing"]
+            except Exception as e:                # noqa: BLE001
+                log(f"gazette: the provider's request file was not written: {type(e).__name__}")
     log(f"gazette: {'published' if publish_on_green else 'staged'}: {detail}")
     jobrun.record(JOB, True, ("published: " if publish_on_green else "staged: ") + detail, started, counts)
     return 0

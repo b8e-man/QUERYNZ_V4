@@ -77,6 +77,16 @@ Each tranche: tests, then `pytest tests registers/gazette` green, then commit. T
 | R2 | Celebrant address lists without stops: the town-to-surname join ends a record; in the marked lists of 2013 to 2015 the letters (CU, M) start one; address private | the card's seven lists: 7,121 records (none before), 92% named by a delimited list too; celebrant rows 161,581 → 168,702 | 3951334c |
 | D1 | Ratchets in the load's check: each section's recognised share may not fall below today's less a point; closed-year numbers held may not fall below 201,538; a notice in a section with no family fails. Board light: notices held against the Gazette's numbering (orange today, 208,376 of 212,331) | live and staged lane both pass; tests | 3acbade1 |
 
+Second pass, branch `gazette-2` (3 December, after ruling 194: Arthur's yes to question 1). The whole lane read into
+`staging_card_gazette_y` with these readers and the lane's check run: **0 problems, nothing published**.
+
+| Tranche | What | Proof | Commit |
+| --- | --- | --- | --- |
+| R3 | `unglue` in the JP list reader (the one of the four where it gained) | JP entries joined by the lost line now split; test | e78fe53a |
+| A2 | Office changes (`vr`, `ps`): Ministers' and Executive Councillors' resignations and revoked appointments, Members of the Executive Council appointed, a seat in the House vacant; profile `gazette-office-change` (ledger); action `seat vacant` allowed; `vr` and `ps` floors raised | 228 notices taken (207 read, 21 set aside); 911 rows (572 resigned, 272 appointed, 65 seat vacant); not read 74,446 → 74,218; `vr` 17% → 46%, `ps` 20% → 50% | see the branch |
+| C2 | `asks.py`: after each green load, `<work>/handover/asks/gazette.json` lists every number below a year's highest that nobody holds, the newest fortnight left to DigitalNZ; the provider's `estate-gazette` records read into the lane where neither the export nor DigitalNZ holds the notice; a number the provider answers as never published drops off the list | 3,895 numbers in the file (the night's DigitalNZ catch-up and the fortnight's grace account for the 60 fewer); no record yet, so 0 from the provider | see the branch |
+| D2 | `check.new_forms`: a not-read notice whose title form (section and first two words) is not in `title_forms.txt` (4,513 short hashes, no words) is counted by section and named by number in the load's line and the check's report; never a failure | 0 against today's list; tests | see the branch |
+
 Cards: the appointment and celebrant cards closed; the 2019 card amended with today's measure (open until the gaps are
 answered). Lesson: `lessons/a-gazette-notice-s-lines-were-joined-with-nothing-between-them.md`.
 
@@ -122,4 +132,4 @@ number the Gazette never published answered as such. Its records then join the e
 
 ## 6. Arthur's questions
 
-1. DigitalNZ holds no more Gazette notices than we do; may the provider fetch the 3,955 we lack (your 2 November word was DigitalNZ only)?
+1. DigitalNZ holds no more Gazette notices than we do; may the provider fetch the 3,955 we lack (your 2 November word was DigitalNZ only)? **Answered yes, ruling 194 (3 December); asked as `estate-gazette-gaps@2026-12-03`; C2 keeps the request standing.**

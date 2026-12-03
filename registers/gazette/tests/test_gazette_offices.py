@@ -97,6 +97,9 @@ def test_a_jp_list_puts_each_name_and_its_town_on_the_row_and_keeps_the_rest_of_
     assert run.kind == "resigned" and run.people == [] and \
         [w for _, w in run.unread] == ["names run together with no separator: which town is whose cannot be told"]
     assert [k for _, k, _ in run.private] == ["an entry not taken"], "an entry not taken is kept whole"
+    # the old capture's dropped line break between two entries is a separator (3 December 2026)
+    glued = O.jp_list("Justices of the Peace Resignations", JP_RUN.replace("Exampleton Bob", "ExampletonBob"))
+    assert glued.people == [(1, "Ann Bea Example", "Exampleton"), (2, "Bob Sample", "Testburgh")] and glued.unread == []
 
 
 def test_a_town_is_kept_only_when_it_is_no_street():
@@ -182,6 +185,33 @@ def test_the_check_fails_on_an_office_notice_not_taken_by_its_profile():
     assert any("2009-go2" in w for w in why) and any("2025-ln6" in w for w in why) and not any("2016-go1" in w for w in why)
     # an 'Appointment…' title under go is the appointment profile's, never an office family's
     assert check.office_figures([("2016-go3", "Appointment of District Court Judge", "gazette-public-appointment")]) == {}
+
+
+def test_an_office_that_ends_or_begins_reads_each_person_and_office():
+    # every name invented; the old capture's joins left in, as the export holds them
+    assert O.family("vr", "Resignation of Ministers") == O.CHANGE and O.family("ps", "Notice of Vacancy in Seat") == O.CHANGE
+    assert O.family("vr", "Members of Executive Council Appointed") == O.CHANGE
+    assert O.family("go", "Revocation of Appointment") is None and O.family("vr", "Appointment of Ministers") is None
+    r = O.office_change("Resignation of Ministers", "His Excellency the Governor-General has been pleased to accept the "
+                        "resignations of:The Right Honourable Ann Bea Example, from the Offices of Prime Minister, and "
+                        "Minister for Arts;The Honourable Bob Sample, from the Office of Minister of Police.Dated at "
+                        "Wellington this 9th day of May 2002.")
+    assert r.action == "resigned" and r.people == [
+        (1, "The Right Honourable Ann Bea Example", "Prime Minister, and Minister for Arts"),
+        (2, "The Honourable Bob Sample", "Minister of Police")] and r.unread == []
+    ec = O.office_change("Members of Executive Council Appointed", "The Governor-General has been pleased to appoint:The "
+                         "Honourable Ann Example;The Honourable Bob Sample;Cara Dee to be members of the Executive Council "
+                         "of New Zealand.Dated at Wellington this 9th day of May 2002.")
+    assert [(n, ro) for _, n, ro in ec.people] == [("The Honourable Ann Example", "members of the Executive Council of New Zealand"),
+                                                   ("The Honourable Bob Sample", "members of the Executive Council of New Zealand"),
+                                                   ("Cara Dee", "members of the Executive Council of New Zealand")]
+    v = O.office_change("Notice of Vacancy in Seat", "Pursuant to section 129(1) of the Electoral Act 1993, I, Cara Dee, "
+                        "Speaker of the House of Representatives, give notice that Ann Bea Example has resigned her seat in "
+                        "the House of Representatives with effect from 1 May 2008, and that the seat is vacant.")
+    assert v.action == "seat vacant" and v.people == [(1, "Ann Bea Example", "Member of Parliament: resigned")]
+    assert v.effective_on == "2008-05-01"
+    bad = O.office_change("Resignation of Minister", "The Governor-General has accepted the resignation of the Minister of Police.")
+    assert bad.people == [] and bad.unread, "an office with no person named is a catch-log line, never a guess"
 
 
 def test_the_five_profiles_are_in_the_ledger():

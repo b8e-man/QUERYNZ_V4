@@ -52,6 +52,8 @@ The old lane's gate recorded a failure and still exited 0. This one exits 1.
 
 Read-only.
 """
+import hashlib
+import os
 import re
 import sys
 from collections import defaultdict
@@ -124,9 +126,45 @@ TABLE_FLOOR = 0.70
 #: fails); the backfill only raises it. A notice in a section the lane has no family for fails: the Gazette has begun a
 #: kind of notice no reader knows.
 SECTION_FLOOR = {"aa": 1.0, "al": 1.0, "ar": 1.0, "aw": 1.0, "ba": 1.0, "cb": 1.0, "ds": 1.0, "md": 1.0,
-                 "ot": 0.916, "is": 0.891, "gn": 0.801, "ct": 0.690, "go": 0.255, "ps": 0.202, "vr": 0.173,
+                 "ot": 0.916, "is": 0.891, "gn": 0.801, "ct": 0.690, "go": 0.255, "ps": 0.492, "vr": 0.448,
                  "au": 0.001, "ln": 0.0}
 CLOSED_HELD_FLOOR = 201_538     # distinct numbers: 11 numbers are held twice, under two sections
+#: D2 (3 December 2026): every title form (notices.title_form, by section) a not-read notice carried when the list was
+#: written, as a short hash so no title's words sit in the repository. A not-read notice whose form is not on it is a
+#: new kind of notice: counted and named by number in the figures and the check's report, never a failure (a new kind
+#: is news, not a fault). `python -m registers.gazette.check --known-forms` rewrites the list after a reader takes a kind.
+KNOWN_FORMS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "title_forms.txt")
+
+
+def form_key(notice: str, title: str) -> str:
+    code = (notices.number(notice) or (0, ""))[1]
+    return hashlib.sha256(f"{code} {notices.title_form(title)}".encode()).hexdigest()[:16]
+
+
+def known_forms(path: str = None) -> set:
+    try:
+        with open(path or KNOWN_FORMS, encoding="utf-8") as f:
+            return {l.strip() for l in f if l.strip() and not l.startswith("#")}
+    except OSError:
+        return set()
+
+
+def new_forms(rows, known=None) -> dict:
+    """rows: [(notice, title, format)]. The not-read notices whose form is not known: {section: [notice numbers]}."""
+    known = known_forms() if known is None else known
+    out = defaultdict(list)
+    for n, t, f in rows:
+        if f == NOT_READ and form_key(n, t) not in known:
+            out[(notices.number(n) or (0, "?"))[1]].append(n)
+    return {k: sorted(v) for k, v in sorted(out.items())}
+
+
+def write_known_forms(rows, path: str = None) -> int:
+    keys = sorted({form_key(n, t) for n, t, f in rows if f == NOT_READ})
+    with open(path or KNOWN_FORMS, "w", encoding="utf-8") as f:
+        f.write("# the Gazette's not-read title forms (registers/gazette/check.py KNOWN_FORMS): a short hash a line\n")
+        f.write("\n".join(keys) + "\n")
+    return len(keys)
 
 
 def codes(code) -> tuple:
@@ -291,7 +329,7 @@ def figures(rows, acted=(), marked=(), joined=None, company_joined=None, annulle
     if appointees is not None and members is not None:
         app["members"] = members_check(appointees, members)
     out = {"numbering": numbering, "sections": {k: tuple(v) for k, v in sorted(sections.items())}, "celebrants": cel, "prohibitions": pro, "liquidations": liq, "company": company,
-           "bankruptcies": bank, "appointments": app, "offices": office_figures(rows)}
+           "bankruptcies": bank, "appointments": app, "offices": office_figures(rows), "new_forms": new_forms(rows)}
     if taken is not None:
         out["possessions"] = possession_figures(rows, taken)
     if tables is not None:
@@ -475,6 +513,12 @@ def main(argv=None) -> int:
     with db.connect(db.READ_KEY if database == "querynz_v4" else db.OWNER_KEY, database) as conn:
         conn.execute("SET statement_timeout = '60s'")
         rows, f = gather(conn, schema, members)
+    if "--known-forms" in argv:
+        print(f"{write_known_forms(rows)} title forms written to {KNOWN_FORMS}")
+        return 0
+    nf = f["new_forms"]
+    print(f"New kinds of notice (a not-read title form not seen before, D2): {sum(map(len, nf.values())):,}"
+          + "".join(f"; {k} {len(v)} ({', '.join(v[:5])})" for k, v in nf.items()))
     print(f"{len(rows)} notices published. The Gazette's own numbering, closed years "
           f"({CLOSED_FROM}-{CLOSED_TO}): highest number against numbers held")
     for y, (top, held) in f["numbering"].items():

@@ -62,7 +62,7 @@ EXPORT_PROFILE = "gazette-notices-export"
 CELEBRANT_PROFILE = "gazette-celebrant-list"
 PROHIBITION_PROFILE = "gazette-director-prohibition"
 LIQUIDATION_PROFILE = "gazette-liquidator-appointment"
-READER_NOTICES = "registers.gazette.notices 1"
+READER_NOTICES = "registers.gazette.notices 2"
 READER_CELEBRANTS = "registers.gazette.celebrants 3"
 READER_PROHIBITIONS = "registers.gazette.prohibitions 1"
 READER_LIQUIDATIONS = "registers.gazette.liquidations 2"
@@ -164,11 +164,15 @@ def pick(lines: list) -> tuple:
     The export's copy is read where it holds one, so a notice's rows do not change under it; else the newest
     DigitalNZ answer's (the pages come in the order they were asked)."""
     old = [l for l in lines if "_document" not in l]
-    dnz = [l for l in lines if "_document" in l]
+    dnz = [l for l in lines if "_document" in l and not l.get("_provider")]
+    prov = [l for l in lines if l.get("_provider")]
     if old:
         kept, others = notices.pick(old)
-        return kept, others + [(l, "held in the export: the old estate's capture of the notice is read") for l in dnz]
-    return dnz[-1], [(l, "asked again from DigitalNZ: the newest answer is read") for l in dnz[:-1]]
+        return kept, others + [(l, "held in the export: the old estate's capture of the notice is read") for l in dnz + prov]
+    if dnz:
+        return dnz[-1], ([(l, "asked again from DigitalNZ: the newest answer is read") for l in dnz[:-1]]
+                         + [(l, "held from DigitalNZ: its answer is read") for l in prov])
+    return prov[0], [(l, "the provider's copy landed again: the newest is read") for l in prov[1:]]
 
 
 def _office_row(out, fam, version, nid, line, base, ordinal, name, role, body, *, statute=None, by_whom=None, starts_on=None,
@@ -235,6 +239,17 @@ def _read_office(out, fam, version, nid, line, base, doc) -> tuple:
         else:
             unread = [("body", "no body appointed to control and manage a reserve the reader can take")]
         records = 1 if got else 0
+    elif fam == offices.CHANGE:
+        got = offices.office_change(title, text)
+        unread = got.unread
+        keep(out, nid, doc, got)
+        for ordinal, name, role in got.people:
+            _office_row(out, fam, version, nid, line, base, ordinal, name, role, got.body,
+                        by_whom=None if got.action == "seat vacant" else "Governor-General",
+                        ends_on=got.effective_on if got.action != "appointed" else None,
+                        starts_on=got.effective_on if got.action == "appointed" else None,
+                        dated_on=got.dated_on, corrigendum=got.corrigendum, action=got.action)
+        records = len(got.people)
     else:
         got = offices.intervention(title, text)
         if got.board:
@@ -255,9 +270,12 @@ def _read_office(out, fam, version, nid, line, base, doc) -> tuple:
     return records, bool(unread)
 
 
-def read(export_bytes: bytes, export_sha: str, only=None, loaded_at: str = None, pages=(), suppressed=()) -> Result:
+def read(export_bytes: bytes, export_sha: str, only=None, loaded_at: str = None, pages=(), suppressed=(),
+         provider=()) -> Result:
     """`pages`: [(sha256, bytes)] of the landed DigitalNZ answers, in the order asked; `suppressed`: notice numbers
-    the Gazette's robots file disallows: kept whole privately, flagged, no typed row read."""
+    the Gazette's robots file disallows: kept whole privately, flagged, no typed row read; `provider`: the lines of the
+    provider's estate-gazette records (capture.provider_lines), newest first, read where neither the export nor
+    DigitalNZ holds the notice."""
     loaded_at = loaded_at or dt.datetime.now().astimezone().isoformat(timespec="seconds")
     out = Result()
     ev, cv = profile_version(EXPORT_PROFILE), profile_version(CELEBRANT_PROFILE)
@@ -267,6 +285,7 @@ def read(export_bytes: bytes, export_sha: str, only=None, loaded_at: str = None,
     held = lines_of(export_bytes, set(only) if only is not None else None)
     for sha, data in pages:
         held += [l for l in capture.lines_of_page(data, sha) if only is None or l["notice"] in only]
+    held += [l for l in provider if only is None or l["notice"] in only]
     suppressed = set(suppressed)
     by = defaultdict(list)
     for line in held:
@@ -604,7 +623,8 @@ def read(export_bytes: bytes, export_sha: str, only=None, loaded_at: str = None,
     # every published text cut before any property it names; the uncut value is held privately (hard limit 15)
     out.uncut = cut.rows(out)
     out.counts = {"lines": len(held), "notices": len(out.notices), "captured_twice": twice,
-                  "pages": len(pages), "from_digitalnz": sum(1 for r in out.notices if r["document"] != export_sha),
+                  "pages": len(pages), "from_digitalnz": sum(1 for r in out.notices if r["document"] != export_sha and r["filed"]["source_note"] == capture.DNZ_NOTE),
+                  "from_provider": sum(1 for r in out.notices if r["filed"]["source_note"] == capture.PROVIDER_NOTE),
                   "suppressed": hidden,
                   "celebrant_lists": recognised, "celebrant_lists_read": with_records,
                   "celebrant_lists_set_aside": wholly_aside, "celebrants": len(out.celebrants),
