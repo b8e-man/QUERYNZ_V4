@@ -49,7 +49,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PROPOSED = os.path.join(HERE, "profile-proposed.jsonl")
 PROFILE = "companies-register-export"
 PACKAGE_PROFILE = "companies-monthly-package"
-READER = "registers.companies.read 4"
+READER = "registers.companies.read 5"
 TABLE_OF = {"entities": ("entities", "entity_states"), "directors": ("directors",),
             "shareholders": ("shareholders",), "addresses": ("registered_offices",),
             "insolvencies": ("insolvencies",), "villages": ("villages",)}

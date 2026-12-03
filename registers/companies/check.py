@@ -83,14 +83,19 @@ MONTHS = {
 }
 
 #: package -> its sha256, its CSVs' own records by the part that reads them (two trading names hold a line break), and the rows the package before it
-#: lists that it does not. Pinned from the zips (1 December 2026). `package`: the files that give no published row
+#: lists that it does not. Pinned from the zips (1 December 2026). `package`: the files that give no published row.
+#: The shareholders' figure is re-measured under read 4's keys (3 December 2026), from the two zips apart from the load:
+#: each CSV line keyed by company, holder, shares and status, and a second or later equal line by its place in the
+#: allocations' order (/2, /3); October's keys not in November's: 15,434. The 1 December figure, 15,196, counted the
+#: same comparison with equal lines folded into one key (as read 3 kept them); the 238 between are the extra lines of
+#: folded holdings that left whole (191) and the lines lost from equal holdings that shrank (47)
 PACKAGE_LINES = {
     "companies-2026-11": {
         "sha256": "13cc88308baaa52a0ece589710fe797545a09f2400bb0782a053c8ccf4ed0af2", "before": "companies-2026-10",
         "entities": 1836011 + 60412 + 35821 + 2926 + 515, "directors": 1171970, "shareholders": 1576400,
         "addresses": 756201 + 60412 + 35821 + 515, "insolvencies": 109947, "villages": 515,
         "package": 232426 + 3718 + 336829 + 351260 + 253998 + 312386 + 65983 + 676128 + 756200 + 996,
-        "vanished": {"entities": 2, "directors": 8884, "shareholders": 15196, "addresses": 11912, "insolvencies": 21}},
+        "vanished": {"entities": 2, "directors": 8884, "shareholders": 15434, "addresses": 11912, "insolvencies": 21}},
 }
 _PART_TABLE = {"entities": "entities", "directors": "directors", "shareholders": "shareholders",
                "addresses": "registered_offices", "insolvencies": "insolvencies", "villages": "villages"}
@@ -286,6 +291,10 @@ def history_failed(conn, t, now=None) -> tuple:
                            f"WHERE c.nzbn = w.nzbn AND c.status = 200)").fetchone()[0]
     week, last = conn.execute(f"SELECT count(*) FILTER (WHERE at > %s), max(at) FROM {t('calls')} WHERE why = %s",
                               (now - dt.timedelta(days=7), M.HISTORY_WHY)).fetchone()
+    if conn.execute("SELECT to_regclass(%s) IS NOT NULL", (t("filings_calls"),)).fetchone()[0]:
+        # the same run asks the liquidated companies' filing lists first (filings.py): a call there is progress too
+        flast = conn.execute(f"SELECT max(at) FROM {t('filings_calls')}").fetchone()[0]
+        last = max(x for x in (last, flast) if x is not None) if (last or flast) else None
     out = [f"Past roles: {held:,} of {live:,} registered companies answered by the register's interface "
            f"({100 * held / live if live else 0:.1f}%); {waiting:,} queued entities not yet answered"]
     if week and waiting:
@@ -323,9 +332,11 @@ def main(argv=None) -> int:
         lines, pkg = package_failed(conn, lambda n: table(schema, n, shared))
         hlines, held = holdings_failed(conn, lambda n: table(schema, n, shared))
         plines, past = history_failed(conn, lambda n: table(schema, n, shared))
-    for line in report(f) + lines + hlines + plines:
+        from registers.companies import filings
+        flines, fil = filings.figures(conn, lambda n: table(schema, n, shared))
+    for line in report(f) + lines + hlines + plines + flines:
         print(line)
-    why = failed(f) + mon + pkg + held + past
+    why = failed(f) + mon + pkg + held + past + fil
     for w in why:
         print("FAILS " + w)
     return 1 if why else 0

@@ -25,3 +25,8 @@ before it. The interface's answer carries the current office only (288 ended off
 backfill does not fill this. The old estate's copy holds 12,131 earlier offices (starts in 2025). Forward, each
 monthly package keeps the office a company had before; backwards, each company's filing list on the interface is
 the route, which is Arthur's question 2 in the plan (tranches H and L).
+
+3 December 2026, later: Arthur said yes to question 2. Tranche L built (`registers/companies/filings.py`): the
+backfill's run asks each of the 5,216 companies in liquidation for its filing list once, ahead of its own queue, once
+the integrator enqueues `qv4-companies-filings-queue`. The list dates each change of registered office; the office's
+text is in the filing's document, not fetched. Open until the lists are in and a view is ruled.

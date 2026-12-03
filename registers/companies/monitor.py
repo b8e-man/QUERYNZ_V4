@@ -55,6 +55,8 @@ functions and this module stay in the estate, and an export has no key.
     python -m registers.companies.monitor --night [--anytime] [--budget-s N]
     python -m registers.companies.monitor --fetch NZBN [NZBN ...]   a handful, to prove the path (sample db)
     python -m registers.companies.monitor --rebuild
+    python -m registers.companies.monitor --filings --queue   the liquidated companies' filing lists (filings.py),
+                                                              asked by the backfill's run ahead of its queue
 """
 import datetime as dt
 import hashlib
@@ -74,12 +76,14 @@ from keys.numbers import nzbn as nzbn_ok
 from support import db, profiles
 from support.docstore.landing import land, read_bytes
 
+from registers.companies import filings
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROPOSED = os.path.join(HERE, "profile-proposed.jsonl")
 SOURCE = "companies"
 API_NOTE = "the NZBN register's entity detail, as it answered"
 PROFILE = "nzbn-entity-detail-any-kind"
-READER = "registers.companies.monitor 13"
+READER = "registers.companies.monitor 14"
 JOB = "qv4-companies-monitor"
 HISTORY_JOB = "qv4-companies-history"
 NZ = ZoneInfo("Pacific/Auckland")
@@ -1131,7 +1135,9 @@ def run_history(conn, schema: str = "companies", shared: bool = False, *, budget
     version = profile_version()
     conn.execute(_history_ddl(T))
     conn.execute(CHANGED_DDL.format(t=T.changed_entities))
-    counts = {"calls": 0, "answered": 0, "absent": 0, "no answer": 0, "changes": 0, "changed": 0}
+    conn.execute(filings.ddl(T))
+    counts = {"calls": 0, "answered": 0, "absent": 0, "no answer": 0, "changes": 0, "changed": 0, "filing lists": 0,
+              "filings": 0}
     stopped = ""
     skipped, in_a_row = set(), 0
 
@@ -1140,8 +1146,9 @@ def run_history(conn, schema: str = "companies", shared: bool = False, *, budget
             return "off-peak ended"
         if time.monotonic() - t0 >= budget_s:
             return "budget spent"
+        day = nz_day(now())
         if conn.execute(f"SELECT count(*) FROM {T.calls} WHERE day = %s AND why = %s",
-                        (nz_day(now()), HISTORY_WHY)).fetchone()[0] >= daily_limit:
+                        (day, HISTORY_WHY)).fetchone()[0] + filings.calls_on(conn, T, day) >= daily_limit:
             return f"the backfill's day's limit of {daily_limit} calls reached"
         return ""
 
@@ -1150,7 +1157,12 @@ def run_history(conn, schema: str = "companies", shared: bool = False, *, budget
             f"SELECT x.nzbn FROM {T.changed_entities} x WHERE NOT EXISTS (SELECT 1 FROM {T.calls} c WHERE c.nzbn = x.nzbn AND "
             f"c.status IN (200, 404) AND c.at > x.changed_at) AND NOT (x.nzbn = ANY(%s)) ORDER BY x.changed_at LIMIT 100",
             (sorted(skipped),)).fetchall()]
-        batch = again or [r[0] for r in conn.execute(
+        # a liquidated company's filing list (filings.py) is asked ahead of the queue, after the changed entities
+        asking = "filings" if not again else "detail"
+        batch = again or filings.pending(conn, T, skipped)
+        if not batch:
+            asking = "detail"
+        batch = batch or [r[0] for r in conn.execute(
             f"SELECT w.nzbn FROM {T.history_wanted} w WHERE NOT EXISTS (SELECT 1 FROM {T.calls} c "
             f"WHERE c.nzbn = w.nzbn AND c.status IN (200, 404)) AND NOT (w.nzbn = ANY(%s)) ORDER BY w.rank LIMIT 100",
             (sorted(skipped),)).fetchall()]
@@ -1164,17 +1176,31 @@ def run_history(conn, schema: str = "companies", shared: bool = False, *, budget
             if stopped:
                 break
             key = key or api_key()
-            got, ref = fetch_entity(n, conn, key=key, fetch=fetch, pacer=pacer, positions_dir=positions_dir,
-                                    ledger_dir=ledger_dir, floor_s=HISTORY_FLOOR_S)
-            at = now()
-            cid = record_call(conn, T, n, at, got.status, ref.sha256 if ref else None, got.blocked, HISTORY_WHY)
-            counts["calls"] += 1
-            counts["changed"] += bool(again)
-            if ref:
-                counts["changes"] += apply_answer(conn, T, cid, ref.sha256, at, version)
-                counts["answered"] += 1
-            elif got.status == 404:
-                counts["absent"] += 1
+            gated = dict(key=key, fetch=fetch, pacer=pacer, positions_dir=positions_dir, ledger_dir=ledger_dir,
+                         floor_s=HISTORY_FLOOR_S)
+            if asking == "filings":
+                got, ref = filings.fetch(n, conn, **gated)
+                at = now()
+                cid = filings.record(conn, T, n, at, got.status, ref.sha256 if ref else None, got.blocked)
+                counts["filing lists"] += 1
+                if ref:
+                    try:
+                        counts["filings"] += filings.apply(conn, T, n, cid, ref.sha256, got.body)
+                    except ValueError as exc:
+                        conn.commit()
+                        stopped = f"a failed read at {n}: a filing list in another shape: {exc}"
+                        break
+            else:
+                got, ref = fetch_entity(n, conn, **gated)
+                at = now()
+                cid = record_call(conn, T, n, at, got.status, ref.sha256 if ref else None, got.blocked, HISTORY_WHY)
+                counts["calls"] += 1
+                counts["changed"] += bool(again)
+                if ref:
+                    counts["changes"] += apply_answer(conn, T, cid, ref.sha256, at, version)
+                    counts["answered"] += 1
+                elif got.status == 404:
+                    counts["absent"] += 1
             conn.commit()
             if got.status == 400 and not got.blocked or got.status == 0 and (got.blocked or "").startswith("no answer"):
                 counts["no answer"] += 1
@@ -1198,6 +1224,11 @@ def run_history(conn, schema: str = "companies", shared: bool = False, *, budget
 
 def main(argv=None) -> int:
     argv = argv if argv is not None else sys.argv[1:]
+    if "--filings" in argv and "--queue" in argv:
+        with db.connect(db.OWNER_KEY, "querynz_v4") as conn:
+            conn.execute("SET statement_timeout = '300s'")
+            filings.queue(conn, Tables())
+        return 0
     if "--history" in argv:
         budget = float(argv[argv.index("--budget-s") + 1]) if "--budget-s" in argv else DEFAULT_BUDGET_S
         with db.connect(db.OWNER_KEY, "querynz_v4") as conn:

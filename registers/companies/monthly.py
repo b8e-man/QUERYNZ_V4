@@ -378,24 +378,32 @@ def merge(part: str, header: dict, lines, data: bytes, sha: str, label: str):
     new = {}                 # key → the package's first line for it
     counts = {"entities": 0, "directors": 0, "shareholders": 0}
     repeats = {}
+    more = {}                # shareholders: key → the other lines of the same holder, shares and status
     for line in package_lines(data, part, label, sha):
         if part in ("entities", "directors", "shareholders") and line.get("register", "companies") == "companies":
             counts[part] += 1
         k = _ekey(line) if part == "entities" else _rkey(part, line)
         if k in new and part == "shareholders" and allocation(line) and allocation(new[k]) \
-                and allocation(line) != allocation(new[k]):
+                and allocation(line) not in {allocation(new[k])} | {allocation(x) for x in more.get(k, ())}:
             # the same holder, shares and status in another allocation: a holding of its own, kept (the old loader
-            # folded 1.3% of the lines so). The plain key stays with the allocation that sorts first, so it is the
-            # same on every read; the others carry their allocation in the key
-            first, other = sorted((new[k], line), key=allocation_order)
-            new[k] = first
-            other = {**other, "sub": "/".join(allocation(other))}
-            new[_rkey(part, other)] = other
+            # folded 1.3% of the lines so). Numbered below
+            more.setdefault(k, []).append(line)
             continue
         if k in new:
             repeats[k] = repeats.get(k, 0) + 1
             continue
         new[k] = line
+    for k, others in more.items():
+        # the equal lines are interchangeable, so they are keyed by their place in the allocations' order, never by
+        # the allocation's number: the register renumbers allocations between months (557 single holdings of
+        # October changed theirs in November), and a key carrying the number would leave and come back as a new row.
+        # The first keeps the plain key, the second is /2, the third /3; a holding of three equal lines that falls
+        # to two loses its /3 (3 December 2026)
+        group = sorted([new[k]] + others, key=allocation_order)
+        new[k] = group[0]
+        for i, line in enumerate(group[1:], 2):
+            line = {**line, "sub": str(i)}
+            new[_rkey(part, line)] = line
     head = dict(header)
     head["files"] = list(header["files"]) + [label]
     # repeats the file's own line count does not cover (registered offices, the bodies that are not companies): read.py

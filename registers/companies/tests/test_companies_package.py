@@ -232,6 +232,32 @@ def test_a_second_allocation_keeps_its_key_when_a_later_package_is_laid_over():
     assert all(x["filed"]["first_file"] == OCT and x["filed"]["last_file"] == NOV for x in two.rows["shareholders"])
 
 
+def test_equal_holdings_keep_their_rows_when_the_register_renumbers_their_allocations():
+    """3 December 2026: 557 single holdings of October carried another allocation number in November; a key carrying
+    the number made 248 holdings leave and come back as new rows."""
+    oct_lines = [_holder("Ann Able", "Shareholder Individual", "01/01/2020", 12, 1, 50),
+                 _holder("Ann Able", "Shareholder Individual", "01/01/2019", 3, 1, 50)]
+    nov_lines = [_holder("Ann Able", "Shareholder Individual", "01/01/2020", 40, 1, 50),
+                 _holder("Ann Able", "Shareholder Individual", "01/01/2019", 7, 2, 50)]
+    empty = _export("shareholders", [], _runs("shareholders", 0, 0))
+    one = read.read("shareholders", empty, SHA, package=(OCT, _zip({"companies_shareholder.csv": oct_lines}), PSHA))
+    two = read.read("shareholders", empty, SHA, package=[(OCT, _zip({"companies_shareholder.csv": oct_lines}), PSHA),
+                                                          (NOV, _zip({"companies_shareholder.csv": nov_lines}), "2" * 64)])
+    assert {x["key"] for x in one.rows["shareholders"]} == {x["key"] for x in two.rows["shareholders"]}
+    assert all(x["filed"]["in_latest"] for x in two.rows["shareholders"])
+    assert sorted(x["filed"]["parcel"] for x in two.rows["shareholders"]) == ["40", "7"]       # November's numbers
+
+
+def test_a_group_of_equal_holdings_that_shrinks_loses_its_last_row_only():
+    three = [_holder("Ann Able", "Shareholder Individual", "01/01/2020", p, 1, 50) for p in (1, 2, 3)]
+    empty = _export("shareholders", [], _runs("shareholders", 0, 0))
+    r = read.read("shareholders", empty, SHA, package=[(OCT, _zip({"companies_shareholder.csv": three}), PSHA),
+                                                        (NOV, _zip({"companies_shareholder.csv": three[:2]}), "2" * 64)])
+    assert sorted(x["filed"]["in_latest"] for x in r.rows["shareholders"]) == [False, True, True]
+    (gone,) = [x for x in r.rows["shareholders"] if not x["filed"]["in_latest"]]
+    assert gone["filed"]["parcel"] == "3" and gone["filed"]["last_file"] == OCT
+
+
 def test_a_shareholder_other_is_a_body_not_a_person_and_an_earlier_individual_reading_is_corrected():
     sh = {"t": "shareholder", "nzbn": "9429000000001", "number": "1", "shareholder_type": "individual",
           "full_name": "EXAMPLE FAMILY TRUST", "shareholder_entity_name": None, "shareholder_nzbn": None,

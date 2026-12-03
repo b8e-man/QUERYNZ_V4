@@ -90,3 +90,13 @@ societies. The four answers, read 21 October 2026 and recorded in
 
 Profile `nzbn-entity-detail-any-kind` (version 1) names what is read from an
 answer; job `qv4-companies-monitor` runs it nightly at 23:30 NZDT.
+
+**Amendment, 3 December 2026: a liquidated company's filing list.** Arthur
+approved one call of `GET /entities/{nzbn}/filings` (the same interface, the
+same key and terms, NZBN_004_13) for each company in liquidation, about 5,100
+calls once, at the backfill's pace and hours (registers/companies/filings.py).
+The four questions answer as above: the same open interface with our own key;
+the answer is the company's list of filings, each a code, a description, a
+date and its documents' identifiers, landed by hash; it names no person and
+holds no address (a document's own text is not fetched). The rows stay in the
+lane's tables; nothing is published from them until a view is ruled.
