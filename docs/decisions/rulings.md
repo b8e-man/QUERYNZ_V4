@@ -1674,3 +1674,5 @@ and have them asked again: "yes". Same pace and limits.
 194. Arthur, 3 December, on the Gazette plan: the provider may fetch the 3,955 notices missing by the Gazette's own numbering (the 2 November "DigitalNZ only" word is lifted for this): "yes". A challenge stays a failed read.
 
 195. Arthur, 3 December, on the grants plan: the reader takes grants from every year, not from 2017 (ruling 71 was one template's window): "yes". Kānoa's files, licensed non-commercial: land them and hold them unread: "yes".
+
+196. Arthur, 3 December, on the review set office-holder-1 ("An office's holder on its date": a dated register row that is a minister's office is held by the one minister whose own diary release for that month lists the portfolio): "the questions as posed cant be answered and I am happy for the rule to be considered valid but we can watch for conflicts". The rule is applied in the links; where it meets a conflict (several ministers list the portfolio that month, or another source names another holder), the row is not resolved and the conflict is counted and shown. The set is retired unanswered.
