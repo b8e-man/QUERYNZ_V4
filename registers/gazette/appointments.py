@@ -43,7 +43,7 @@ _END = re.compile(r"\bfor\s+(?:a|the)\s+(?:term|period)\b|\bto\s+take\s+effect\b
 _ITEM_SPLIT = re.compile(r"\s*(?:;\s*(?:and\s+)?|,?\s+and\s+(?!(?:Deputy|Chair\w*|Member|President|Vice|Acting|Chief|Senior|Principal|Presiding|Associate|Assistant|Co-)\b)(?=(?:{h}\s+)?[A-Z][\w'’\-]*\s+[A-Z])|[•·?]\s*|\n|"
                          r",\s*(?=(?:{h}\s+)?(?:[A-Z][\w'’\-]*\.?\s+){{1,5}}[A-Z][\w'’\-]*,\s*(?:of|from)\s)|"
                          r"(?<=[a-z’'])(?<!Honourable)(?<!Right)(?<!Reverend)\s+(?=(?:Dr\.?|Professor|Mr\.?|Mrs\.?|Ms\.?|Sir|Dame)\s+[A-Z][\w'’\-]+\s+[A-Z]))\s*".format(h=_HONORIFIC))
-_ITEM = re.compile(rf"^(?P<name>{_NAME})(?:\s*,\s*(?P<desc>[^;]{{1,160}}?))?(?:\s*,)?"
+_ITEM = re.compile(rf"^(?P<name>{_NAME})(?:\s*,\s*(?P<desc>[^;]{{1,160}}?)|\s+(?P<lives>(?:of|from)\s+[A-ZĀĒĪŌŪ][^;,]{{0,60}}?))?(?:\s*,)?"
                    rf"(?:\s+(?:as|to\s+be|be|to(?=\s+the\b)|(?=an?\s)|(?=the\s))\s*(?P<role>.+?))?\s*[,.;]?\s*$")
 #: "appointed to the <BODY> <names> as members": the names begin after the body's own word
 _TO_BODY = re.compile(r"\s*to\s+the\s+(?:[A-ZĀĒĪŌŪ(][\w’'()\-]*\s+|(?:of|and|for|the|o|ki|te)\s+){0,10}"
@@ -103,17 +103,47 @@ def _person(item: str):
         return None
     name = LQ._clean(m.group("name"))
     bare = re.sub(rf"^(?:{_HONORIFIC}(?:\s+|$))+", "", name)
-    if _NOT_PERSON.search(bare) or len(bare.split()) < 2 or len(re.sub(r"\s*\([^)]*\)", "", bare).split()) > 5 or re.search(r"\d", bare):
+    if _NOT_PERSON.search(bare) or len(bare.split()) < 2 or bare.startswith("The ") or len(re.sub(r"\s*\([^)]*\)", "", bare).split()) > 5 or re.search(r"\d", bare):
         return None
-    desc, lives = LQ._clean(m.group("desc") or ""), None
+    desc, lives = LQ._clean(m.group("desc") or m.group("lives") or ""), None
     if re.match(r"(?:of|from)\b", desc) or re.search(r"\d", desc):
         desc, lives = "", desc    # where the appointee lives is not part of the office: kept privately
     role = LQ._clean(" ".join(x for x in (desc, m.group("role") or "") if x)) or None
     return name, (role[:160] if role else None), lives
 
 
+#: a surname's own capital after lower case letters, never a join: McDonald, MacKenzie, FitzGerald, DeLuca, LeRoy, VanDyk, DiMarco
+_NAME_PREFIX = re.compile(r"(?:\b|(?<=[\s(]))(?:Mc|Mac|Fitz|De|Di|Da|Du|La|Le|Van|Von|Ten|Ter)$")
+_GLUE = re.compile(r"(?<=[a-zāēīōū.,;:)])(?=[A-ZĀĒĪŌŪ][a-zāēīōū])")
+_PROVISION = re.compile(r"(?<=[a-zāēīōū’')])\s+(?:(?:section|clause|s)\s+)?\d+[A-Z]{0,2}(?:\s*\([0-9a-z]{1,4}\))+(?=\s|$)")
+_GLUED_VERB =re.compile(r"(?<=[a-z])(?<!re)(?<!\bdis)(?=appoint)|(?<=[a-z])(?=reappoint)")
+
+
+def unglue(text: str) -> str:
+    """The text with each line break the old capture dropped put back (3 December 2026, card "appointment notices whose
+    appointees run together"): the old estate stored a notice's lines joined with nothing between them, so "has been
+    pleased to appoint" ran into the first name ("appointAnn Example"), and one appointee's town into the next
+    appointee's name ("of ExampletownBob Sample"). A lower-case letter (or a stop, comma, colon or closing bracket)
+    followed at once by a capitalised word is such a join, and becomes a line, which the item split already treats as a
+    separator; a capital that belongs to the surname (McDonald, MacKenzie, DeLuca) is left alone, and "PhD" is a word.
+    The verb glued to the word before it ("toappoint") gets a space. A name the join cuts in two is a short item the
+    reader does not take (a catch-log line), never a guess."""
+    out, last = [], 0
+    for m in _GLUE.finditer(text):
+        left = text[last:m.start()]
+        word = re.search(r"[\w’']*$", left).group(0)
+        if word and (_NAME_PREFIX.search(word) or (word.endswith("Ph") and text.startswith("D", m.start()))
+                     or len(word) == 1):
+            continue      # McDonald; PhD; a lone letter ("iX") is not a lost line
+        stop = re.search(r"\b([\w’']{1,3})\.$", left)
+        out.append(left + (" " if stop and stop.group(1)[0].isupper() else "\n"))   # "Dr.Ann", "A.Example": a space
+        last = m.start()
+    out.append(text[last:])
+    return _GLUED_VERB.sub(" ", "".join(out))
+
+
 def read(title: str, text: str) -> Reading:
-    title, text = title or "", text or ""
+    title, text = title or "", unglue(text or "")
     r = Reading(corrigendum=bool(LQ._CORRIGENDUM.match(title)), body=_body(title))
     sec = LQ._SECTION.search(text)
     r.statute = f"{sec.group('act')} s {re.sub(r'\s+', '', sec.group('s'))}" if sec else None
@@ -126,12 +156,15 @@ def read(title: str, text: str) -> Reading:
     r.ends_on = LQ._date(e.group("d")) if e else None
     for c in _CLAUSE.finditer(text):
         start = c.end()
+        if re.search(r"(?:^|\s)[A-Z][\w’'/-]*\s+$", text[max(0, c.start() - 40):c.start()]) and re.match(r"\s*[A-Z][\w’'/-]*\s*(?:\n|$)", text[start:]):
+            continue              # a table's column heading ("Member appointed Residence"): its rows print where each lives
         if (b := _TO_BODY.match(text, start)):
             start = b.end()       # "appointed to the X Board Ann Example …"
         elif re.match(r"\s*(?:to|by|under|on|in|the\s+date|a\s+date|date|from|with)\b", text[start:start + 12], re.I):
             continue              # "appointed by …", "appointed under …": not the start of a name
         end = _END.search(text, start)
         span = text[start:end.start() + (1 if end and end.group(0).startswith(".") else 0) if end else len(text)]
+        span = _PROVISION.sub("\n", span)   # "Ann Example 9(1)(a) Bob Sample 9(1)(b)": the provision each is named under ends the name
         items = [i for i in _ITEM_SPLIT.split(span) if i and i.strip(" ,.;:")]
         got = [_person(i) for i in items]
         if not any(got):

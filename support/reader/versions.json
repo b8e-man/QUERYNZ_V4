@@ -173,8 +173,8 @@
    "registers/gazette/liquidations.py",
    "registers/gazette/offices.py"
   ],
-  "reader": "registers.gazette.offices 1",
-  "sha256": "0a1df3cf4a55e042b99c2d5df3ddba4eebbc3bdc7b0efa69b7db727a60ad4768"
+  "reader": "registers.gazette.offices 2",
+  "sha256": "7b8f14c065952b280696619de021512dd5921cfb4e1fb154db43ddd6c256d6d5"
  },
  "registers/grants/read.py": {
   "files": [

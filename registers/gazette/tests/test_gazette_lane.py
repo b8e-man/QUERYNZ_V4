@@ -68,6 +68,29 @@ def test_stops_records_run_together_with_their_organisation_and_a_leading_partic
                          ("du Plessis", "Pieter", "Baptist", None)]
 
 
+def test_an_address_list_without_stops_ends_each_record_where_the_town_runs_into_the_next_surname():
+    # the old capture dropped each line break: "…, ExampletownBaker, Ben, …" (card, 3 December 2026; every name invented)
+    t = (PUB_S8 + "Able, Ann Marie, 1 Example Street, ExampletownBaker, Ben, 2A Sample Road, Sampleton, "
+         "WellingtonCarter, Cy, 3 Other Road, Othertown " + SIG)
+    r = K.read(t)
+    assert r.mode == "address" and r.unread == []
+    assert [(x.surname, x.given_names, x.organisation) for x in r.records] == [
+        ("Able", "Ann Marie", None), ("Baker", "Ben", None), ("Carter", "Cy", None)]
+    assert all(x.address for x in r.records) and "Example Street" not in repr([(x.surname, x.given_names) for x in r.records])
+
+
+def test_a_marked_list_that_prints_addresses_starts_each_record_at_its_letters():
+    t = ("Pursuant to section 29 of the Civil Union Act 2004 and section 7A of the Marriage Act 1955, the following list of "
+         "independent celebrants is published for general information. CU = Civil Union Celebrant M = Independent Marriage "
+         "Celebrant CU M Able, Ann, 1 Example Street, Exampletown M Baker, Ben, 2 Sample Road, SampletonCU Carter, Cy, "
+         "3 Other Road, Othertown" + SIG)
+    r = K.read(t)
+    assert r.mode == "address" and r.unread == []
+    assert [(x.surname, x.given_names, x.marks) for x in r.records] == [
+        ("Able", "Ann", "CU M"), ("Baker", "Ben", "M"), ("Carter", "Cy", "CU")]
+    assert all(x.address for x in r.records)
+
+
 def test_an_address_list_keeps_every_third_field_private_a_bare_town_included():
     t = ("Pursuant to the provisions of sections 26 and 27 of the Civil Union Act 2004, the following persons have been "
          "appointed as civil union celebrants for the period 24 July 2014 to 31 January 2015:Able, Ann Marie, 1 Example "
@@ -120,11 +143,13 @@ def test_a_marked_list_is_cut_by_its_letters_and_keeps_them():
         ("Able", "Ann", "M CU"), ("Baker", "Ben Carl", "M"), ("van Dijk", "Dee", "M CU")]
 
 
-def test_a_marked_list_that_prints_addresses_is_set_aside_whole():
+def test_a_marked_list_that_prints_addresses_is_read_by_its_letters_the_addresses_private():
     t = ("CU = Civil Union Celebrant M = Independent Marriage Celebrant M CU Able, Ann, 12 Example Street, Town M Baker, "
          "Ben, 3 Test Road, Town" + SIG)
     r = K.read(t)
-    assert r.mode == "marked" and r.records == [] and r.unread[0][0] == "list"
+    assert r.mode == "address" and [(x.surname, x.given_names, x.marks) for x in r.records] == [
+        ("Able", "Ann", "M CU"), ("Baker", "Ben", "M")]
+    assert [x.address for x in r.records] == ["12 Example Street, Town", "3 Test Road, Town"]
 
 
 def test_a_printed_table_is_set_aside_whole():
@@ -150,10 +175,11 @@ def test_a_printed_table_is_cut_by_the_organisations_the_delimited_lists_print()
     assert K.read(glued).records == [] and K.read(glued).mode == "table"
 
 
-def test_an_address_list_with_no_stops_is_set_aside_not_guessed():
+def test_an_address_list_with_no_stops_and_no_join_takes_the_first_name_and_never_guesses_the_next():
     t = (PUB_S8 + " Able, Ann, 12 Example Street, Town Baker, Ben, 3 Test Road, Town " + SIG)
     r = K.read(t)
-    assert r.records == [] and r.unread and r.unread[0][0] == "list"
+    assert [(x.surname, x.given_names) for x in r.records] == [("Able", "Ann")]
+    assert [p for p, w in r.unread] == ["record 1"] and "runs into the next" in r.unread[0][1]
 
 
 # --- the action ------------------------------------------------------------------
@@ -843,6 +869,40 @@ def test_an_appointment_reads_body_term_and_each_appointee_and_keeps_where_they_
     assert [p.name for p in first.people] == ["Ann Example", "Bob Sample"] and first.by_whom == "a Minister"
     role = AP.read("Appointment to the Example Board", "The Minister hereby appoints a commissioner for the Example Board.")
     assert role.people == [] and [w for p, w in role.unread] == ["the notice names no appointee the reader can take"]
+
+
+def test_appointees_whose_lines_the_old_capture_ran_together_are_read_one_by_one():
+    # the old estate stored a notice's lines with nothing between them (card: appointees run together, 3 December 2026)
+    glued = ("Pursuant to section 9 of the Example Act 2000, the Minister has been pleased toappointAnn Bea Example of "
+             "ExampletownBob Sample of Othertown as members of the Example Board for a term of three years.")
+    r = AP.read("Appointment of Members to the Example Board", glued)
+    assert [p.name for p in r.people] == ["Ann Bea Example", "Bob Sample"]
+    assert "Exampletown" not in repr(r.people) and "Othertown" not in repr(r.people)
+    assert AP.unglue("Ann McDonald and Bo MacKenzie, PhD") == "Ann McDonald and Bo MacKenzie, PhD", "a surname's own capital"
+    assert AP.unglue("appointDr.Ann Example") == "appoint\nDr. Ann Example"
+    provisions = AP.read("Appointment to the Example Board", "The Minister hereby reappoints: Ann Example 9(1)(a) Bob Sample "
+                         "9(1)(b) as members of the Example Board for terms of office expiring on 1 May 2020.")
+    assert [p.name for p in provisions.people] == ["Ann Example", "Bob Sample"]
+    table = AP.read("Appointment of Members of Conservation Boards", "The Minister hereby appoints the persons named "
+                    "hereunder as members of the specified boards for a term commencing on 1 July 2000:\nExample "
+                    "Conservation Board Member appointed Residence\nAnn Example Exampletown\nBob Sample Othertown")
+    assert table.people == [], "a table's rows print where each member lives: never read into a name"
+
+
+def test_the_ratchets_fail_a_lane_that_loses_what_it_read_or_held_and_a_section_no_family_names():
+    rows = _closed_years() + [("2016-go5", "Marriage Celebrants for 2016 Notice No. 2", check.CELEBRANT),
+                              ("2016-ot5", "Notice Prohibiting Person From Managing Companies", check.PROHIBITION)]
+    f = check.figures(rows)
+    assert check.failed(f) == []
+    assert f["sections"]["go"] == (1, 1) and f["sections"]["al"][0] == check.CLOSED_TO - check.CLOSED_FROM + 1
+    lost = check.ratchets(f)
+    assert any("a notice once held was lost" in w for w in lost), "a sample is never ratcheted: the floor is the whole lane's"
+    fewer = check.figures(rows + [(f"2016-go{n}", "Notice", "not read") for n in range(10, 20)])
+    assert any(w.startswith("section go:") for w in check.ratchets(fewer))
+    assert any("2026-zz4" in w or "section zz" in w for w in check.failed(check.figures(rows + [("2026-zz4", "Notice", "not read")])))
+    floors = {k: (100, 100) for k in check.SECTION_FLOOR}
+    whole = {"numbering": {2000: (check.CLOSED_HELD_FLOOR, check.CLOSED_HELD_FLOOR)}, "sections": floors}
+    assert check.ratchets(whole) == []
 
 
 def test_the_appointments_outside_check_wants_honourable_appointees_to_be_members():

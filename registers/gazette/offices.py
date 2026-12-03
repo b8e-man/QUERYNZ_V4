@@ -45,7 +45,7 @@ MENTAL_HEALTH = "gazette-mental-health-director"
 RESERVE = "gazette-reserve-appointment"
 INTERVENTION = "gazette-board-intervention"
 PROFILES = (JUDICIAL, JP, MENTAL_HEALTH, RESERVE, INTERVENTION)
-READER = "registers.gazette.offices 1"
+READER = "registers.gazette.offices 2"
 
 _CORR = r"^\s*(?:Corrigendum\W*)?"
 _JUDICIAL_TITLE = re.compile(

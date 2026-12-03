@@ -12,7 +12,11 @@ export it misses a fourth and mis-reads a fifth:
              celebrants (Marriage Act s 10 and 11, the Civil Union Act) are
              listed so. The old reader took the street for a surname and minted
              a person; here the whole notice is in address mode and the address
-             goes to the private schema only (hard limit 15)
+             goes to the private schema only (hard limit 15). Printed without
+             stops (four lists of 2000 to 2005) the town runs into the next
+             surname with no space, which ends the record; the marked annual
+             lists of 2013 to 2015 print addresses too, and their letters start
+             each record (`_address_records`, 3 December 2026)
   chain      `Surname, Given Surname, Given …` with no stops at all (most lists
              from 2019): each comma's chunk is one record's given names and the
              next record's surname. The split is the last word (with its
@@ -347,6 +351,51 @@ def _marked(seg: str) -> tuple:
     return out, bad
 
 
+_MARK_RUN = re.compile(r"(?:(?<=[\s,a-zà-ɏ0-9)])|^)((?:CU|M|I)(?:\s*,?\s*(?:CU|M|I))*)\s+(?=[A-Z’'À-ÞĀĒĪŌŪ][\w’'\-]*\s*,)")
+
+
+def _address_records(seg: str, marked: bool) -> tuple:
+    """[(surname, given, [address fields], marks)], [why] for an address list printed without stops (3 December 2026,
+    card "civil-union celebrant lists without stops are unread"): `Surname, Given, 12 Some Street, TownSurname, Given,
+    …`. The old capture dropped each line break, so one record's town runs into the next record's surname with no
+    space: that glue is the record's end. In a marked list (2013 to 2015) the letters before each name (`CU`, `M`) are
+    the record's start instead. A record is its surname, its given names and at least one address field; the address
+    is private (hard limit 15); a record out of alphabetical order, or one that is not `Surname, Given, address`, is a
+    catch-log line, never a guess."""
+    starts = []      # (where the record's letters begin, where its surname begins, its letters)
+    if marked:
+        for m in _MARK_RUN.finditer(seg):
+            starts.append((m.start(1), m.end(), re.sub(r"[\s,]+", " ", m.group(1)).strip()))
+    else:
+        first = len(seg) - len(seg.lstrip(" ,;:"))
+        starts.append((first, first, None))
+        pos = 0
+        for chunk in seg.split(","):
+            points = glue_points(chunk)
+            if points and SURNAME.match(chunk[points[-1]:].strip()):
+                starts.append((pos + points[-1], pos + points[-1], None))
+            pos += len(chunk) + 1
+    fields = []
+    for k, (_, a, marks) in enumerate(starts):
+        b = starts[k + 1][0] if k + 1 < len(starts) else len(seg)
+        fields.append(([x for x in (_clean(x) for x in seg[a:b].split(",")) if x], marks))
+    keys = [_key(f[0]) if f else "" for f, _ in fields]
+    out, bad = [], []
+    for k, (f, marks) in enumerate(fields):
+        if len(f) < 3 or not SURNAME.match(f[0]) or not GIVEN.match(f[1]) or (len(f) < 4 and not _is_address(f[2:])):
+            bad.append(f"record {k + 1}: not `Surname, Given, address`")
+            continue
+        # the list is alphabetical, restarting where the print's columns do; a record out of order with the records
+        # on both sides of it was cut in the wrong place
+        if 0 < k < len(fields) - 1 and keys[k] < keys[k - 1] and keys[k] > keys[k + 1]:
+            bad.append(f"record {k + 1}: out of alphabetical order with both neighbours, so its start is in doubt")
+            continue
+        if len(f) > 6:      # a street, a suburb, a rural delivery and a town at most: more is the next record run on
+            bad.append(f"record {k + 1}: runs into the next with nothing between; the first name kept")
+        out.append((f[0], f[1], f[2:], marks))
+    return out, bad
+
+
 #: an organisation the vocabulary takes: printed in two records or more, of two words or more (a one-word
 #: organisation could be a given name)
 VOCABULARY_MIN_RECORDS, VOCABULARY_MIN_WORDS = 2, 2
@@ -442,9 +491,12 @@ def read(text: str, orgs: list = None) -> Reading:
         seg = text[legend.end():d.start() if d else len(text)]
         r.mode = "marked"
         if _located(seg):
-            # the 2015 list prints each address after the name: a town would be read as the next given names
-            r.unread.append(("list", "a marked list that prints addresses: the records cannot be told apart"))
-            return r
+            # 2013 to 2015 print each address after the name: the letters start each record (_address_records)
+            r.mode = "address"
+            recs, bad = _address_records(seg, marked=True)
+            r.records = [Record(i, s, g, address=", ".join(x), marks=m) for i, (s, g, x, m) in enumerate(recs, 1)]
+            r.unread += [tuple(b.split(": ", 1)) for b in bad]
+            return _no_action(r, text)
         recs, bad = _marked(seg)
         r.records = [Record(i, s, g, marks=m) for i, (s, g, m) in enumerate(recs, 1)]
         r.unread += [tuple(b.split(": ", 1)) if b.startswith("record ") else ("list", b) for b in bad]
@@ -473,7 +525,9 @@ def read(text: str, orgs: list = None) -> Reading:
         r.unread += [("record", "not a record: the text between two stops has no `Surname, Given` shape") for b in bad]
     elif located:
         r.mode = "address"
-        r.unread.append(("list", "an address list with no stops: the records cannot be told apart"))
+        recs, bad = _address_records(seg, marked=False)
+        r.records = [Record(i, s, g, address=", ".join(x)) for i, (s, g, x, _) in enumerate(recs, 1)]
+        r.unread += [tuple(b.split(": ", 1)) for b in bad]
     else:
         recs, bad = _chain(seg)
         r.mode = "chain"
