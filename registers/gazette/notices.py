@@ -15,6 +15,7 @@ copy the old classifier read is kept and the other is a catch-log line.
     number(notice)          (year, section code, number) or None
     family(code)            the family's label
     pick(lines)             (kept line, [(line, why)]) for one notice number
+    title_form(title)       its first two words, after a leading corrigendum / notice of (D2)
 """
 import re
 
@@ -43,6 +44,21 @@ def number(notice: str):
 
 def family(code: str) -> str:
     return FAMILY.get(code, "unknown section")
+
+
+_FORM_LEAD = re.compile(r"^(?:corrigendum|amendment|amending|erratum|notice|of|a|an|the|to|and|in|re)\b\s*")
+
+
+def title_form(title: str) -> str:
+    """A title's form: its first two words in lower case, letters only, after a leading corrigendum / notice of / the
+    (D2, 3 December 2026). 'Corrigendum—Notice of Intention to Take Land' → 'intention to'. '' for no words."""
+    s = " ".join(re.sub(r"[^a-z ]", " ", (title or "").lower()).split())
+    while True:
+        t = _FORM_LEAD.sub("", s, count=1)
+        if t == s:
+            break
+        s = t
+    return " ".join(s.split()[:2])
 
 
 def pick(lines: list) -> tuple:

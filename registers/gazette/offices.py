@@ -44,8 +44,9 @@ JP = "gazette-jp-list"
 MENTAL_HEALTH = "gazette-mental-health-director"
 RESERVE = "gazette-reserve-appointment"
 INTERVENTION = "gazette-board-intervention"
-PROFILES = (JUDICIAL, JP, MENTAL_HEALTH, RESERVE, INTERVENTION)
-READER = "registers.gazette.offices 3"
+CHANGE = "gazette-office-change"
+PROFILES = (JUDICIAL, JP, MENTAL_HEALTH, RESERVE, INTERVENTION, CHANGE)
+READER = "registers.gazette.offices 4"
 
 _CORR = r"^\s*(?:Corrigendum\W*)?"
 _JUDICIAL_TITLE = re.compile(
@@ -74,6 +75,8 @@ def family(code: str, title: str, text: str = "") -> str | None:
         return MENTAL_HEALTH
     if code == "go" and _INTERVENTION_TITLE.search(t) and not AP._TITLE.match(t):
         return INTERVENTION
+    if code in ("vr", "ps") and _CHANGE_TITLE.match(t) and not AP._TITLE.match(t):
+        return CHANGE
     if code == "ln" and (RESERVE_TITLE.search(t) or re.search(r"appoint", t, re.I) and _RESERVE_TEXT.search((text or "")[:3000])):
         return RESERVE
     return None
@@ -335,4 +338,92 @@ def intervention(title: str, text: str) -> Intervention:
         pass
     r.directed_by = LQ._clean(f"{s.group('who')}, {s.group('office')}")[:200] if s else None
     r.names_notices = sorted(set(m.group("n") for m in _NOTICE_NO.finditer(text)))
+    return r
+
+
+# --- offices that end or change: Ministers, the Executive Council, a seat in the House (3 December 2026) ----------------
+
+#: Arthur's gazette plan (docs/research/gazette-plan-2026-12-03.md, tranche A2): a term that ends is as much the record
+#: as the appointment that began it. Resignations of Ministers, Executive Councillors and Parliamentary Under-Secretaries,
+#: the Governor-General's revocations of Ministers' appointments, Members of the Executive Council appointed, and a seat
+#: in the House declared vacant. The profile is CHANGE, declared beside the others at the top.
+_CHANGE_TITLE = re.compile(
+    _CORR + r"(?:Resignations?\s+of\s+(?:(?:the|a|an)\s+)?(?:Ministers?|Executive\s+Councillors?|Parliamentary\s+Under[\s‑-]*Secretar|Associate\s+Ministers?|Prime\s+Minister)"
+    r"|Revocations?\s+of\s+(?:the\s+)?Appointments?\s*$|Members?\s+of\s+(?:the\s+)?Executive\s+Council\s+Appointed"
+    r"|Notice\s+of\s+Vacancy\s+in\s+(?:the\s+)?Seat)", re.I)
+_CHANGE_CLAUSE = re.compile(
+    r"(?P<resigned>accept(?:ed)?\s+the\s+resignations?(?:\s+from\s+the\s+Executive\s+Council)?\s+of)\s*:?"
+    r"|(?P<revoked>revoked\s+(?:the\s+following\s+)?appointments?(?:\s+of)?)\s*:?"
+    r"|(?P<appointed>pleased\s*to\s+appoint)\s*:?", re.I)
+_CHANGE_SPLIT = re.compile(r"\s*;\s*(?:and\s*)?|\n+|(?<=[a-z)])\.\s*(?=(?:The\s+)?(?:Right\s+)?Hon|Dr\b|Mr\b|Mrs\b|Ms\b|[A-Z][\w'’\-]+\s+[A-Z])"
+                           r"|\s+(?=The\s+(?:Right\s+)?Honourable\b)")
+_CHANGE_ITEM = re.compile(rf"^(?P<name>{AP._NAME}?)(?:\s*,\s*(?:[A-Z]{{2,5}}|M\.?P\.?)\.?)?\s*,?\s*(?:(?:from\s+)?the\s+[Oo]ffices?\s+of\s+(?P<role>.+?)"
+                          rf"|(?:be|to\s+be)\s+(?:an?\s+)?(?P<member>[Mm]embers?\s+of\s+the\s+Executive\s+Council.*?)"
+                          rf"|(?P<council>(?:from\s+)?the\s+Executive\s+Council))?\s*[.;,]?\s*$")
+#: a list's shared office at its end: "A; B; and C to be members of the Executive Council of New Zealand"
+_SHARED_ROLE = re.compile(r"\s*,?\s*(?:to\s+)?be\s+(?P<role>[Mm]embers\s+of\s+the\s+Executive\s+Council[^.;]*)\.?\s*$")
+_VACANT = re.compile(rf"notice\s*that\s+(?P<name>(?:{AP._HONORIFIC}\s+)*{AP._WORD}(?:\s+{AP._WORD}){{1,5}}?)"
+                     rf"(?:\s*,\s*[^,]{{1,60}},)?\s+(?:has\s+)?(?P<how>resigned|died|ceased|become|been)")
+_EFFECT = re.compile(rf"(?:with\s+effect\s+(?:from|on)|effective(?:\s+immediately)?\s+(?:on|from)?|took\s+effect\s+on)\s+"
+                     rf"(?:midnight\s+on\s+|the\s+close\s+of\s+)?(?:[A-Z][a-z]+,?\s+)?(?P<d>{LQ._DAY})")
+
+
+@dataclass
+class Change:
+    action: str = None            # resigned | revoked | appointed | seat vacant
+    body: str = None
+    effective_on: str = None
+    dated_on: str = None
+    corrigendum: bool = False
+    people: list = field(default_factory=list)      # (ordinal, name, role)
+    unread: list = field(default_factory=list)
+    private: list = field(default_factory=list)
+
+
+def office_change(title: str, text: str) -> Change:
+    """The people whose Ministerial, Executive Council or parliamentary office a notice ends or begins, each with the
+    office as printed; an item the reader cannot take as a name is a catch-log line, never a guess."""
+    t = title or ""
+    text = AP.unglue(text or "")
+    r = Change(corrigendum=bool(LQ._CORRIGENDUM.match(t)))
+    d = LQ._DATED.search(text)
+    r.dated_on = LQ._date(d.group("d")) if d else None
+    e = _EFFECT.search(text)
+    r.effective_on = LQ._date(e.group("d")) if e else None
+    if re.search(r"vacan", t, re.I):
+        r.action, r.body = "seat vacant", "House of Representatives"
+        m = _VACANT.search(text)
+        bare = m and re.sub(rf"^(?:{AP._HONORIFIC}\s+)+", "", m.group("name"))
+        if m and bare and not AP._NOT_PERSON.search(bare) and len(bare.split()) >= 2:
+            how = m.group("how").lower()
+            r.people.append((1, LQ._clean(m.group("name")),
+                             "Member of Parliament" + {"resigned": ": resigned", "died": ": died"}.get(how, "")))
+        else:
+            r.unread.append(("member", "no member whose seat is vacant the reader can take"))
+        return r
+    c = _CHANGE_CLAUSE.search(text)
+    if not c:
+        r.unread.append(("clause", "no resignation, revocation or appointment clause the reader can find"))
+        return r
+    r.action = "resigned" if c.group("resigned") else "revoked" if c.group("revoked") else "appointed"
+    member = bool(re.search(r"Executive\s+Council", t + " " + c.group(0), re.I))
+    r.body = "Executive Council" if member else "the Ministry"
+    end = re.search(r"\bDated\b|\bwhich\s+took\s+effect\b|\bwith\s+effect\b", text[c.end():])
+    span = text[c.end():c.end() + end.start() if end else len(text)]
+    shared = _SHARED_ROLE.search(span)
+    if shared:
+        span = span[:shared.start()]
+    items = [x for x in _CHANGE_SPLIT.split(span) if x and x.strip(" .;,:")]
+    for i, item in enumerate(items, start=1):
+        m = _CHANGE_ITEM.match(LQ._clean(item))
+        bare = m and re.sub(rf"^(?:{AP._HONORIFIC}\s+)+", "", m.group("name"))
+        if not m or not bare or AP._NOT_PERSON.search(bare) or not 2 <= len(bare.split()) <= 6 or re.search(r"\d", bare):
+            r.unread.append((f"item {i}", "an item the reader cannot take as a name and an office"))
+            r.private.append((f"item {i}", "an item not taken", LQ._clean(item)))
+            continue
+        role = (LQ._clean(m.group("role") or m.group("member") or (shared.group("role") if shared else "") or "")
+                or ("Member of the Executive Council" if member or m.group("council") else None))
+        r.people.append((len(r.people) + 1, LQ._clean(m.group("name")), role[:300] if role else None))
+    if not r.people and not r.unread:
+        r.unread.append(("people", "the notice names no one the reader can take"))
     return r

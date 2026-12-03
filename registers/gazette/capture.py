@@ -223,6 +223,66 @@ def lines_of_page(data: bytes, sha: str) -> list:
     return out
 
 
+#: The provider's copy of the notices DigitalNZ lacks (ruling 194, 3 December 2026; ask estate-gazette-gaps@2026-12-03):
+#: the pull (support.mcpsource, qv4-mcp-pull) lands each record whole; the lane reads them here. Until the corpus lands
+#: there are no arrivals and nothing changes.
+PROVIDER_CORPUS = "estate-gazette"
+PROVIDER_NOTE = "read from the document provider's capture of the Gazette's own notice (estate-gazette)"
+_BARE_ID = re.compile(r"^\d{4}-[a-z]{2}\d+$")
+
+
+def line_of_record(rec: dict, sha: str):
+    """(an export-shaped line, None) for a record that holds a notice; (None, notice) for a number the provider answers
+    as never published; (None, None) for anything else (an issue PDF's own record: its notices come as records)."""
+    if isinstance(rec.get("page_fields"), dict):       # the provider's labelled fields, under the record's own
+        rec = {**{k.lower().replace(" ", "_"): v for k, v in rec["page_fields"].items()}, **rec}
+    nid = None
+    for k in ("notice_id", "notice_number", "notice", "id"):
+        v = str(rec.get(k) or "").strip().lower()
+        if _BARE_ID.match(v):
+            nid = v
+            break
+    if not nid:
+        m = _ID_IN_URL.search(rec.get("url") or "")
+        nid = m.group(1).lower() if m else None
+    if not nid:
+        return None, None
+    kind = str(rec.get("kind") or rec.get("type") or "").lower()
+    if "not published" in kind or "never published" in kind or "withdrawn" in kind:
+        return None, nid
+    text = rec.get("text") or rec.get("body_text") or rec.get("fulltext") or ""
+    if not text.strip():
+        return None, None
+    day = str(rec.get("published_on") or rec.get("published_at") or rec.get("date") or "")[:10] or None
+    return ({"notice": nid, "article": f"{PROVIDER_CORPUS}:{rec.get('id') or nid}", "old_article": None, "old_type": None,
+             "url": f"https://gazette.govt.nz/notice/id/{nid}", "title": " ".join(html.unescape(rec.get("title") or nid).split()),
+             "published_on": day, "posted_on": day, "text": " ".join(text.split()),
+             "_document": sha, "_note": PROVIDER_NOTE, "_provider": True}, None)
+
+
+def provider_lines(conn) -> tuple:
+    """([lines], {notice numbers answered as never published}) from every landed record of the provider's corpus;
+    a record's newest landing is its current one."""
+    from support.mcpsource import reads
+    lines, answered, seen = [], set(), set()
+    if conn.execute("SELECT to_regclass(%s)", (f"{reads.SCHEMA}.arrivals",)).fetchone()[0] is None:
+        return lines, answered                        # a database the pull has never run in
+    for corpus, seq, sha, url, at, _, _ in reversed(reads.arrivals(conn, [PROVIDER_CORPUS])):
+        if sha in seen:
+            continue
+        seen.add(sha)
+        try:
+            rec = json.loads(read_bytes(sha).decode("utf-8"))
+        except (OSError, ValueError, LookupError):
+            continue
+        line, never = line_of_record(rec, sha)
+        if line:
+            lines.append(line)
+        elif never:
+            answered.add(never)
+    return lines, answered
+
+
 def export_notice_ids(sha: str = None) -> set:
     """The notice numbers the pinned export holds, read from its lines without parsing them."""
     out = set()
