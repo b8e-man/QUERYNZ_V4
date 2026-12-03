@@ -173,6 +173,12 @@ def newest(conn) -> dict:
     return got[0] if got else {"meeting": None, "minutes": None}
 
 
+def empty(conn, since=None, until=None, f=None) -> str:
+    n = newest(conn)
+    return (f"No meeting in this window. The newest meeting held is of {n.get('meeting') or 'none'}, the newest "
+            f"minutes read of {n.get('minutes') or 'none'}.")
+
+
 def councils_choice(conn) -> list:
     return [(r["council"], r["council"]) for r in
             db.rows(conn, "select distinct council from pub.council_meetings where council <> '' order by council")]
@@ -195,4 +201,4 @@ DOMAIN = Domain(
     key="councils", label="Councils", date_column="council_meetings.meeting_date",
     stories=stories,
     filters=(Filter("council", "Council", "choice", councils_choice), Filter("kind", "Kind of meeting", "choice", kinds_choice)),
-    limits=LIMITS, sections=())
+    limits=LIMITS, sections=(), empty=empty)

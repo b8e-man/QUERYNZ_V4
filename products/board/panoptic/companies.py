@@ -261,4 +261,4 @@ EVENTS = ((DIRECTOR, "New directors"), (LIQUIDATION, "Liquidations"), (INSOLVENC
 
 DOMAIN = Domain(key="companies", label="Companies", date_column=DATE_COLUMN, stories=stories,
                 filters=(Filter("event", "Event", "choice", lambda conn: list(EVENTS)),),
-                limits=LIMITS, sections=tuple(SECTIONS.values()))
+                limits=LIMITS, sections=tuple(SECTIONS.values()), common=("name", "q"))

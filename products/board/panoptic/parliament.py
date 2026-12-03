@@ -320,6 +320,13 @@ def newest(conn) -> dict:
     return got[0] if got else {"sitting": None, "written": None}
 
 
+def empty(conn, since=None, until=None, f=None) -> str:
+    n = newest(conn)
+    return (f"Nothing in this window. The newest sitting day held is {n.get('sitting') or 'none'} and the newest "
+            f"written question {n.get('written') or 'none'}: the new Parliament's sittings are asked of the provider "
+            "(estate-parliament-since-election@2026-12-04).")
+
+
 def members_choice(conn) -> list:
     """The members holding a seat (no end on the roll), by name; the value is the roll's name key."""
     rows = db.rows(conn, "select distinct name_key, display_name, party from pub.members "
@@ -351,4 +358,4 @@ DOMAIN = Domain(
     stories=stories,
     filters=(Filter("member", "Member", "choice", members_choice), Filter("party", "Party", "choice", parties_choice),
              Filter("kind", "Kind of business", "choice", kinds_choice)),
-    limits=LIMITS, sections=tuple(label for _, label in KINDS))
+    limits=LIMITS, sections=tuple(label for _, label in KINDS), empty=empty)

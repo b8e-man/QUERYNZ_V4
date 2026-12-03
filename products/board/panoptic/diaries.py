@@ -173,4 +173,4 @@ def ministers(conn) -> list[tuple[str, str]]:
 
 DOMAIN = Domain(key="diaries", label="Ministers' diaries", date_column=DATE_COLUMN, stories=stories,
                 filters=(Filter("minister", "Minister", "choice", ministers), Filter("portfolio", "Portfolio", "text")),
-                limits=LIMITS)
+                limits=LIMITS, empty=empty, common=("name", "q"))
