@@ -32,6 +32,11 @@ recorded in `links.measurements`. None had ever been run.
    time-aware rule confirmed (sole, one live of several) and left near by
    outcome, and the rows by how many bodies carry the name (the queue
    item's figures: exactly one body; several with one live on the date).
+15. Ruling 196: the dated office rows `office-holder-on-the-date@1`
+   resolved, by view; the conflict watch's three counts (several ministers
+   list the portfolio; the written questions or the Gazette name another
+   holder; no diary release for the month), each a row left unresolved;
+   ten resolutions named.
 """
 from __future__ import annotations
 
@@ -641,11 +646,42 @@ def m14_charity_officers(conn, s: str = "links", sample: int = 20, seed: str = "
     return out
 
 
+def m15_ruling_196(conn, s: str, sample: int = 10) -> dict:
+    """Ruling 196: `office-holder-on-the-date@1` and its conflict watch. The dated office rows resolved to a holder, by
+    view; each of the three conflicts counted (several ministers list the portfolio; another source names another
+    holder, by source; no diary release for the month), every conflict a row left unresolved; and `sample` resolutions
+    named (office, date, holder, the release), the rows chosen by a hash of the ref so the same build shows the same ten."""
+    resolved = conn.execute(f"""
+        SELECT r.view, count(*) FROM {s}.links l JOIN {s}.rows r ON r.ref IN (l.row_a, l.row_b) AND r.kind = 'office'
+        WHERE l.rule = %s GROUP BY 1 ORDER BY 1""", (rules.RULE_OFFICE_HOLDER,)).fetchall()
+    conflicts = conn.execute(f"""SELECT conflict, coalesce(other_source, ''), count(DISTINCT ref) FROM {s}.holder_conflicts
+                                 GROUP BY 1, 2 ORDER BY 1, 2""").fetchall()
+    rows_in_conflict = conn.execute(f"SELECT count(DISTINCT ref) FROM {s}.holder_conflicts").fetchone()[0]
+    both = conn.execute(f"""SELECT count(*) FROM {s}.links l WHERE l.rule = %s AND EXISTS (SELECT 1 FROM {s}.holder_conflicts c
+                            WHERE c.ref IN (l.row_a, l.row_b))""", (rules.RULE_OFFICE_HOLDER,)).fetchone()[0]
+    picks = conn.execute(f"""
+        SELECT l.evidence->>'office', l.evidence->>'day', l.evidence->>'holder', l.evidence->'release'->>'file_name',
+               l.evidence->'release'->>'month', r.view
+        FROM {s}.links l JOIN {s}.rows r ON r.ref IN (l.row_a, l.row_b) AND r.kind = 'office'
+        WHERE l.rule = %s ORDER BY md5(r.ref) LIMIT %s""", (rules.RULE_OFFICE_HOLDER, sample)).fetchall()
+    out = {"resolved_by_view": {v: int(n) for v, n in resolved}, "resolved": sum(int(n) for _, n in resolved),
+           "conflicts": {}, "rows_in_conflict": int(rows_in_conflict), "resolved_rows_also_in_conflict": int(both),
+           "samples": [{"office": o, "date": d, "holder": h, "release": f, "release_month": m, "view": v} for o, d, h, f, m, v in picks],
+           "note": "a conflict never resolves a row (ruling 196); the conflicting rows with both holders: pub.office_holder_conflicts"}
+    for kind, src, n in conflicts:
+        if src:
+            out["conflicts"].setdefault(kind, {})[src] = int(n)
+        else:
+            out["conflicts"][kind] = int(n)
+    return out
+
+
 MEASURES = (("1 name repeats", m1_name_repeats), ("2 shared addresses", m2_shared_addresses), ("3 rule error", m3_rule_error),
             ("4 rule reach", m4_rule_reach), ("5 company names", m5_company_names), ("6 group shape", m6_groups),
             ("7 ruling 106", m7_ruling_106), ("8 ruling 107", m8_ruling_107), ("9 ruling 109", m9_ruling_109),
             ("10 ruling 114", m10_ruling_114), ("11 ruling 116", m11_ruling_116), ("12 ruling 125", m12_ruling_125),
-            ("13 declared bodies", m13_declared_bodies), ("14 charity officers", m14_charity_officers))
+            ("13 declared bodies", m13_declared_bodies), ("14 charity officers", m14_charity_officers),
+            ("15 ruling 196", m15_ruling_196))
 
 
 def run(conn, s: str, log=print, only: str = None) -> dict:

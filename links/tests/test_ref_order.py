@@ -70,6 +70,7 @@ PUB_STUBS = {
     "mp_interests": "key text, text text",
     "party_return_donors": "key text, party text, year int",
     "disclosures": "key text, party text, given_on date",
+    "minister_diary_releases": "key text, minister text, portfolios text[], first_on date, last_on date, file_name text, document text, month text, months int",
 }
 
 
