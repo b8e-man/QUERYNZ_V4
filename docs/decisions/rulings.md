@@ -1666,3 +1666,11 @@ that depend on it): "this is too much lets just move ahead with collection". The
 
 191. Arthur, 1 December, asked whether the change search should put the changed companies at the front of the register lookups
 and have them asked again: "yes". Same pace and limits.
+
+192. Arthur, 3 December, on the failover plan's three questions (node1's key admitted at the provider's server so its tunnel runs on node1 too; he runs the root script for node1's network mounts once written; when the two-way services drill runs): "all yesses. let's schedule for tomorrow." The drill and the mounts are set for 4 December.
+
+193. Arthur, 3 December, on the companies plan: asking the register for past roles faster (every 2.5 s): "no". Asking it once for each liquidated company's filing history (about 5,100 calls, at the existing pace and hours): "yes".
+
+194. Arthur, 3 December, on the Gazette plan: the provider may fetch the 3,955 notices missing by the Gazette's own numbering (the 2 November "DigitalNZ only" word is lifted for this): "yes". A challenge stays a failed read.
+
+195. Arthur, 3 December, on the grants plan: the reader takes grants from every year, not from 2017 (ruling 71 was one template's window): "yes". Kānoa's files, licensed non-commercial: land them and hold them unread: "yes".
