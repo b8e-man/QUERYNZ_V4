@@ -91,9 +91,6 @@ REGISTER: tuple = (
           ("judgment-address-title@1", "judgment-address-judgment@1", "judgment-address-insolvency@1",
            "judgment-address-office@1"),
           "ruling 3 widened: as the identifiers' address, tied by the detail's own `person`"),
-    # courts tranche 7 (3 December 2026): a Waitangi report's district inquiry (courts.documents.inquiry, 43 of 105 reports)
-    Entry("courts-waitangi-report", "inquiry", "inquiry", "measure owed", (), "not measured: 43 of 105 reports name a district",
-          "whether a Waitangi report is joined to the Tribunal's other reports and record documents of the same district inquiry"),
     Entry("courts-*", "identifiers", "po_box", "measure owed", (), "measured: links/measurements.md §15",
           "whether a PO Box a judgment prints is matched to a company's address (5 match an office's box number); "
           "read privately through pub_private.court_identifiers"),

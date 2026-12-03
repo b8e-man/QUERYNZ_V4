@@ -493,6 +493,9 @@ def kind_of(v: "View", r: dict) -> str:
 
 
 NOT_READ = {
+    "company_files": "the companies lane's list of the monthly files it read and their counts: the lane's audit, no party",
+    "company_history_coverage": "one row of counts, how far the register's past-roles answers reach: the board's light reads it",
+    "company_share_allocations": "a company's share allocations counted by entity_key: figures on a company already read, names nobody",
     "news_read": "each read news article's outcome and counts; its people are tied through links.news (news_ties), not read here",
     "news_read_items": "every gated item of a news reading, kept or dropped: the reader's audit, not a register's rows",
     "news_read_text": "a read news article's text, for the name pass (links.sightings, lane news): a document, not rows",
