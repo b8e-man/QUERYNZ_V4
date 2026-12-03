@@ -45,7 +45,7 @@ MENTAL_HEALTH = "gazette-mental-health-director"
 RESERVE = "gazette-reserve-appointment"
 INTERVENTION = "gazette-board-intervention"
 PROFILES = (JUDICIAL, JP, MENTAL_HEALTH, RESERVE, INTERVENTION)
-READER = "registers.gazette.offices 2"
+READER = "registers.gazette.offices 3"
 
 _CORR = r"^\s*(?:Corrigendum\W*)?"
 _JUDICIAL_TITLE = re.compile(
@@ -157,7 +157,7 @@ def jp_list(title: str, text: str) -> JpReading:
     k = (m.group("kind") or "").lower() if m else ""
     r = JpReading(kind="appointed" if k.startswith("appointed") else "retired" if "retired" in k else "resigned",
                   corrigendum=bool(LQ._CORRIGENDUM.match(title or "")))
-    text = text or ""
+    text = AP.unglue(text or "")     # the old capture joined each line to the next with nothing between (3 December 2026)
     d = LQ._DATED.search(text)
     r.dated_on = LQ._date(d.group("d")) if d else None
     sec = _JP_ACT.search(text)

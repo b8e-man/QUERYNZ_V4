@@ -97,6 +97,9 @@ def test_a_jp_list_puts_each_name_and_its_town_on_the_row_and_keeps_the_rest_of_
     assert run.kind == "resigned" and run.people == [] and \
         [w for _, w in run.unread] == ["names run together with no separator: which town is whose cannot be told"]
     assert [k for _, k, _ in run.private] == ["an entry not taken"], "an entry not taken is kept whole"
+    # the old capture's dropped line break between two entries is a separator (3 December 2026)
+    glued = O.jp_list("Justices of the Peace Resignations", JP_RUN.replace("Exampleton Bob", "ExampletonBob"))
+    assert glued.people == [(1, "Ann Bea Example", "Exampleton"), (2, "Bob Sample", "Testburgh")] and glued.unread == []
 
 
 def test_a_town_is_kept_only_when_it_is_no_street():
