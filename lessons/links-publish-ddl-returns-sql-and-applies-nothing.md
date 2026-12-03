@@ -1,4 +1,4 @@
-`links.publish_ddl()` returns the views' SQL and runs nothing; a new view in links/publish.sql reaches `pub` only when that SQL is executed as the owner, so check `pub.<view>` exists after a release, never assume the build or the call published it.
+`links.publish_ddl()` only returns the views' SQL; a new links view reaches `pub` when that SQL runs as the owner, so after a release read `pub.<view>` back through `bin/q`.
 area: links, publish, views, release
 paid-for-by: 2026-12-03, integrator-365efcb (pub.office_holder_conflicts, ruling 196)
 
