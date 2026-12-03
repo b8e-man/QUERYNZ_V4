@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SCHEMA = "companies"
 PRIVATE = "companies_private"
 TABLES = ("entities", "entity_states", "directors", "shareholders", "registered_offices", "insolvencies", "villages",
-          "files", "set_aside")
+          "files", "monthly_files", "set_aside")
 PRIVATE_TABLES = ("residential_addresses", "package_addresses", "gst_numbers")
 _CITE = ("document", "page", "place", "read_from", "reader", "profile", "profile_version", "loaded_at")
 COLUMNS = {
@@ -35,8 +35,8 @@ COLUMNS = {
                   "full_name", "role_type", "appointed_on", "ended_on", "in_latest", "first_file", "last_file",
                   "suppressed", "old_id", "source_note") + _CITE,
     "shareholders": ("key", "entity_key", "nzbn", "company_number", "shareholder_type", "name", "holder_nzbn",
-                     "shares", "allocation_status", "in_latest", "first_file", "last_file", "suppressed", "old_id",
-                     "source_note") + _CITE,
+                     "shares", "allocation_status", "parcel", "assignment", "started_on", "extensive", "in_latest",
+                     "first_file", "last_file", "suppressed", "old_id", "source_note") + _CITE,
     "registered_offices": ("key", "entity_key", "register", "started_on", "care_of", "line_1", "line_2", "line_3",
                            "line_4", "postcode", "country", "in_latest", "last_file", "source_note") + _CITE,
     # the package-only files (monthly.py, 2 November 2026)
@@ -104,8 +104,10 @@ def build(conn, schema: str, exports: list, aside: list, only=None, shared: bool
     _copy(conn, table(schema, "set_aside", shared), ("item", "stage", "reason", "count"),
           [(i, "capture", w, 1) for i, w in aside])
     counts, entities = {"not_held": len(aside)}, None
+    in_file = {}            # (part, file) -> the rows the file lists
     for part, sha, name in sorted(exports, key=lambda e: capture.PARTS.index(e[0])):
         res = read.read(part, read_bytes(sha), sha, only=only, entities=entities, package=pkgs or None)
+        in_file.update({(part, k[3:]): v for k, v in res.counts.items() if k.startswith("in ")})
         if part == "entities":
             entities = {r["key"] for r in res.rows["entities"]}
         for t in read.TABLE_OF[part]:
@@ -118,6 +120,7 @@ def build(conn, schema: str, exports: list, aside: list, only=None, shared: bool
         counts.update({f"{part}.{k}" if k in ("lines", "set_aside", "set_aside_lines", "no_entity") else k: v
                        for k, v in res.counts.items()})
         del res
+    monthly_files(conn, schema, shared, exports, pkgs, in_file)
     if pkgs:
         pkg = pkgs[-1]
         # the files only the package carries: a company's insolvency appointments, a village's operator and supervisor
@@ -149,6 +152,34 @@ def build(conn, schema: str, exports: list, aside: list, only=None, shared: bool
         counts["villages.operator_joined"] = conn.execute(
             f"SELECT count(*) FROM {table(schema, 'villages', shared)} WHERE operator_key IS NOT NULL").fetchone()[0]
     return counts
+
+
+EXPORT_CUT_BASIS = "not stated: the latest registration day the file holds (the old estate's export)"
+PACKAGE_CUT_BASIS = "the date its CSVs carry"
+
+
+def monthly_files(conn, schema: str, shared: bool, exports: list, pkgs: list, in_file: dict) -> None:
+    """One row per monthly file read (`monthly_files`): the export's two, then each package. A file's cut is the package's
+    own date; for an export file, the latest registration day among the companies first listed in it (every company
+    of the first file, and the new ones of the second)."""
+    ent = table(schema, "entities", shared)
+    doc = {part: sha for part, sha, _ in exports}
+    rows = []
+    for label in capture.FILES:
+        if not any(f == label for _, f in in_file):
+            continue
+        cut = conn.execute(f"SELECT max(registered_on) FROM {ent} WHERE register = 'companies' AND first_file = %s",
+                           (label,)).fetchone()[0]
+        rows.append((label, capture.EXPORTS["entities"][0], doc.get("entities") or capture.EXPORTS["entities"][1], cut,
+                     EXPORT_CUT_BASIS, None))
+    for label, _, sha in pkgs:
+        name, _, received, cut = monthly.PACKAGES[label]
+        rows.append((label, name, sha, cut, PACKAGE_CUT_BASIS, received))
+    for label, name, sha, cut, basis, received in rows:
+        conn.execute(f"INSERT INTO {table(schema, 'monthly_files', shared)} (file, package, document, cut, cut_basis, "
+                     f"received_at, entities, directors, shareholders) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                     (label, name, sha, cut, basis, received, in_file.get(("entities", label)),
+                      in_file.get(("directors", label)), in_file.get(("shareholders", label))))
 
 
 def _counted(counts: dict, key: str, rows):

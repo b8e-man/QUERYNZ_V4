@@ -22,3 +22,11 @@ plan names; the old estate's bulk history tables and its "was director of"
 claims may hold more, to be measured before relying on them. When a view
 publishes past roles with their end dates, set `HISTORY = True` there (a
 fix in the template's folder) and its tests already cover the clears.
+
+3 December 2026 (companies plan): the route is the interface's answers (`pub.company_lookup_roles`, ended roles with
+the register's dates). Measured: 82,604 companies answered, 130,354 ended roles; 17,952 of 756,196 registered
+companies (2.4%). The backfill makes about 10,000 calls a day: registered companies about 15 February 2027, every
+removed company about 28 May 2027 (tier 4, removed before 2019, added in this branch). The old estate's history
+tables add nothing older (two loads, July and August 2026). The board's companies light now counts this
+(`pub.company_history_coverage`, orange until done) and `check.history_failed` fails if the backfill stalls. The
+template should judge past roles per company (answered or not) rather than one switch (plan tranche I).

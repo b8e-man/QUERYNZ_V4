@@ -79,7 +79,7 @@ PROPOSED = os.path.join(HERE, "profile-proposed.jsonl")
 SOURCE = "companies"
 API_NOTE = "the NZBN register's entity detail, as it answered"
 PROFILE = "nzbn-entity-detail-any-kind"
-READER = "registers.companies.monitor 10"
+READER = "registers.companies.monitor 13"
 JOB = "qv4-companies-monitor"
 HISTORY_JOB = "qv4-companies-history"
 NZ = ZoneInfo("Pacific/Auckland")
@@ -109,7 +109,9 @@ HISTORY_NO_ANSWER_RUN = 3
 #: the order the backfill asks in (`companies.history_wanted.rank`): every registered company first (ruling 187,
 #: 1 December 2026: directors' addresses as the register has them now); then a removed company the Gazette names in a liquidation
 #: notice, newest removal first (how a company ended, and who ran it, is what a director-history check asks); then
-#: every other removed company removed since 2019, newest first; nothing is asked twice
+#: every other removed company removed since 2019, newest first; then every removed company before 2019, newest first
+#: (3 December 2026, docs/research/companies-plan-2026-12-03.md: 719,000 removed companies were in no tier, so their
+#: directors were never to be held; the same pace and limits, after everything else); nothing is asked twice
 HISTORY_TIERS = (
     ("a registered company, for its earlier directors",
      "SELECT e.nzbn, e.registered_on FROM {e} e WHERE e.status <> 'Removed' AND e.nzbn IS NOT NULL "
@@ -121,6 +123,10 @@ HISTORY_TIERS = (
      "SELECT e.nzbn, e.removed_on FROM {e} e WHERE e.status = 'Removed' AND e.nzbn IS NOT NULL "
      "AND e.entity_type IN ('LTD', 'UNLTD', 'COOP', 'ASIC', 'NON_ASIC') AND e.removed_on >= DATE '2019-01-01' "
      "ORDER BY e.removed_on DESC, e.nzbn"),
+    ("a removed company, removed before 2019",
+     "SELECT e.nzbn, e.removed_on FROM {e} e WHERE e.status = 'Removed' AND e.nzbn IS NOT NULL "
+     "AND e.entity_type IN ('LTD', 'UNLTD', 'COOP', 'ASIC', 'NON_ASIC') "
+     "AND (e.removed_on < DATE '2019-01-01' OR e.removed_on IS NULL) ORDER BY e.removed_on DESC NULLS LAST, e.nzbn"),
 )
 HISTORY_DDL = """
 CREATE TABLE IF NOT EXISTS {t} (

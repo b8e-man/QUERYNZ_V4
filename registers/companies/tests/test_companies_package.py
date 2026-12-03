@@ -174,6 +174,81 @@ def test_more_package_rows_than_the_file_s_lines_does_not_reconcile(monkeypatch)
         _read("directors", [], _runs("directors", 0, 0), z)
 
 
+# ── a holding's allocation, filing day and type (3 December 2026) ───────────────────────────────────────────────
+
+NOV = "companies-2026-11"
+
+
+def _holder(name, kind, start, parcel, assignment, shares, ext="N"):
+    return (f"9429000000001,EXAMPLE LIMITED,{name},{kind},{start},active,{parcel},{assignment},{shares},{ext},,,"
+            f"9 Invented Lane,Nowhere,,,0000,NEW ZEALAND")
+
+
+def test_a_holding_carries_its_allocation_its_filing_day_and_the_extensive_mark_from_the_package():
+    sh = {"t": "shareholder", "nzbn": "9429000000001", "number": "1", "shareholder_type": "individual",
+          "full_name": "Ann Able", "shareholder_entity_name": None, "shareholder_nzbn": None,
+          "allocation_type": "active", "suppressed": False, "old_id": "x", "shares": "100", "files": [AUG],
+          "last_file": AUG}
+    gone = {**sh, "full_name": "Old Holder", "files": [JUL]}
+    z = _zip({"companies_shareholder.csv": [_holder("Ann Able", "Shareholder Individual", "03/04/2015", 7, 1, 100, "Y")]})
+    r = _read("shareholders", [sh, gone], _runs("shareholders", 1, 1), z)
+    by = {x["filed"]["name"]: x["filed"] for x in r.rows["shareholders"]}
+    ann = by["Ann Able"]
+    assert (ann["parcel"], ann["assignment"], ann["started_on"], ann["extensive"]) == ("7", "1", "2015-04-03", True)
+    old = by["Old Holder"]          # a row only the export lists keeps no allocation
+    assert (old["parcel"], old["started_on"], old["extensive"], old["in_latest"]) == (None, None, None, False)
+
+
+def test_the_same_holder_shares_and_status_in_two_allocations_are_two_rows_and_the_first_keeps_its_key():
+    sh = {"t": "shareholder", "nzbn": "9429000000001", "number": "1", "shareholder_type": "individual",
+          "full_name": "Ann Able", "shareholder_entity_name": None, "shareholder_nzbn": None,
+          "allocation_type": "active", "suppressed": False, "old_id": "x", "shares": "50", "files": [AUG],
+          "last_file": AUG}
+    before = _read("shareholders", [sh], _runs("shareholders", 0, 1), _zip({}))
+    (plain,) = before.rows["shareholders"]
+    lines = [_holder("Ann Able", "Shareholder Individual", "01/01/2020", 12, 1, 50),     # listed first, sorts second
+             _holder("Ann Able", "Shareholder Individual", "01/01/2019", 3, 1, 50)]
+    r = _read("shareholders", [sh], _runs("shareholders", 0, 1), _zip({"companies_shareholder.csv": lines}))
+    rows = {x["filed"]["parcel"]: x for x in r.rows["shareholders"]}
+    assert set(rows) == {"3", "12"}
+    assert rows["3"]["key"] == plain["key"]                     # the export's row, by the allocation that sorts first
+    assert rows["12"]["key"] != plain["key"] and rows["12"]["filed"]["first_file"] == OCT
+    assert rows["3"]["filed"]["first_file"] == AUG
+    assert not [w for _, _, w, _ in r.set_aside if "repeats" in w]       # nothing folded
+    # the same again, the lines in the other order: the same keys
+    r2 = _read("shareholders", [sh], _runs("shareholders", 0, 1), _zip({"companies_shareholder.csv": lines[::-1]}))
+    assert {x["key"] for x in r2.rows["shareholders"]} == {x["key"] for x in r.rows["shareholders"]}
+
+
+def test_a_second_allocation_keeps_its_key_when_a_later_package_is_laid_over():
+    lines = [_holder("Ann Able", "Shareholder Individual", "01/01/2020", 12, 1, 50),
+             _holder("Ann Able", "Shareholder Individual", "01/01/2019", 3, 1, 50)]
+    z = _zip({"companies_shareholder.csv": lines})
+    one = read.read("shareholders", _export("shareholders", [], _runs("shareholders", 0, 0)), SHA,
+                    package=(OCT, z, PSHA))
+    two = read.read("shareholders", _export("shareholders", [], _runs("shareholders", 0, 0)), SHA,
+                    package=[(OCT, z, PSHA), (NOV, z, "2" * 64)])
+    assert {x["key"] for x in one.rows["shareholders"]} == {x["key"] for x in two.rows["shareholders"]}
+    assert all(x["filed"]["first_file"] == OCT and x["filed"]["last_file"] == NOV for x in two.rows["shareholders"])
+
+
+def test_a_shareholder_other_is_a_body_not_a_person_and_an_earlier_individual_reading_is_corrected():
+    sh = {"t": "shareholder", "nzbn": "9429000000001", "number": "1", "shareholder_type": "individual",
+          "full_name": "EXAMPLE FAMILY TRUST", "shareholder_entity_name": None, "shareholder_nzbn": None,
+          "allocation_type": "active", "suppressed": False, "old_id": "x", "shares": "10", "files": [AUG],
+          "last_file": AUG}
+    z = _zip({"companies_shareholder.csv": [
+        _holder("EXAMPLE FAMILY TRUST", "Shareholder Other", "01/01/2018", 1, 1, 10),
+        _holder("OVERSEAS HOLDINGS PTY", "Shareholder Other", "01/01/2018", 2, 1, 90)]})
+    r = _read("shareholders", [sh], _runs("shareholders", 0, 1), z)
+    by = {x["filed"]["name"]: x for x in r.rows["shareholders"]}
+    trust, overseas = by["EXAMPLE FAMILY TRUST"], by["OVERSEAS HOLDINGS PTY"]
+    assert trust["filed"]["shareholder_type"] == overseas["filed"]["shareholder_type"] == "other"
+    assert trust["filed"]["first_file"] == AUG                  # the same holding, its type corrected
+    assert "Invented" not in json.dumps(r.rows, default=str)
+    assert monthly.SH_TYPES["shareholder other"] == "other"
+
+
 # ── the package-only files: insolvency appointments and the villages' operators (2 November 2026) ──────────────
 
 def _pkg(files):

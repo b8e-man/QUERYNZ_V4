@@ -28,7 +28,12 @@ the same way:
                  role it adds is a DIRECTOR, unsuppressed, as the old loader
                  read the same CSV, and a role it repeats keeps the export's
                  mark
-  shareholders   one holding per company, holder's name, shares and status
+  shareholders   one holding per company, holder's name, shares and status;
+                 a second line of the same in another allocation (parcel
+                 and assignment, the file's own identifier of a line) is a
+                 holding of its own, its allocation in its key. A package
+                 line gives its row the allocation, the day filed and the
+                 extensive-shareholding mark (HOLDING_FIELDS)
   addresses      a registered office by its body, start and lines. Every other
                  address the package carries (a shareholder's, a retirement
                  village's statutory supervisor's, registered office's,
@@ -91,9 +96,18 @@ UNREAD = {
 }
 NOTE = "read from the Companies Office's monthly package"
 
-#: the old loader's shareholder types (nzbn_canonical importers/shareholders.py), so a holding reads the same either way
+#: the old loader's shareholder types (nzbn_canonical importers/shareholders.py), so a holding reads the same either way;
+#: but "Shareholder Other" (412 lines of November 2026: overseas companies, trusts, estates, councils, societies, each
+#: filed with an address as a company holder is) is a body that is not a New Zealand company, `other`, never a person
+#: (the old loader read it as an individual; 3 December 2026)
 SH_TYPES = {"individual": "individual", "shareholder": "individual", "shareholder individual": "individual",
-            "shareholder company": "company", "company": "company"}
+            "shareholder company": "company", "company": "company", "shareholder other": "other", "other": "other"}
+#: the holding's own fields only a package carries (the export's old tables kept none of them): the allocation (parcel)
+#: and the assignment within it, which together are the file's own identifier of the line; the day the holding was
+#: filed; and the extensive-shareholding mark. A package line laid over an earlier row gives the row these, its type
+#: and its names
+HOLDING_FIELDS = ("shareholder_type", "full_name", "shareholder_entity_name", "parcel", "assignment", "started_on",
+                  "extensive")
 #: the other bodies: CSV → (register, number column)
 OTHER = {
     "other_incorporated_entities_core_data.csv": ("other_incorporated", "INCORPORATION_NUMBER"),
@@ -307,8 +321,11 @@ def package_lines(data: bytes, part: str, label: str, sha: str):
             holder = _v(r["SH_NAME"])
             yield {"t": "shareholder", "nzbn": _v(r["NZBN"]), "number": None, "shareholder_type": kind,
                    "full_name": holder if kind == "individual" else None,
-                   "shareholder_entity_name": holder if kind == "company" else None, "shareholder_nzbn": None,
+                   "shareholder_entity_name": holder if kind != "individual" else None, "shareholder_nzbn": None,
                    "shares": shares(r["NUMBER_OF_SHARES"]), "allocation_type": _v(r["SH_STATUS"]), "suppressed": False,
+                   "parcel": _v(r.get("PARCEL_IDENTIFIER")), "assignment": _v(r.get("ASSIGNMENT_IDENTIFIER")),
+                   "started_on": iso(r.get("START_DATE")),
+                   "extensive": {"Y": True, "N": False}.get((_v(r.get("SH_EXTENSIVE_SHAREHOLDING_YN")) or "").upper()),
                    "files": [label], "last_file": label, **here(name, n)}
     elif part == "addresses":
         for name, (register, num, cols) in ADDRESSES.items():
@@ -331,10 +348,22 @@ def _rkey(part, line) -> tuple:
         return director_key(line.get("nzbn"), line.get("first_name"), line.get("middle_names"), line.get("last_name"),
                             line.get("appointed_on"))
     if part == "shareholders":
-        return holding_key(line.get("nzbn"), line.get("full_name") or line.get("shareholder_entity_name"),
-                           line.get("shares"), line.get("allocation_type"))
+        k = holding_key(line.get("nzbn"), line.get("full_name") or line.get("shareholder_entity_name"),
+                        line.get("shares"), line.get("allocation_type"))
+        return k + (line["sub"],) if line.get("sub") else k
     return address_key(line.get("register") or "companies", line.get("nzbn"),
                        None if line.get("nzbn") else line.get("number"), line.get("start"), line)
+
+
+def allocation(line):
+    """(parcel, assignment): the package's own identifier of a holding line, or None where it gives none."""
+    p, a = _v(line.get("parcel")), _v(line.get("assignment"))
+    return (p, a) if p and a else None
+
+
+def allocation_order(line) -> tuple:
+    """A fixed order of a line's allocation: by number where the identifiers are numbers."""
+    return tuple((0, int(x), "") if x.isdigit() else (1, 0, x) for x in allocation(line))
 
 
 def _comparable(line, k):
@@ -353,6 +382,16 @@ def merge(part: str, header: dict, lines, data: bytes, sha: str, label: str):
         if part in ("entities", "directors", "shareholders") and line.get("register", "companies") == "companies":
             counts[part] += 1
         k = _ekey(line) if part == "entities" else _rkey(part, line)
+        if k in new and part == "shareholders" and allocation(line) and allocation(new[k]) \
+                and allocation(line) != allocation(new[k]):
+            # the same holder, shares and status in another allocation: a holding of its own, kept (the old loader
+            # folded 1.3% of the lines so). The plain key stays with the allocation that sorts first, so it is the
+            # same on every read; the others carry their allocation in the key
+            first, other = sorted((new[k], line), key=allocation_order)
+            new[k] = first
+            other = {**other, "sub": "/".join(allocation(other))}
+            new[_rkey(part, other)] = other
+            continue
         if k in new:
             repeats[k] = repeats.get(k, 0) + 1
             continue
@@ -393,6 +432,8 @@ def _merged(part, lines, new, label):
             out.pop("also", None)           # an earlier file's repeats are not this one's
             yield n, out
         elif part in ("directors", "shareholders"):
+            if part == "shareholders":
+                line = {**line, **{f: got[f] for f in HOLDING_FIELDS if f in got}}
             out = {**line, "files": list(line.get("files") or []) + [label], "last_file": label,
                    "suppressed": bool(line.get("suppressed")), "_doc": got["_doc"], "_place": got["_place"],
                    "_note": got["_note"]}

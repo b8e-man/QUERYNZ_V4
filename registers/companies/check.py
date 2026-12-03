@@ -49,6 +49,11 @@ The latest monthly package is checked against itself (`package_failed`): each CS
 against the rows in the latest file plus the catch log's lines for it, and the rows October lists and November does
 not against the difference of the two zips' keys, worked out apart from the load (1 December 2026).
 
+Two regressions are checked beside them (3 December 2026, docs/research/companies-plan-2026-12-03.md): every holding
+of the latest package carries its allocation and is dated as filed, no allocation on two rows (`holdings_failed`); and
+the past-roles backfill is moving while its queue holds work, with how many registered companies are answered and the
+day the queue ends at the last week's pace (`history_failed`).
+
 Read-only.
 """
 import datetime as dt
@@ -226,6 +231,73 @@ def package_failed(conn, t) -> tuple:
     return out, why
 
 
+#: the backfill of past roles (monitor.run_history) has stalled when no history call is made in this long while the queue
+#: holds an entity not yet answered (3 December 2026: the regression a light must show)
+HISTORY_STALL = dt.timedelta(hours=48)
+LIVE_COMPANY = ("register = 'companies' AND in_latest AND status <> 'Removed' "
+                "AND entity_type IN ('LTD', 'UNLTD', 'COOP', 'ASIC', 'NON_ASIC')")
+
+
+def holdings_failed(conn, t) -> tuple:
+    """(lines, reasons it fails): every holding a package line gave carries the package's own allocation (parcel and
+    assignment), no allocation is two rows, and the file's day the holding was filed is read (3 December 2026: the
+    shareholders view had none of them, cards the-shareholders-view-carries-no-parcel-or-issued-shares and
+    pub-shareholders-publishes-no-filing-date-…). A file before the first package is not counted."""
+    schema, name = t("shareholders").split(".")
+    if not conn.execute("SELECT count(*) FROM information_schema.columns WHERE table_schema = %s AND table_name = %s "
+                        "AND column_name = 'parcel'", (schema, name)).fetchone()[0]:
+        return [], [f"{t('shareholders')} has no allocation column: it was loaded before read 4 (the load is owed)"]
+    latest = conn.execute(f"SELECT max(last_file) FROM {t('shareholders')}").fetchone()[0]
+    if latest is None or latest < "companies-2026-10":
+        return [f"Holdings: the latest file is {latest}, before any package: no allocation to count."], []
+    n, parcel, dated, other = conn.execute(
+        f"SELECT count(*), count(*) FILTER (WHERE parcel IS NOT NULL AND assignment IS NOT NULL), "
+        f"count(*) FILTER (WHERE started_on IS NOT NULL), count(*) FILTER (WHERE shareholder_type = 'other') "
+        f"FROM {t('shareholders')} WHERE in_latest AND last_file = %s", (latest,)).fetchone()
+    twice = conn.execute(f"SELECT count(*) FROM (SELECT 1 FROM {t('shareholders')} WHERE in_latest AND last_file = %s "
+                         f"AND parcel IS NOT NULL GROUP BY entity_key, parcel, assignment HAVING count(*) > 1) x",
+                         (latest,)).fetchone()[0]
+    out = [f"Holdings in {latest}: {n:,}; with their allocation {parcel:,}; dated as filed {dated:,}; "
+           f"a body not a New Zealand company ('other') {other:,}; an allocation on two rows {twice:,}"]
+    why = []
+    if parcel != n:
+        why.append(f"{n - parcel:,} holding(s) of {latest} carry no allocation (parcel and assignment)")
+    if twice:
+        why.append(f"{twice:,} allocation(s) of {latest} are more than one row")
+    if n and dated < n * 0.999:
+        why.append(f"only {dated:,} of {n:,} holdings of {latest} carry the day they were filed")
+    return out, why
+
+
+def history_failed(conn, t, now=None) -> tuple:
+    """(lines, reasons it fails): how many registered companies have their past roles from the register's interface (one
+    answer each), the backfill's pace over the last seven days and the day it would end at that pace; it fails when the
+    backfill has made no call for HISTORY_STALL while its queue holds an entity not yet answered. Skipped where the
+    monitor's tables are not in the schema (a staging build)."""
+    from registers.companies import monitor as M
+    if conn.execute("SELECT to_regclass(%s) IS NULL OR to_regclass(%s) IS NULL",
+                    (t("history_wanted"), t("calls"))).fetchone()[0]:
+        return [], []
+    now = now or M.now_nz()
+    held, live = conn.execute(
+        f"SELECT count(*) FILTER (WHERE EXISTS (SELECT 1 FROM {t('calls')} c WHERE c.nzbn = e.nzbn AND c.status = 200)), "
+        f"count(*) FROM {t('entities')} e WHERE {LIVE_COMPANY}").fetchone()
+    waiting = conn.execute(f"SELECT count(*) FROM {t('history_wanted')} w WHERE NOT EXISTS (SELECT 1 FROM {t('calls')} c "
+                           f"WHERE c.nzbn = w.nzbn AND c.status = 200)").fetchone()[0]
+    week, last = conn.execute(f"SELECT count(*) FILTER (WHERE at > %s), max(at) FROM {t('calls')} WHERE why = %s",
+                              (now - dt.timedelta(days=7), M.HISTORY_WHY)).fetchone()
+    out = [f"Past roles: {held:,} of {live:,} registered companies answered by the register's interface "
+           f"({100 * held / live if live else 0:.1f}%); {waiting:,} queued entities not yet answered"]
+    if week and waiting:
+        days = waiting / (week / 7)
+        out.append(f"  at the last seven days' {week / 7:,.0f} calls a day the queue ends about "
+                   f"{(now + dt.timedelta(days=days)).date().isoformat()} ({days:,.0f} days)")
+    why = []
+    if waiting and (last is None or now - last > HISTORY_STALL):
+        why.append(f"the past-roles backfill has made no call since {last} with {waiting:,} entities waiting")
+    return out, why
+
+
 def report(f: dict) -> list:
     out = [f"The latest file's cut: {f['cut']}. Live companies on a quarter end, the lane against the Companies Office:"]
     for d, got, want in f["quarters"]:
@@ -249,9 +321,11 @@ def main(argv=None) -> int:
         f = measure(conn, table(schema, "entities", shared))
         mon = monitor_failed(conn, lambda n: table(schema, n, shared))
         lines, pkg = package_failed(conn, lambda n: table(schema, n, shared))
-    for line in report(f) + lines:
+        hlines, held = holdings_failed(conn, lambda n: table(schema, n, shared))
+        plines, past = history_failed(conn, lambda n: table(schema, n, shared))
+    for line in report(f) + lines + hlines + plines:
         print(line)
-    why = failed(f) + mon + pkg
+    why = failed(f) + mon + pkg + held + past
     for w in why:
         print("FAILS " + w)
     return 1 if why else 0

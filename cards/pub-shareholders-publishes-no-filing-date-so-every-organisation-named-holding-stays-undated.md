@@ -28,3 +28,8 @@ shareholders entry: two `NULL::date` columns) and the holder rows are judged
 like every other; no rule changes. Measured today, read-only: 410 holder rows
 name exactly one body and 36 several, so about 400 confirmations wait on the
 date. Not worked here.
+
+3 December 2026 (commit 5cb8f016): `pub.shareholders.started_on` is the package's START_DATE, the day the holding was
+filed: 1,576,397 of 1,576,400 November holdings dated (measured in memory). A holding only the export lists (left
+before October) has none. After the companies load is published, links/rows.py's shareholders entry reads
+`started_on` in place of `NULL::date` (plan tranche E); not before, or the links build fails on a missing column.

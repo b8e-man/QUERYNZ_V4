@@ -159,3 +159,20 @@ def test_publish_puts_back_another_lane_s_view_on_the_wiped_tables():
         assert conn.execute("SELECT obj_description('scratch_pub.theirs'::regclass, 'pg_class')").fetchone()[0] == "it's theirs"
         conn.rollback()
     assert "pub.companies" in load.own_views() and "pub.insolvency_companies" not in load.own_views()
+
+
+def test_a_package_s_file_row_carries_the_package_s_own_date_and_its_rows():
+    """3 December 2026 (card the-companies-lane-publishes-no-list-of-its-monthly-files)."""
+    got = []
+
+    class Conn:
+        def execute(self, q, args=()):
+            got.append((q, args))
+            return type("R", (), {"fetchone": lambda s: ("2026-07-10",)})()
+    load.monthly_files(Conn(), "s", False, [("entities", SHA, "e")], [(NOV, b"", NSHA)],
+                       {("entities", JUL): 5, ("entities", NOV): 7, ("directors", NOV): 3, ("shareholders", NOV): 4})
+    rows = [a for q, a in got if q.startswith("INSERT")]
+    assert rows[0][:6] == (JUL, capture.EXPORTS["entities"][0], SHA, "2026-07-10", load.EXPORT_CUT_BASIS, None)
+    assert rows[-1] == (NOV, monthly.PACKAGES[NOV][0], NSHA, monthly.PACKAGES[NOV][3], load.PACKAGE_CUT_BASIS,
+                        monthly.PACKAGES[NOV][2], 7, 3, 4)
+    assert len(rows) == 2              # August is not read here

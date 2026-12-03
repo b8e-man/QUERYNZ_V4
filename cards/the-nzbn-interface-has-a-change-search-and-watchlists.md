@@ -60,3 +60,8 @@ entity's, with If-None-Match. `/entities/{nzbn}/filings` lists an entity's filin
 `appointmentDate`, `ceasedDate` (117 of 184 entries). **No address field in any of the 184.** `changeDateTime` is NZ time (+13:00). The day asked
 was three weeks back; how much further back it reaches is not tested. It gives who and when, not addresses; the lookups stay the only source of
 those. The backfill was paused for it (row 9411 cancelled, 9420 queued).
+
+3 December 2026 (companies plan): on, and asked each night; neither search so far was complete (`companies.change_searches`:
+1 December, "cut short: 1199 of 2925 listed, the pages repeat or end early"; 2 December, "refused: no answer:
+TimeoutError"). The 1,292 companies listed are all asked again since. Stays open until a night's search completes
+(plan tranche F: the paging, from the landed pages).

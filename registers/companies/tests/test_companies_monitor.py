@@ -595,7 +595,8 @@ def test_the_backfill_s_hours_are_all_but_the_societies_asks_and_the_maintenance
     assert not M.history_off_peak(at(21, 21, 30)) and not M.history_off_peak(at(21, 22, 30)), "never the Wednesday maintenance window"
     assert M.HISTORY_FLOOR_S == 5.0 and M.FLOOR_S == 5.0
     assert 19 * 3600 / M.HISTORY_FLOOR_S <= M.HISTORY_DAILY_LIMIT
-    assert M.HISTORY_TIERS[0][0].startswith("a registered company") and len(M.HISTORY_TIERS) == 3
+    assert M.HISTORY_TIERS[0][0].startswith("a registered company") and len(M.HISTORY_TIERS) == 4
+    assert M.HISTORY_TIERS[-1][0] == "a removed company, removed before 2019"     # 3 December 2026: every removed company
 
 
 def test_a_withheld_name_and_the_contact_lists_are_kept_for_the_private_twin():

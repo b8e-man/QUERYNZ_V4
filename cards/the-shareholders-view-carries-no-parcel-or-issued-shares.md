@@ -19,3 +19,11 @@ For the companies lane: publish the allocation identifier and the issued
 shares from the bulk file where it carries them, and say in the pane if it
 does not. The ownership template states the shares filed for each holding
 and computes no fraction until then.
+
+3 December 2026 (companies plan, docs/research/companies-plan-2026-12-03.md, commit 5cb8f016): the package's
+shareholder file carries PARCEL_IDENTIFIER, ASSIGNMENT_IDENTIFIER, START_DATE and SH_EXTENSIVE_SHAREHOLDING_YN, which
+read 3 dropped. read 4 keeps them (`pub.shareholders` parcel, assignment, started_on, extensive_shareholding) and
+`pub.company_share_allocations` gives issued shares, each allocation once. Measured in memory from the stored
+packages: 1,576,400 of 1,576,400 November holdings carry their allocation; issued shares equal the interface's
+numberOfShares for 1,979 of 1,992 sampled companies (12 of the other 13 extensive). Closes when the load is
+published and `check.holdings_failed` passes on the live tables.

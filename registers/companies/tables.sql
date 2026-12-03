@@ -81,18 +81,25 @@ CREATE TABLE IF NOT EXISTS companies.directors (
     loaded_at        timestamptz NOT NULL
 );
 
--- one row per shareholding a file lists. No allocation number is held: the key is the company and the holding's
--- filed content (name, shares, status), so a change in shares is a new row and the old one leaves the file
+-- one row per shareholding a file lists. The key is the company and the holding's filed content (name, shares,
+-- status), so a change in shares is a new row and the old one leaves the file; the same content in a second
+-- allocation of one package is a row of its own, its allocation in its key (3 December 2026). A package's line gives
+-- the allocation (parcel, assignment), the day filed and the extensive-shareholding mark; a row only the export's
+-- old tables list (it left before October 2026) has none of them
 CREATE TABLE IF NOT EXISTS companies.shareholders (
-    key              text PRIMARY KEY,                      -- companies/<nzbn>/shareholder/<12 hex of name, shares, status>
+    key              text PRIMARY KEY,                      -- companies/<nzbn>/shareholder/<12 hex of name, shares, status[, allocation]>
     entity_key       text NOT NULL,
     nzbn             text NOT NULL,
     company_number   text,
-    shareholder_type text,                                  -- individual | company, as filed
+    shareholder_type text,                                  -- individual | company | other (a body not a NZ company), as filed
     name             text NOT NULL,                         -- as filed
     holder_nzbn      text,                                  -- as filed (empty in every file read so far)
     shares           numeric,
     allocation_status text,
+    parcel           text,                                  -- PARCEL_IDENTIFIER: the allocation; joint holders share it
+    assignment       text,                                  -- ASSIGNMENT_IDENTIFIER: the line within the allocation
+    started_on       date,                                  -- START_DATE: the day the holding was filed
+    extensive        boolean,                               -- SH_EXTENSIVE_SHAREHOLDING_YN
     in_latest        boolean NOT NULL,
     first_file       text NOT NULL,
     last_file        text NOT NULL,
@@ -200,6 +207,21 @@ CREATE TABLE IF NOT EXISTS companies.files (
     kind       text NOT NULL,                               -- entities | directors | shareholders | addresses
     status     text NOT NULL,                               -- read
     PRIMARY KEY (document, name)
+);
+
+-- each monthly file the lane holds (3 December 2026, card the-companies-lane-publishes-no-list-of-its-monthly-files):
+-- its label, the document it is read from, its cut (a package's CSVs' own date; for the two files only the old
+-- estate's export carries, the latest registration day the file holds), and the rows the file lists
+CREATE TABLE IF NOT EXISTS companies.monthly_files (
+    file          text PRIMARY KEY,                         -- companies-YYYY-MM
+    package       text NOT NULL,                            -- the zip's name, or the export's
+    document      text NOT NULL CHECK (document ~ '^[0-9a-f]{64}$'),
+    cut           date,
+    cut_basis     text NOT NULL,
+    received_at   timestamptz,
+    entities      integer,
+    directors     integer,
+    shareholders  integer
 );
 
 -- the catch log: one line for every item the lane could not take to a row, and every count the old loader lost

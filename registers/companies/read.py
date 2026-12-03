@@ -10,7 +10,10 @@ model, so the fast tier runs the same code.
                       (first_file to last_file) and the start as filed. The
                       file states no end, so `ended_on` stays empty: a role
                       that left the file is `in_latest` false, never dated
-  shareholders        one per holding, the same way
+  shareholders        one per holding, the same way; a package's line gives
+                      its allocation (parcel, assignment), the day the holding
+                      was filed and the extensive-shareholding mark, which the
+                      export's old tables never kept
   registered_offices  a company's registered address, which is published
 
 Items in equal items out plus items set aside, twice over: every export line
@@ -46,7 +49,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PROPOSED = os.path.join(HERE, "profile-proposed.jsonl")
 PROFILE = "companies-register-export"
 PACKAGE_PROFILE = "companies-monthly-package"
-READER = "registers.companies.read 3"
+READER = "registers.companies.read 4"
 TABLE_OF = {"entities": ("entities", "entity_states"), "directors": ("directors",),
             "shareholders": ("shareholders",), "addresses": ("registered_offices",),
             "insolvencies": ("insolvencies",), "villages": ("villages",)}
@@ -247,9 +250,14 @@ def read(part: str, data: bytes, sha: str, only=None, entities=None, loaded_at: 
                     continue
                 shares = _number(r.get("shares"))
                 content = f"{name}|{shares}|{r.get('allocation_type') or ''}"
+                if r.get("sub"):        # the same holding in another allocation of the package (monthly.merge)
+                    content += f"|{r['sub']}"
                 filed = {"shareholder_type": r.get("shareholder_type"), "name": name,
                          "holder_nzbn": r.get("shareholder_nzbn"), "shares": shares,
-                         "allocation_status": r.get("allocation_type")}
+                         "allocation_status": r.get("allocation_type"),
+                         "parcel": r.get("parcel"), "assignment": r.get("assignment"),
+                         "started_on": _date(r.get("started_on"), item, "holding's start date", out, stage),
+                         "extensive": r.get("extensive")}
             if entities is not None and ek not in entities:
                 out.counts["no_entity"] = out.counts.get("no_entity", 0) + 1
             kind = part[:-1]

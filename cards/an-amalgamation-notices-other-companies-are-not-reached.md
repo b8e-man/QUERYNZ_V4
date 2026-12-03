@@ -18,3 +18,6 @@ company has a conflict with the one that continues. The legal template's
 report lane: from a notice row reached by pointing, list its sibling rows
 of the same notice (near, with the reason "named in the same Gazette
 notice"), with the walk's limits counted.
+
+3 December 2026 (companies plan, tranche I): unchanged; 363 amalgamation notices name 1,003 company rows. Arthur, 27
+October, of successor companies: "dont we want to display these as more tightly grouped?"
