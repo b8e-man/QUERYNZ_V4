@@ -96,8 +96,8 @@ def account(conn, t, year_now: int) -> dict:
     rows = conn.execute(f"SELECT profile, outcome, split_part(split_part(url, '://', 2), '/', 1), count(*) "
                         f"FROM {t('documents')} GROUP BY 1, 2, 3").fetchall()
     from registers.courts import read as R
-    named = dict(conn.execute(f"SELECT reason, count(*) FROM {t('set_aside')} WHERE stage = 'recognise' AND reason IN (%s, %s) "
-                              "GROUP BY 1", (R.NOT_OURS_TENANCY, R.NOT_OURS_LIST)).fetchall())
+    named = dict(conn.execute(f"SELECT reason, count(*) FROM {t('set_aside')} WHERE stage = 'recognise' AND reason IN (%s, %s, %s) "
+                              "GROUP BY 1", (R.NOT_OURS_TENANCY, R.NOT_OURS_LIST, R.NOT_YET_WAI_SERIES)).fetchall())
     return {"numbering": by_court(cells), "cells": cells, "unread": unread(rows), "named": named}
 
 

@@ -57,11 +57,12 @@ from registers.courts import caption
 from registers.courts import capture as CAP
 from registers.courts import identifiers
 from registers.courts import outcome
+from registers.courts import waitangi
 from registers.courts import pieces as PC
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROPOSED = os.path.join(HERE, "profile-proposed.jsonl")
-READER = "registers.courts.read 6"   # 6: the outcome of a judgment with no orders, from its result section (outcome.py)
+READER = "registers.courts.read 7"   # 7: tranche 5 shapes; a Waitangi report's Wai numbers and inquiry district (waitangi.py)
 CAPTION_READER = caption.VERSION + "; " + outcome.VERSION
 
 #: the profiles, by the kind of document they read
@@ -106,10 +107,10 @@ WAIT_PAGES = "waiting: page reader"
 WAIT_TEXT = "waiting: text reader"
 #: what a documents row takes from the row of the record its file was read under
 SHARED_READING = ("profile", "profile_version", "outcome", "pages", "read_from", "text_chars", "pieces", "citation", "case_numbers",
-                  "dated", "summary", "model", "model_reader")
+                  "dated", "summary", "model", "model_reader", "inquiry")
 
 # ── the shapes ────────────────────────────────────────────────────────────────────────────────────────────────
-PRESS = re.compile(r"This (?:summary|media release) is provided to assist|^\s*MEDIA RELEASE\s*$|^\s*PRESS SUMMARY\s*$", re.M)
+PRESS = re.compile(r"This (?:summary|media release) is provided to assist|^\s*MEDIA (?:RELEASE|STATEMENT)\s*$|^\s*PRESS SUMMARY\s*$", re.M)
 TRANS_CITE = re.compile(r"\[(\d{4})\]\s+NZ[A-Za-z]{2,6}\s+Trans\s+(\d{1,4})\b")
 TRANS_WORD = re.compile(r"\bTRANSCRIPT\b")
 #: a speaker's line in a transcript: "ELIAS CJ:", "WILLIAM YOUNG J:", "MR HODDER QC:", "MS HARDING:"; never a label ("Hearing:",
@@ -147,13 +148,15 @@ WAI_STAMP = re.compile(r"\bWA[Il]?\s?(\d{1,5})\s*(?:,\s*#?|:|\s*#|,)\s?(#?\s?(?:
 #: the early determinations' court line and their number label ("Determination Number:", the text layer's "Number;" too):
 #: the office's two letters and the number of the year, "AA 194/02", "WA 113/05", "CA 4/07", "AA 230A/05"
 ERA_BEFORE = re.compile(r"^\s*BEFORE THE EMPLOYMENT RELATIONS AUTHORITY\b", re.M)
-ERA_NUMBER = re.compile(r"Determination\s+Numbe?r?\s*[:;]?\s*([A-Z]{2})\s?(\d{1,4}[A-Z]?)\s?/\s?(\d{2})\b")
+#: tranche 5 (3 December 2026): "Determination: AA 171/07" too, and the number in the file's name ("aa-171_07.pdf")
+ERA_NUMBER = re.compile(r"Determination(?:\s+Numbe?r?\s*[:;]?|\s*[:;])\s*([A-Z]{2})\s?(\d{1,4}[A-Z]?)\s?/\s?(\d{2})\b")
+ERA_FILE = re.compile(r"/([a-z]{2})-(\d{1,4}[a-z]?)_(\d{2})\.pdf$", re.I)
 
 
-def era_number(head: str):
-    """The early determination's number, "AA 194/02", or None."""
-    m = ERA_NUMBER.search(head)
-    return f"{m.group(1)} {m.group(2)}/{m.group(3)}" if m else None
+def era_number(head: str, url: str = None):
+    """The early determination's number, "AA 194/02", from its label or else its file's name, or None."""
+    m = ERA_NUMBER.search(head) or ERA_FILE.search(url or "")
+    return f"{m.group(1).upper()} {m.group(2).upper()}/{m.group(3)}" if m else None
 
 
 #: three tribunals whose own numbering caption.CITE does not take (13 November 2026): the alcohol licensing authority's
@@ -165,7 +168,26 @@ OWN_NUMBERS = (
     ("NZTDT", re.compile(r"\bNZTDT\s+(\d{4})\s?[-/]\s?(\d{1,3})\b"), lambda m: f"NZTDT {m.group(1)}/{int(m.group(2))}"),
     ("NZHPDT", re.compile(r"(?:DECISION\s+NO|HPDT\s+NO)\.?\s*:?\s*(\d{1,4}/[A-Za-z]{2,5}\s?\d{2}/\d{1,4}[A-Z])"),
      lambda m: "HPDT " + re.sub(r"\s+", "", m.group(1))),
+    # the courts plan, tranche 5 (3 December 2026), measured on the 1,193 files then set aside as no shape: the number in
+    # brackets ("[2023] NZIACDT [9]", "[2026] NZREADT [05]"), the year in round brackets ("(2024) NZSSAA 01"), the year
+    # after the code ("NZARLA [2025] 181", "ARLA [2025] 67-68"), the licensing authority's "[2024] LASDP 01", and a
+    # registry in the citation ("[2024] NZWHT AUCKLAND 01", "[2016] NZERA Auckland 409")
+    ("NZERA", re.compile(r"\[(\d{4})\]\s+NZERA\s+(Auckland|Wellington|Christchurch|Dunedin)\s+(\d{1,4})\b", re.I),
+     lambda m: f"[{m.group(1)}] NZERA {m.group(2).title()} {int(m.group(3))}"),
+    ("NZWHT", re.compile(r"\[(\d{4})\]\s+NZWHT\s+([A-Za-z]{3,12})\s+(\d{1,4})\b"),
+     lambda m: f"[{m.group(1)}] NZWHT {m.group(2).title()} {int(m.group(3))}"),
+    ("BRACKETED", re.compile(r"\[(\d{4})\]\s+(NZ\s?[A-Z][A-Za-z]{1,6})\s+\[(\d{1,4})\]"),
+     lambda m: f"[{m.group(1)}] {m.group(2).replace(' ', '')} {int(m.group(3))}"),
+    ("ROUND", re.compile(r"\((\d{4})\)\s+(NZ[A-Za-z]{2,6})\s+(\d{1,4})\b"), lambda m: f"[{m.group(1)}] {m.group(2)} {int(m.group(3))}"),
+    ("NZLASDP", re.compile(r"\[(\d{4})\]\s+(?:NZ)?LASDP\s+(\d{1,4})\b"), lambda m: f"[{m.group(1)}] NZLASDP {int(m.group(2))}"),
+    ("NZARLA", re.compile(r"\b(?:NZ)?ARLA\s+\[(\d{4})\]\s+(\d{1,4}(?:\s?[-–]\s?\d{1,4})?)"),
+     lambda m: f"[{m.group(1)}] NZARLA " + re.sub(r"\s+", "", m.group(2))),
+    ("NZARLA", re.compile(r"\[(\d{4})\]\s+ARLA\s+(\d{1,4})\b"), lambda m: f"[{m.group(1)}] NZARLA {int(m.group(2))}"),
 )
+#: a tribunal decision with no citation the rules above take, by its own words (tranche 5): the Disputes Tribunal's
+#: order, the Canterbury Earthquakes Insurance Tribunal's decisions and minutes, a tribunal's procedural order
+TRIBUNAL_WORDS = re.compile(r"^\s*ORDER OF (?:THE )?DISPUTES TRIBUNAL\b|CANTERBURY EARTHQUAKES\s+INSURANCE|"
+                            r"^\s*PROCEDURAL ORDER\b", re.M)
 
 
 def own_number(head: str):
@@ -173,7 +195,8 @@ def own_number(head: str):
     for code, rx, fmt in OWN_NUMBERS:
         m = rx.search(head)
         if m:
-            return code, fmt(m)
+            cite = fmt(m)
+            return (caption.court_code(cite.split()[1]) if code in ("BRACKETED", "ROUND") else code), cite
     return None
 
 
@@ -184,8 +207,18 @@ ENV_COURT = re.compile(r"^\s*(?:BEFORE THE ENVIRONMENT COURT|(?:THE )?ENVIRONMEN
 ENV_NUMBER = re.compile(r"\bENV-\d{4}-[A-Z]{3}-\d{2,6}\b")
 
 
-#: the Tribunal's published reports, every page headed with where they were downloaded from
-WAI_DOWNLOADED = re.compile(r"Downloaded from www\.waitangi-?tribunal\.govt\.nz", re.I)
+#: the Tribunal's published reports, every page headed with where they were downloaded from (tranche 5: the older
+#: reports print "www.waitangi.tribunal.govt.nz")
+WAI_DOWNLOADED = re.compile(r"Downloaded from www\.waitangi[-.]?tribunal\.govt\.nz", re.I)
+#: an older report: the Tribunal's name on a line of its own, a Wai number, a report heading ("REPORT ON WELLINGTON
+#: RAILWAY LANDS", "INTERIM REPORT AND RECOMMENDATION")
+WAI_OLD_REPORT = re.compile(r"^\s*(?:THE\s+)?WAITANGI TRIBUNAL\s*$", re.M)
+WAI_REPORT_WORD = re.compile(r"^\s*(?:(?:INTERIM|FURTHER|FINAL|PRELIMINARY)\s+)*REPORT\b", re.M)
+#: the Employment Court's numbers before its neutral citation: "AC 17B/08", "WC 12/05", "CC 3/09"; in a file's name "AC-17B.08"
+EMPC_OLD = re.compile(r"\b[ACW]C\s?\d{1,3}[A-Z]?/\d{2}\b")
+EMPC_OLD_FILE = re.compile(r"/[ACW]C-\d{1,3}[A-Z]?\.\d{2}\b", re.I)
+#: the Waitangi Tribunal's newsletter, hearing calendars and the Rangahaua Whānui research series: held, not read; named
+WAI_SERIES = re.compile(r"waitangitribunal\.govt\.nz/assets/(?:Te-Manutukutuku|HEARING-CALENDAR|Rangahaua-whanui)/", re.I)
 WAI_NUMBER = re.compile(r"\bWai\s?(\d{1,5})\b", re.I)
 #: the head of page 1 a stamp is looked for in (the stamp is the page's header: lines 1 to 3 in the 600 measured)
 WAI_HEAD_CHARS = 400
@@ -432,12 +465,14 @@ def recognise(entry: dict, data: bytes, texts: dict = None) -> tuple:
     if WAI_DOWNLOADED.search(p1):
         return WAI_REPORT, "the Waitangi Tribunal's download line on page 1: a published report"
     # the Authority's determinations of 2001 to 2007, by their court line and their number label
-    if court_text is None and ERA_BEFORE.search(head) and era_number(head):
+    if court_text is None and ERA_BEFORE.search(head) and era_number(head, entry.get("url")):
         return ERA_EARLY, "the Authority's 'BEFORE THE' court line with its Determination Number label: a determination of 2001 to 2007"
     # the Employment Relations Authority and the Human Rights Review Tribunal, by their court lines (their labels and
     # 'Submissions received' took them for counsel's submissions before fix-2)
     if court_text == "EMPLOYMENT RELATIONS AUTHORITY" and ("NZERA" in cite_codes or heading or labels):
         return ERA, "the Authority's court line with its citation, its DETERMINATION heading or its labels"
+    if court_text == "EMPLOYMENT RELATIONS AUTHORITY" and era_number(head):
+        return ERA_EARLY, "the Authority's court line with its Determination Number label and no citation: a determination of 2001 to 2009"
     if court_text == "HUMAN RIGHTS REVIEW TRIBUNAL" and ("NZHRRT" in cite_codes or heading or UPPER_LABELS.search(head)):
         return HRRT, "the Tribunal's court line with its citation, its DECISION heading or its upper-case labels"
     if SYNOPSIS_WORDS.search(p1) and not heading:
@@ -469,9 +504,23 @@ def recognise(entry: dict, data: bytes, texts: dict = None) -> tuple:
             return SUBMISSION, "the Environment Court's court line and case number with no judgment heading: a filed document"
     # a tribunal that numbers its decisions its own way, with its opening, labels or caption (before 13 November 2026 the
     # alcohol licensing authority's, the teachers' and the health practitioners' tribunals' were set aside as no shape)
-    if court_text is None and own_number(head) and (TRIBUNAL_OPEN.search(head) or UPPER_LABELS.search(head) or labels
-                                                    or re.search(r"^\s*(?:UNDER|BETWEEN)\b", head, re.M)):
-        return TRIBUNAL, "a tribunal's own decision number (NZARLA PH, NZTDT, HPDT) with its opening, labels or caption"
+    own = own_number(head) if court_text is None or court_text.endswith(("TRIBUNAL", "AUTHORITY")) else None
+    if own and (TRIBUNAL_OPEN.search(head) or UPPER_LABELS.search(head) or labels or heading
+                or re.search(r"^\s*(?:UNDER|BETWEEN)\b", head, re.M)):
+        if own[0] == "NZERA":
+            return ERA, "the Authority's citation with its registry ('[2016] NZERA Auckland 409') and its caption"
+        return TRIBUNAL, "a tribunal's own decision number (NZARLA PH, NZTDT, HPDT, a bracketed or registry number) with its opening, labels or caption"
+    if (court_text is None or court_text.endswith(("TRIBUNAL", "AUTHORITY"))) and TRIBUNAL_WORDS.search(head) and (
+            heading or re.search(r"^\s*(?:BETWEEN|IN THE MATTER|The Tribunal orders)\b", head, re.M | re.I)):
+        return TRIBUNAL, "a tribunal's own words for its decision (the Disputes Tribunal's order, the earthquakes insurance tribunal, a procedural order)"
+    # the Employment Court's judgments before its neutral citation: "IN THE EMPLOYMENT COURT", "AC 17B/08", its labels
+    if court_text == "EMPLOYMENT COURT" and (EMPC_OLD.search(head) or EMPC_OLD_FILE.search(entry.get("url") or "")) and (labels or heading):
+        return JUDGMENT_PROFILES["OTHER"], "the Employment Court's court line with its old case number (AC, WC, CC n/yy) and its labels"
+    # the Waitangi Tribunal's older reports (no download line) and its own papers captioned with a Wai number
+    if WAI_OLD_REPORT.search(head) and WAI_NUMBER.search(head) and WAI_REPORT_WORD.search(head):
+        return WAI_REPORT, "the Tribunal's name, a Wai number and a report heading on page 1 or 2: a report before the download line"
+    if court_text == "WAITANGI TRIBUNAL" and WAI_NUMBER.search(head):
+        return WAI_RECORD, "a paper captioned IN THE WAITANGI TRIBUNAL with its Wai number: a record-of-inquiry document with no stamp"
     # a tribunal or authority with no court line, by a citation of its own code
     if ((court_text is None or court_text.endswith(("TRIBUNAL", "AUTHORITY"))) and cite_codes - COURT_CITE_CODES
             and (heading or TRIBUNAL_OPEN.search(p1) or UPPER_LABELS.search(head) or labels)):
@@ -497,11 +546,15 @@ def recognise(entry: dict, data: bytes, texts: dict = None) -> tuple:
         return None, NOT_OURS_TENANCY
     if HEARING_LIST.search(head):
         return None, NOT_OURS_LIST
+    if WAI_SERIES.search(entry.get("url") or ""):
+        return None, NOT_YET_WAI_SERIES
     return None, "no shape recognised: not a judgment, release, transcript, submission, synopsis or case page"
 
 
 NOT_OURS_TENANCY = "a Tenancy Tribunal order: the tenancy_tribunal lane's (registers/tenancy_tribunal), not read here"
 NOT_OURS_LIST = "a court's hearing list or notice of hearing or mediation: no decision, not read"
+NOT_YET_WAI_SERIES = ("a Waitangi Tribunal newsletter (Te Manutukutuku), hearing calendar or Rangahaua Whānui research volume: "
+                      "held, no profile yet")
 
 
 _URL_DATE = re.compile(r"(?<!\d)((?:18|19|20)\d\d)-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?!\d)")
@@ -667,7 +720,7 @@ def _read(entries, orders, store, data_of, now) -> Result:
                "text_chars": None, "pieces": None, "citation": None, "case_numbers": [], "dated": None, "summary": None,
                "model": None, "model_reader": None, "mcp_citation": e.get("mcp_citation"),
                "mcp_doc_date": mcp_date(e.get("mcp_doc_date")), "mcp_court": e.get("mcp_court"),
-               "mcp_court_reclassified_at": e.get("mcp_court_reclassified_at"), "loaded_at": now}
+               "mcp_court_reclassified_at": e.get("mcp_court_reclassified_at"), "inquiry": None, "loaded_at": now}
         res.documents.append(doc)
         sha = e.get("capture")
         if sha and primary[sha] is not e:
@@ -734,17 +787,20 @@ def _read(entries, orders, store, data_of, now) -> Result:
                     j.notes.append(f"outcome from the {basis}")
             if slug == MAORI:
                 maori_citation(j, texts)
-            if slug == TRIBUNAL and not j.citation:
+            if slug in (TRIBUNAL, ERA) and not j.citation:
                 own = own_number((texts.get(1) or "") + "\n" + (texts.get(2) or ""))
                 if own:
                     j.court, j.citation = j.court or own[0], own[1]
             if slug == ERA_EARLY:
-                j.citation = j.citation or era_number((texts.get(1) or "") + "\n" + (texts.get(2) or ""))
+                j.citation = j.citation or era_number((texts.get(1) or "") + "\n" + (texts.get(2) or ""), e.get("url"))
                 j.court = j.court or "NZERA"
             from_mcp(j, mcp_of[sha])
             doc.update(citation=j.citation, case_numbers=j.case_numbers, dated=j.judgment_date)
         else:
             sh = sheet(texts, slug)
+            if slug == WAI_REPORT:
+                sh["case_numbers"] = waitangi.wai_numbers(texts) or sh["case_numbers"]   # tranche 7: the title page's back and the claims list
+                doc["inquiry"] = waitangi.district(texts)
             if slug == WAI_RECORD and not sh["citation"]:
                 sh["citation"] = wai_file_stamp(e.get("url"))       # the stamp the file's name carries
                 if sh["citation"] and sh["citation"].split(",")[0] not in sh["case_numbers"]:

@@ -52,7 +52,7 @@ from support import modelclient
 from support import reader as rd
 from registers.courts import pieces as PC
 
-READER = "registers.courts.model_read 6"
+READER = "registers.courts.model_read 7"
 LANE = "courts"
 TEXT_MODEL = os.environ.get("QV4_COURTS_TEXT_MODEL") or "qwen4exp"      # profiles.toml [profiles.text-reader] model
 URL = os.environ.get("QV4_MODEL_URL") or "http://127.0.0.1:8060/v1/chat/completions"
