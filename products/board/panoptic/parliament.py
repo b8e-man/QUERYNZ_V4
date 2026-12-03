@@ -1,0 +1,354 @@
+"""Panoptic's Parliament domain (docs/research/panoptic-plan-2026-12-04.md): what the House did, as a front page.
+
+A story is one of two things:
+- a section of a sitting day (pub.hansard_sections): a bill's debate, a question for oral answer, a general debate,
+  the House's own business. Headline the section's title, blurb the kind of business and how many members spoke, names
+  the members who spoke (pub.hansard_speeches), each opened on the board as the House seat a confirmed link joins the
+  turn to (`house:<pub.members key>`, rule member-on-the-day; never matched here by name, plan 4.9).
+- a written question (pub.parliament_written_questions): "X asked the Minister of Y: ...". A question text the lane
+  flags as naming an address is never printed (hard limit 15).
+
+Sections, in this order: Bills, Questions for oral answer, Debates, The House, Written questions. A section of the
+day with no member's turn, no bill and no debate (the karakia, the Clerk reading the papers) is not a story.
+
+Connections: the confirmed links (pub.links) the story's members have to registers other than the House's own
+(hansard, parliament, house), read in one query per page; a member's own speech turns and questions never count.
+"""
+from __future__ import annotations
+
+import dataclasses
+import datetime as dt
+import re
+
+from products.board import db
+from products.board.panoptic.domain import Domain, Filter, Name, Story
+
+#: the section headings, in the front page's order; the `kind` filter's values are their keys
+KINDS = (("bills", "Bills"), ("oral", "Questions for oral answer"), ("debates", "Debates"), ("house", "The House"),
+         ("written", "Written questions"))
+SECTION = dict(KINDS)
+OWN_REGISTERS = ["hansard", "parliament", "house"]   # a member's links inside the House's own registers never count
+CAP = 1500          # the most rows of one kind a page reads before it filters
+SEAT_RULE = "member-on-the-day%"
+DEBATE_WORDS = ("debate", "motions", "urgency", "valedictory", "maiden statement", "ministerial statement",
+                "obituar", "budget statement")
+ORAL_WORDS = ("oral question", "amended answers", "urgent question")
+BILL_WORDS = ("bills", "committee of the whole", "house in committee", "introduction of bills")
+WQ_TITLE = re.compile(r"^\s*\d+\s*\(\d{4}\)\.\s*(.+?)\s+to the\s+", re.I)
+NOT_SHOWN = "the question's text is not shown: the lane flags it as naming an address"
+
+
+def business(proceeding: str, bill_title: str) -> str:
+    """The kind of business a section is, one of KINDS' keys (never 'written')."""
+    p = (proceeding or "").strip().lower()
+    if (bill_title or "").strip():
+        return "bills"
+    if any(w in p for w in ORAL_WORDS):
+        return "oral"
+    if p.startswith(BILL_WORDS) or any(w in p for w in BILL_WORDS[1:3]):
+        return "bills"
+    if any(w in p for w in DEBATE_WORDS):
+        return "debates"
+    return "house"
+
+
+def speaker_name(as_read: str) -> str:
+    """The old roster's "Surname, Hon First" as "Hon First Surname"."""
+    s = (as_read or "").strip()
+    surname, sep, rest = s.partition(", ")
+    return f"{rest} {surname}".strip() if sep else s
+
+
+def headline_of(kind: str, proceeding: str, subject: str, bill_title: str, first: str = "") -> str:
+    subject = (subject or "").strip()
+    proceeding = (proceeding or "").strip()
+    if kind == "bills":
+        return (bill_title or "").strip() or subject or proceeding or "A bill"
+    if kind == "oral":
+        what = f"an oral question: {subject}" if subject else "an oral question"
+        return f"{first} asked {what}" if first else what[0].upper() + what[1:]
+    if subject and proceeding and subject.lower() != proceeding.lower() and kind == "house":
+        return f"{proceeding}: {subject}"
+    return subject or proceeding or "The House"
+
+
+def _date(x) -> str:
+    return f"{x.day} {x:%B %Y}" if isinstance(x, dt.date) else str(x or "")
+
+
+def _words(x: str) -> list:
+    return [w for w in re.split(r"[^\w']+", (x or "").lower()) if w]
+
+
+def _has_words(text: str, value: str) -> bool:
+    hay = (text or "").lower()
+    return all(w in hay for w in _words(value))
+
+
+def _seats(conn, refs: list) -> dict:
+    """{turn or question ref: house seat key}, the confirmed member-on-the-day links; one query for every ref given."""
+    if not refs:
+        return {}
+    out = {}
+    for r in db.rows(conn, "select row_a, row_b from pub.links where grade = 'confirmed' and rule like %s "
+                           "and (row_a = any(%s) or row_b = any(%s))", (SEAT_RULE, refs, refs)):
+        a, b = r["row_a"], r["row_b"]
+        if a.startswith("house:") and b in refs:
+            out[b] = a[len("house:"):]
+        elif b.startswith("house:") and a in refs:
+            out[a] = b[len("house:"):]
+    return out
+
+
+def _members(conn, keys) -> dict:
+    keys = sorted(set(k for k in keys if k))
+    if not keys:
+        return {}
+    return {r["key"]: r for r in db.rows(conn, "select key, display_name, name_key, party, electorate from pub.members "
+                                                "where key = any(%s)", (keys,))}
+
+
+def connections(conn, refs, own=OWN_REGISTERS) -> dict:
+    """{ref: confirmed links to registers outside `own`}: one query for the page."""
+    refs = sorted(set(r for r in refs if r))
+    if not refs:
+        return {}
+    got = db.rows(conn, "select ref, count(*) as n from ("
+                        " select row_a as ref from pub.links where row_a = any(%s) and grade = 'confirmed'"
+                        "   and split_part(row_b, ':', 1) <> all(%s)"
+                        " union all"
+                        " select row_b from pub.links where row_b = any(%s) and grade = 'confirmed'"
+                        "   and split_part(row_a, ':', 1) <> all(%s)) x group by ref", (refs, list(own), refs, list(own)))
+    return {r["ref"]: int(r["n"]) for r in got}
+
+
+def _keep(story: Story, people: list, f: dict) -> bool:
+    """The filters a story's own fields answer: member, party, name, place, word."""
+    member = (f.get("member") or "").strip()
+    if member:
+        ok = any(p["name_key"] == member.lower() or _has_words(p["as_read"], member) for p in people)
+        if not ok:
+            return False
+    party = (f.get("party") or "").strip()
+    if party and not any((p["party"] or "").lower() == party.lower() for p in people):
+        return False
+    name = (f.get("name") or "").strip()
+    if name and not any(_has_words(n.text, name) for n in story.names):
+        return False
+    place = (f.get("place") or "").strip()
+    if place and not any(_has_words(p["electorate"].replace("-", " ").replace("/", " "), place) for p in people) \
+            and not _has_words(story.headline, place):
+        return False
+    q = (f.get("q") or "").strip()
+    if q and not _has_words(f"{story.headline} {story.blurb}", q):
+        return False
+    return True
+
+
+def _person(as_read: str, seat: str, members: dict) -> dict:
+    m = members.get(seat) or {}
+    return {"as_read": as_read, "seat": seat, "name_key": (m.get("name_key") or "").lower(), "party": m.get("party") or "",
+            "electorate": m.get("electorate") or ""}
+
+
+def debates(conn, since: dt.date, until: dt.date, f: dict) -> list:
+    """[(Story, [person])] for the sitting days' sections in the window."""
+    kind = (f.get("kind") or "").strip()
+    if kind == "written":
+        return []
+    sql = ("select key, sitting_on, section_index, proceeding, subject, bill_title, turns, url "
+           "from pub.hansard_sections where sitting_on between %s and %s")
+    params = [since, until]
+    q = (f.get("q") or "").strip()
+    if q:
+        sql += " and (subject ilike %s or bill_title ilike %s or proceeding ilike %s)"
+        params += [f"%{q}%"] * 3
+    sql += " order by sitting_on desc, section_index limit %s"
+    params.append(CAP)
+    sections = [s for s in db.rows(conn, sql, tuple(params)) if not kind or business(s["proceeding"], s["bill_title"]) == kind]
+    if not sections:
+        return []
+    days = sorted({s["sitting_on"] for s in sections})
+    turns = {}
+    for t in db.rows(conn, "select key, sitting_on, section_index, ordinal, member_name from pub.hansard_speeches "
+                           "where sitting_on = any(%s) and member_name <> '' order by sitting_on, section_index, ordinal",
+                     (days,)):
+        turns.setdefault((t["sitting_on"], t["section_index"]), []).append(t)
+    pdfs = {r["sitting_on"]: r for r in db.rows(conn, "select sitting_on, document from pub.hansard_days "
+                                                      "where sitting_on = any(%s) and document <> ''", (days,))}
+    refs = [f"hansard:{t['key']}" for ts in turns.values() for t in ts]
+    seats = _seats(conn, refs)
+    members = _members(conn, seats.values())
+    out = []
+    for s in sections:
+        mine = turns.get((s["sitting_on"], s["section_index"]), [])
+        k = business(s["proceeding"], s["bill_title"])
+        if not mine and not (s["bill_title"] or "").strip() and not (k == "debates" and (s["turns"] or 0) > 0):
+            continue                                    # the karakia, the Clerk, a heading: no member, no bill, no debate
+        people, seen = [], set()
+        for t in mine:
+            who = t["member_name"].strip()
+            if who in seen:
+                continue
+            seen.add(who)
+            people.append(_person(who, seats.get(f"hansard:{t['key']}", ""), members))
+        what = SECTION[k] if k != "house" else ((s["proceeding"] or "").strip() or "The House")
+        n = len(people)
+        blurb = f"{what}. " + (f"{n} member{'s' if n != 1 else ''} spoke in {len(mine)} turn{'s' if len(mine) != 1 else ''}."
+                                if n else "No member's turn is held for this section.")
+        parties = sorted({p["party"] for p in people if p["party"]})
+        pdf = pdfs.get(s["sitting_on"])
+        if pdf:
+            source, label = f"/doc/{pdf['document']}", f"Hansard daily PDF, {_date(s['sitting_on'])}"
+        elif s.get("url"):
+            source, label = s["url"], f"Hansard transcript, {_date(s['sitting_on'])} (hansard.parliament.nz)"
+        else:
+            source, label = "", "not held"
+        story = Story(
+            key=f"hansard:{s['key']}", on=s["sitting_on"],
+            headline=headline_of(k, s["proceeding"], s["subject"], s["bill_title"],
+                                 speaker_name(people[0]["as_read"]) if people else ""),
+            blurb=blurb, section=SECTION[k],
+            names=tuple(Name(speaker_name(p["as_read"]), "person", f"house:{p['seat']}" if p["seat"] else "")
+                        for p in people[:8]),
+            source=source, source_label=label,
+            tags=(("kind", k),) + tuple(("party", p) for p in parties))
+        out.append((story, people))
+    return out
+
+
+def written(conn, since: dt.date, until: dt.date, f: dict) -> list:
+    """[(Story, [person])] for the written questions released in the window."""
+    kind = (f.get("kind") or "").strip()
+    if kind and kind != "written":
+        return []
+    sql = ("select key, title, minister_name, ministerial_display_name, question_number, question_year, "
+           "question_released_on, reply_present, question_text, question_text_names_address, document, citation_url "
+           "from pub.parliament_written_questions where question_released_on between %s and %s")
+    params = [since, until]
+    q = (f.get("q") or "").strip()
+    if q:
+        sql += " and (title ilike %s or ministerial_display_name ilike %s or (question_text ilike %s and not question_text_names_address))"
+        params += [f"%{q}%"] * 3
+    member = (f.get("member") or "").strip()
+    for w in _words(member)[-1:]:                       # the surname narrows the read; the seat decides below
+        sql += " and (title ilike %s or minister_name ilike %s)"
+        params += [f"%{w}%"] * 2
+    sql += " order by question_released_on desc, question_number desc limit %s"
+    params.append(CAP)
+    rows = db.rows(conn, sql, tuple(params))
+    if not rows:
+        return []
+    refs = [f"parliament:{r['key']}#{part}" for r in rows for part in ("asker", "minister")]
+    seats = _seats(conn, refs)
+    members = _members(conn, seats.values())
+    out = []
+    for r in rows:
+        m = WQ_TITLE.match(r["title"] or "")
+        asker = m.group(1).strip() if m else ""
+        aseat, mseat = seats.get(f"parliament:{r['key']}#asker", ""), seats.get(f"parliament:{r['key']}#minister", "")
+        if not asker:
+            asker = (members.get(aseat) or {}).get("display_name") or "A member"
+        office = (r["ministerial_display_name"] or "").strip() or "Minister"
+        office = office[0].upper() + office[1:]
+        head = f"{asker} asked the {office}"
+        text = " ".join((r["question_text"] or "").split())
+        if r["question_text_names_address"]:
+            head += f" ({NOT_SHOWN})"
+        elif text:
+            head += ": " + (text if len(text) <= 160 else text[:157].rstrip() + "...")
+        number = f"{r['question_number']} ({r['question_year']})"
+        blurb = f"Written question {number}. " + ("The reply is held." if r["reply_present"] else "No reply held yet.")
+        minister = (r["minister_name"] or "").strip()
+        if minister:
+            blurb += f" Minister: {minister}."
+        people = [_person(asker, aseat, members)]
+        names = [Name(asker, "person", f"house:{aseat}" if aseat else "")]
+        if minister:
+            people.append(_person(minister, mseat, members))
+            names.append(Name(minister, "person", f"house:{mseat}" if mseat else ""))
+        if r.get("citation_url"):
+            source, label = r["citation_url"], f"written question {number}"
+        elif r.get("document"):
+            source, label = f"/doc/{r['document']}", f"written question {number} (the API's record)"
+        else:
+            source, label = "", "not held"
+        parties = sorted({p["party"] for p in people if p["party"]})
+        story = Story(key=f"parliament:{r['key']}", on=r["question_released_on"], headline=head, blurb=blurb,
+                      section=SECTION["written"], names=tuple(names), source=source, source_label=label,
+                      tags=(("kind", "written"),) + tuple(("party", p) for p in parties))
+        out.append((story, people))
+    return out
+
+
+def _share(groups: list, limit: int) -> list:
+    """Each group's head (already newest first), every group its fair share of `limit`, the unused shares passed on."""
+    groups = [g for g in groups if g]
+    chosen, left = [], limit
+    for i, g in enumerate(groups):
+        share = -(-left // (len(groups) - i))          # the earlier sections round up
+        others = sum(len(x) for x in groups[i + 1:])
+        take = max(share, left - others)
+        chosen += g[:take]
+        left -= len(g[:take])
+    return chosen
+
+
+def stories(conn, since: dt.date, until: dt.date, f: dict, limit: int) -> list:
+    f = f or {}
+    found = [debates(conn, since, until, f), written(conn, since, until, f)]
+    refs = {f"house:{p['seat']}" for g in found for _, people in g for p in people if p["seat"]}
+    counts = connections(conn, refs)
+    by_section = {label: [] for _, label in KINDS}
+    for g in found:
+        for story, people in g:
+            if not _keep(story, people, f):
+                continue
+            n = sum(counts.get(f"house:{s}", 0) for s in {p["seat"] for p in people if p["seat"]})
+            by_section[story.section].append(dataclasses.replace(story, connections=n))
+    for kept in by_section.values():
+        kept.sort(key=lambda s: (s.on, s.connections), reverse=True)
+    out = _share(list(by_section.values()), limit)
+    out.sort(key=lambda s: (s.on, s.connections), reverse=True)
+    return out
+
+
+def newest(conn) -> dict:
+    """The newest day each source holds, for the empty-window line: {'sitting': date|None, 'written': date|None}."""
+    got = db.rows(conn, "select (select max(sitting_on) from pub.hansard_sections) as sitting, "
+                        "(select max(question_released_on) from pub.parliament_written_questions) as written")
+    return got[0] if got else {"sitting": None, "written": None}
+
+
+def members_choice(conn) -> list:
+    """The members holding a seat (no end on the roll), by name; the value is the roll's name key."""
+    rows = db.rows(conn, "select distinct name_key, display_name, party from pub.members "
+                         "where to_by is null and ended_on is null and name_key <> '' order by display_name")
+    return [(r["name_key"], f"{r['display_name']} ({r['party']})" if r["party"] else r["display_name"]) for r in rows]
+
+
+def parties_choice(conn) -> list:
+    rows = db.rows(conn, "select distinct party from pub.members where to_by is null and ended_on is null "
+                         "and party <> '' order by party")
+    return [(r["party"], r["party"]) for r in rows]
+
+
+def kinds_choice(conn=None) -> list:
+    return list(KINDS)
+
+
+LIMITS = ("Hansard is placed by the sitting day, a written question by the day Parliament released it. Measured 4 "
+          "December 2026: the newest sitting day held is 23 September 2026 and the newest written question 1 October "
+          "2026; the House rose before the 7 November election and the provider's last capture of the daily PDFs was "
+          "26 October, so a sitting of the new Parliament is not yet held and a recent week reads empty. Sections are "
+          "the old estate's split of the transcript (2024-11 onwards); a section with no member's turn, no bill and no "
+          "debate is not a story; the old split holds some debates with the chair's turn only. A member is named on the board only where a confirmed link joins the turn to a House "
+          "seat; party and member filters read that seat, so a turn without one is found by the name as printed only. "
+          "Connections count a member's confirmed links outside Hansard, Parliament and the House rolls.")
+
+DOMAIN = Domain(
+    key="parliament", label="Parliament", date_column="hansard_sections.sitting_on; parliament_written_questions.question_released_on",
+    stories=stories,
+    filters=(Filter("member", "Member", "choice", members_choice), Filter("party", "Party", "choice", parties_choice),
+             Filter("kind", "Kind of business", "choice", kinds_choice)),
+    limits=LIMITS, sections=tuple(label for _, label in KINDS))
