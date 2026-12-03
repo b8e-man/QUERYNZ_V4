@@ -865,3 +865,84 @@ def test_the_day_s_limit_stops_the_search_between_its_pages(night):
     _second_night(night)
     out, entities, asked = _night(night, _page(3, N2, SOLE), _page(3, N3), daily_limit=1)
     assert len(asked) == 1 and entities == [] and _searches(night)[-1][0].startswith("cut short: the day's limit")
+
+
+# ── a liquidated company's filing list (tranche L; Arthur, 3 December 2026) ─────────────────────────────────────────
+
+from registers.companies import filings as F                                  # noqa: E402
+
+
+def _filing(fid, code, desc, stamp, docs=1):
+    return {"filingId": fid, "archived": False, "filingCode": code, "filingCodeDescription": desc,
+            "registrationDate": stamp, "attachments": [{"documentId": f"d{fid}-{i}"} for i in range(docs)]}
+
+
+def _filings_night(night, monkeypatch, lists):
+    """`lists`: nzbn → the filing list answer (an int is a status). The fixture's fetch answers the entity detail."""
+    monkeypatch.setattr(F, "land", M.land)
+    inner = night["fetch"]
+
+    def fetch(url, timeout):
+        if url.endswith("/filings"):
+            n = url.rsplit("/", 2)[1]
+            night["clock"]["now"] += dt.timedelta(seconds=5)
+            a = lists.get(n, 404)
+            return (a, b"", url) if isinstance(a, int) else (200, json.dumps(a).encode(), url)
+        return inner(url, timeout)
+    night["fetch"] = fetch
+
+
+def _queue_filings(night, *nzbns):
+    conn, T = night["conn"], night["T"]
+    conn.execute(F.ddl(T))
+    conn.execute(f"DELETE FROM {T.filings_wanted}")
+    for i, n in enumerate(nzbns, start=1):
+        conn.execute(f"INSERT INTO {T.filings_wanted} (nzbn, rank) VALUES (%s, %s)", (n, i))
+
+
+def test_the_filing_lists_are_asked_first_once_each_into_their_own_ledger(night, monkeypatch):
+    conn, T = night["conn"], night["T"]
+    office = _filing("f1", "RO", "Change of Registered Office Address", "2019-03-04T10:00:00.000+1300")
+    _filings_night(night, monkeypatch, {N3: {"items": [office, _filing("f2", "AR", "Annual Return",
+                                                                            "2020-05-01T09:00:00.000+1200", docs=0)]}})
+    night["answers"][N1] = _answer(N1, addresses=[])
+    _queue_filings(night, N3, N2)                           # N2's list is absent (404)
+    _want(night, N1)
+    out = _history(night)
+    assert out["ok"] and (out["filing lists"], out["filings"], out["calls"]) == (2, 2, 1)
+    assert [r[0] for r in conn.execute(f"SELECT nzbn FROM {T.filings_calls} ORDER BY id").fetchall()] == [N3, N2]
+    assert conn.execute(f"SELECT count(*) FROM {T.calls} WHERE nzbn IN (%s, %s)", (N3, N2)).fetchone()[0] == 0, \
+        "a filing answer never marks the entity's detail as answered"
+    rows = conn.execute(f"SELECT code, filed_on, attachments, place FROM {T.filings} WHERE nzbn = %s ORDER BY place",
+                        (N3,)).fetchall()
+    assert [(r[0], str(r[1]), r[2], r[3]) for r in rows] == [("RO", "2019-03-04", 1, "items[0]"),
+                                                            ("AR", "2020-05-01", 0, "items[1]")]
+    again = _history(night)
+    assert again["filing lists"] == 0 and again["calls"] == 0, "nothing is asked twice"
+    lines, why = F.figures(conn, night["t"])
+    assert not why and "1 of 2 answered, 1 absent; 1 hold a dated change of registered office" in lines[0]
+
+
+def test_a_filing_list_shares_the_backfill_s_day_s_limit_and_its_stops(night, monkeypatch):
+    _filings_night(night, monkeypatch, {N3: {"items": []}, N2: 503})
+    night["answers"][N1] = _answer(N1, addresses=[])
+    _queue_filings(night, N3)
+    _want(night, N1)
+    out = _history(night, daily_limit=1)
+    assert (out["filing lists"], out["calls"]) == (1, 0) and "day's limit" in out["stopped"]
+    _queue_filings(night, N2)
+    out = _history(night)
+    assert not out["ok"] and out["filing lists"] == 1 and out["calls"] == 0 and "failed read" in out["stopped"]
+
+
+def test_a_filing_list_in_another_shape_stops_the_run_as_a_failed_read(night, monkeypatch):
+    _filings_night(night, monkeypatch, {N3: {"nothing": "here"}})
+    _queue_filings(night, N3)
+    out = _history(night)
+    assert not out["ok"] and "another shape" in out["stopped"]
+
+
+def test_the_filings_queue_holds_each_company_in_liquidation_once():
+    sql = F.WANTED.format(e="x")
+    assert "ILIKE '%%liquidation%%'" in sql and "in_latest" in sql and "'LTD'" in sql
+    assert F.url(N1).endswith(f"/entities/{N1}/filings")

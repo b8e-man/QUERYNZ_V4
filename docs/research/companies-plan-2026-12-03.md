@@ -88,11 +88,22 @@ reading "other" holders, so the 412 are not lost from linking.
 | I | Banking template: judge past roles per company (answered or not) instead of one switch, so a person whose companies are answered can clear (gap 1); credit template reads `pub.company_files` (gap 11); report lane: current roles first, and amalgamation siblings (gaps 9, 14) | Nothing from Arthur |
 | J | Amalgamation dates (gap 8): the Gazette lane's plan | See item 3 |
 | K | Statistics: when the provider's copy lands, the check reads the file by hash (gap 13) | The provider |
-| L | Earlier offices before 2026 from each company's filing list on the interface (gap 10, backwards) | Question 2 |
+| L | Earlier offices before 2026 from each company's filing list on the interface (gap 10, backwards). **Built 3 December** (`registers/companies/filings.py`): the backfill's run asks the queue `companies.filings_wanted` ahead of its own, into its own ledger `companies.filings_calls` and table `companies.filings`; the check prints its progress. The integrator, after release: enqueue `qv4-companies-filings-queue` once (5,216 companies of the five company kinds in liquidation by every status spelling, measured 3 December). The list dates each change of registered office; the earlier office's text is in the filing's document, which is not fetched (another question if wanted) | Answered: yes |
 
-## 5. Questions for Arthur
+## 5. Questions for Arthur (answered 3 December 2026)
 
-1. May the backfill ask every 2.5 seconds instead of 5, about 20,000 a day (above our own 15,000), so registered
-   companies finish in about 5 weeks instead of 10?
-2. May we also ask the interface for each liquidated company's list of filings (about 5,100 calls, once), to find
-   the office it traded from before liquidation?
+1. May the backfill ask every 2.5 seconds instead of 5? **No.** The 5-second gap stays; the dates in section 2 stand.
+2. May we also ask the interface for each liquidated company's list of filings (about 5,100 calls, once)? **Yes**, at
+   the existing pace and off-peak hours: tranche L.
+
+## 6. Correction, 3 December 2026: the shareholders that left between October and November
+
+The check pinned 15,196 October holdings missing from November ("by the zips", 1 December), and the staged load of
+read 4 gave 15,444. Both were wrong for read 4's keys. 15,196 compared the zips with equal lines (one holder, the same
+shares and status, several allocations) folded into one key, as read 3 kept them. 15,444 came from read 4 keying the
+second and later equal lines by their allocation's number: the register renumbers allocations between months (557
+single holdings changed theirs), so such a row left and a new one appeared though the holding stayed. Read 5 keys them
+by their place in the allocations' order (/2, /3). Re-measured from the two zips apart from the load, each line keyed
+so: 15,434 October keys are not in November (238 more than the folded count: 191 extra lines of folded holdings that
+left whole, 47 lines from equal holdings that shrank). The staged load (`staging_card_companies_x`) gives the same
+15,434, and the check passes there.

@@ -851,6 +851,17 @@ command = ["python", "-m", "registers.companies.monitor", "--history", "--budget
 at_local = ["06:02", "09:05", "12:05", "15:05", "18:05", "21:05", "00:05"]   # 06:02 to 00:05 NZDT: history_off_peak's nineteen hours (ruling 187, 1 December 2026)
 nice = 10
 
+[jobs.qv4-companies-filings-queue]
+description = "Companies: fills companies.filings_wanted with every company in liquidation in the latest file, once each (Arthur, 3 December 2026: each liquidated company's filing list from the register, about 5,100 calls, at the backfill's pace and hours). Makes no call: qv4-companies-history asks the queue ahead of its own (registers/companies/filings.py). No clock; enqueued by hand."
+needs = "processor"
+memory_gb = 0.2
+deadline_s = 900
+query_timeout_s = 300
+class = "due"
+priority = 207   # unique (3 December 2026)
+command = ["python", "-m", "registers.companies.monitor", "--filings", "--queue"]
+nice = 10
+
 # ── charities (the register's own OData feed; the copy lands in the document store by hash and the lane reads it) ──
 [jobs.qv4-charities-load]
 description = "Charities: read the latest OData copy of the register (organisations, officers, annual returns) from the document store into the lane's tables and publish pub.charities, pub.charity_officers and pub.charity_returns; addresses to charities_private; the register's own count checked. Nightly at 06:30 NZDT after the capture."

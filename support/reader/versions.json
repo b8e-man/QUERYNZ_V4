@@ -44,13 +44,22 @@
   "reader": "registers.commerce_commission.read 2",
   "sha256": "45912c9073c1997ef24dd8dc03e2c1920925bb81d5d7a415f35f4d35ec5dbf36"
  },
+ "registers/companies/filings.py": {
+  "files": [
+   "registers/companies/filings.py",
+   "registers/companies/monitor.py"
+  ],
+  "reader": "registers.companies.filings 1",
+  "sha256": "6ab37a2f487bf1496c74bf1557dfd874427621d9627cdbabbda1e84374674740"
+ },
  "registers/companies/monitor.py": {
   "files": [
+   "registers/companies/filings.py",
    "registers/companies/load.py",
    "registers/companies/monitor.py"
   ],
-  "reader": "registers.companies.monitor 13",
-  "sha256": "048c01b3a151d8db1f34897c6389b0eb548743fa03b88e7835ac28410190cbc1"
+  "reader": "registers.companies.monitor 14",
+  "sha256": "4ace4c02573cc765836e8d9105dd2e25ef2e9e54270da145fd8f07f1eb9695d9"
  },
  "registers/companies/read.py": {
   "files": [
@@ -58,8 +67,8 @@
    "registers/companies/monthly.py",
    "registers/companies/read.py"
   ],
-  "reader": "registers.companies.read 4",
-  "sha256": "b746642175801b96635120b7112ef78a29ae785ea0a3e477259d357d44928dde"
+  "reader": "registers.companies.read 5",
+  "sha256": "f0cf7fccb90e43473cc2dbba41937e9feb9d53eba150c735f14e415878508aa0"
  },
  "registers/contract_disclosures/read.py": {
   "files": [
