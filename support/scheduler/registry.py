@@ -47,6 +47,9 @@ HERE = pathlib.Path(__file__).resolve().parent
 JOBS = HERE / "jobs.toml"
 PROFILES = HERE / "profiles.toml"
 MODELS_DIR = os.environ.get("QV4_MODELS") or "/home/user/models"
+# `at_local` is read in this zone (3 December 2026: the `at_utc` times were written in summer time and would each
+# move an hour earlier on 4 April 2027, taking thirteen captures outside their own off-peak hours)
+LOCAL_ZONE = "Pacific/Auckland"
 
 CLASSES = ("waiting", "due", "whenever")        # rule 8
 PREFIX = "qv4-"
@@ -166,6 +169,19 @@ class JobType:
     # finished run reported one of its keys moved, or when it has not finished ok for THEN_AT_LEAST_S (queue.py), so
     # it still runs once a day; a run that reported nothing (no file) queues it as before. A job not cut into pieces.
     then_needs: tuple[tuple[str, tuple[str, ...]], ...] = ()     # ((follower, keys), ...): frozen, so hashable
+    # `at_local`: daily at these HH:MM New Zealand time (LOCAL_ZONE), so April's and September's clock changes move
+    # nothing. The catalogue's timetable; `at_utc` is kept for a time that truly is UTC's.
+    at_local: tuple[str, ...] = ()
+
+    @property
+    def daily(self) -> tuple[str, ...]:
+        """The day's times, in whichever clock the job names (at_utc or at_local)."""
+        return self.at_utc or self.at_local
+
+    @property
+    def timetabled(self) -> bool:
+        """On the queue's clock: every_s, at_utc or at_local."""
+        return bool(self.every_s or self.at_utc or self.at_local)
 
     @property
     def name(self) -> str:
@@ -304,7 +320,8 @@ def load(path: pathlib.Path | None = None) -> dict[str, JobType]:
             then=tuple([then] if isinstance(then, str) else then), threads=int(b.get("threads", 1)),
             memory_counts=_memory_counts(name, b.get("memory_counts", "pss")),
             boxes=tuple(b.get("boxes") or ()), until_empty=bool(b.get("until_empty", False)),
-            then_needs=tuple((str(k), tuple([v] if isinstance(v, str) else v)) for k, v in (b.get("then_needs") or {}).items()))
+            then_needs=tuple((str(k), tuple([v] if isinstance(v, str) else v)) for k, v in (b.get("then_needs") or {}).items()),
+            at_local=_times(b.get("at_local")))
     return out
 
 
@@ -377,16 +394,19 @@ def problems(path: pathlib.Path | None = None, profiles_path: pathlib.Path | Non
             out.append(f"{jt.name}: names profile {jt.profile!r}, which profiles.toml does not hold")
         if not jt.command:
             out.append(f"{jt.name}: has no command")
-        for t in jt.at_utc:
-            if not _hhmm(t):
-                out.append(f"{jt.name}: at_utc {t!r} is not HH:MM")
-        if len(set(jt.at_utc)) != len(jt.at_utc):
-            out.append(f"{jt.name}: at_utc names a time twice")
+        for key, times in (("at_utc", jt.at_utc), ("at_local", jt.at_local)):
+            for t in times:
+                if not _hhmm(t):
+                    out.append(f"{jt.name}: {key} {t!r} is not HH:MM")
+            if len(set(times)) != len(times):
+                out.append(f"{jt.name}: {key} names a time twice")
         if not 0 <= jt.nice <= 19:
             out.append(f"{jt.name}: nice is 0 to 19")
         if jt.every_s and jt.at_utc:
             out.append(f"{jt.name}: a timetable is every_s or at_utc, not both")
-        if jt.wanted and (jt.every_s or jt.at_utc):
+        if jt.at_local and (jt.every_s or jt.at_utc):
+            out.append(f"{jt.name}: a timetable is one of every_s, at_utc or at_local")
+        if jt.wanted and jt.timetabled:
             out.append(f"{jt.name}: a standing service has no timetable")
         if jt.wanted and jt.pieces:
             out.append(f"{jt.name}: a standing service is not cut into pieces")
@@ -409,7 +429,7 @@ def problems(path: pathlib.Path | None = None, profiles_path: pathlib.Path | Non
                            f"{streams} streams" + ("" if served.standing else f" a card on {CARDS_A_BOX} cards"))
         if jt.until_empty and not (jt.pieces and jt.pieces_command):
             out.append(f"{jt.name}: until_empty needs a pieced job with a pieces_command (the next row lists its own pieces)")
-        if jt.until_empty and (jt.every_s or jt.at_utc or jt.wanted):
+        if jt.until_empty and (jt.timetabled or jt.wanted):
             out.append(f"{jt.name}: until_empty and a clock or a wanted count: one way of queueing a job, not two")
         for t in jt.then:
             if t not in jts:
@@ -419,7 +439,7 @@ def problems(path: pathlib.Path | None = None, profiles_path: pathlib.Path | Non
             elif jts[t].pieces and not jts[t].pieces_command:
                 out.append(f"{jt.name}: then names {t!r}, a pieced job with no pieces_command, so a row of it queued with "
                            f"no pieces would be refused")
-            elif jts[t].wanted or jts[t].every_s or jts[t].at_utc:
+            elif jts[t].wanted or jts[t].timetabled:
                 out.append(f"{jt.name}: then names {t!r}, which has a clock or a wanted count of its own")
         for t, keys in jt.then_needs:
             if t not in jt.then:

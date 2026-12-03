@@ -230,17 +230,18 @@ def test_a_daily_timetable_may_name_several_times_and_each_is_checked(tmp_path):
     assert reg.load(j)["qv4-a"].at_utc == () and reg.load(j)["qv4-a"].nice == 0
 
 
-def test_the_four_founding_jobs_are_on_the_queues_clock_in_utc():
+def test_the_four_founding_jobs_are_on_the_queues_clock_in_local_time():
     """Step 2.12: the founding timers' jobs, with the deadlines their units
-    carried, a query limit under each, and their times in UTC (the units
-    held NZDT: 07:30, 09:00/21:00, 04:30; the off-site dump's 03:05 became
-    track B's copy at 21:00)."""
+    carried, a query limit under each, and their times in New Zealand time
+    as the units held them (07:30, 09:00/21:00, 04:30; the off-site dump's
+    03:05 became track B's copy at 21:00). In UTC until 3 December 2026."""
     cat = reg.load()
-    want = {"qv4-checks-board": (("18:30",), 3600), "qv4-checks-heartbeat": (("20:00", "08:00"), 300),
-            "qv4-full-tier": (("15:30",), 7200), "qv4-offsite-copy": (("08:00",), 16200)}
+    want = {"qv4-checks-board": (("07:30",), 3600), "qv4-checks-heartbeat": (("09:00", "21:00"), 300),
+            "qv4-full-tier": (("04:30",), 7200), "qv4-offsite-copy": (("21:00",), 16200)}
     for name, (times, deadline) in want.items():
         jt = cat[name]
-        assert jt.at_utc == times and jt.needs.deadline_s == deadline and jt.cls == "due" and jt.enabled, name
+        assert jt.at_local == times and not jt.at_utc, name
+        assert jt.needs.deadline_s == deadline and jt.cls == "due" and jt.enabled, name
         assert 0 < jt.needs.query_timeout_s < jt.needs.deadline_s, name
         assert jt.needs.needs == "processor" and not jt.every_s and not jt.wanted, name
     assert cat["qv4-offsite-copy"].requires == ("pg_dump", "gpg", "zstd"), "node1 once lacked a program and nobody knew"

@@ -12,6 +12,7 @@ database address, its release commit, and its database's settings that must matc
     voter       the voter answers, and names as holder the box that holds the address
     settings    the two databases agree on every setting in SAME                                    (old T7.53)
     release     the two release copies stand at one commit, or the newer is under an hour old      (old T7.27, T7.54)
+    network     each box carries the twin cable's drop-in and its own static hostname (the cable card, 21 October)
     units       the two boxes hold the same qv4- units, at the same text, enabled alike, but for those the installer's
                 ONE_BOX places on one box with its reason (ruling 145; Arthur, 3 December 2026: either box takes over)
 
@@ -75,6 +76,11 @@ def reading() -> dict:
                                       or "System Reboot" in l) for l in last) if last else None
     out["holds_vip"] = f" {VIP}/" in _run(["ip", "-4", "-o", "addr", "show"])
     try:
+        from support.installer import dropin
+        out["network"] = dropin.plan()
+    except Exception as exc:  # noqa: BLE001
+        out["network"] = {"state": f"unread: {type(exc).__name__}"}
+    try:
         from support import installer
         out["units"] = installer.installed()
     except Exception as exc:  # noqa: BLE001 — a box whose units cannot be read is judged red below
@@ -136,6 +142,11 @@ def judge(now: dict, before: dict, voter: dict | None, at: float) -> list:
             items.append({"name": f"{b}/reboot", "ok": bool(clean),
                           "detail": f"{b} rebooted since the last reading; the boot before "
                                     + ("shut down cleanly" if clean else "did not shut down cleanly (crash or power)")})
+        net = r.get("network") or {}
+        items.append({"name": f"{b}/network", "ok": net.get("state") == "present" and net.get("static_hostname") == b,
+                      "detail": f"{b}: the twin cable's drop-in {net.get('state') or 'unread'}, static hostname "
+                                f"{net.get('static_hostname') or 'none'} (without both, the primary loses its own "
+                                f"database address when the cable is out)"})
         if r.get("db_error"):
             items.append({"name": f"{b}/database", "ok": False, "detail": f"{b}'s database did not answer: {r['db_error']}"})
     got = {b: r for b, r in now.items() if r}

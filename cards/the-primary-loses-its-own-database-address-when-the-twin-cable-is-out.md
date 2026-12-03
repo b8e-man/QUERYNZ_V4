@@ -1,9 +1,10 @@
 # The primary loses its own database address when the twin cable is out
 kind: finding
-state: open
+state: closed
 use-case: -
 session: founding
 opened: 2026-10-21
+closed: 2026-12-03
 
 The twin LAN is a direct 10 GbE cable between node1 and node2, so each
 box's `enp13s0` has carrier only while the other box is up. On 21 October
@@ -33,3 +34,8 @@ new estate's half: both boxes by the installer and node1's setup card, and
 the checks-board item.
 
 30 November 2026: merged: `support.installer network` reports the drop-in. Placing it on node1 needs root (Arthur); the board item and node1's setup card are not done.
+
+Closed 3 December 2026: measured both boxes with `support.installer network`: the drop-in present
+(`querynz-10g.conf`) and the static hostname set on node1 and on node2. The checks-board half is the `<box>/network`
+item of `checks.boxes` (every 15 minutes, alarms while red): red when either box lacks the drop-in or its own
+static hostname.

@@ -8,6 +8,7 @@ def _r(box, **kw):
     r = {"box": box, "free_gb": 600.0, "oom_kills": 1, "pressure": 0.0, "boot_id": f"{box}-boot",
          "previous_boot_clean": True, "holds_vip": box == "node1", "release": "abc", "release_time": AT - 7200,
          "db_primary": box == "node1", "settings": {k: "x" for k in boxes.SAME},
+         "network": {"state": "present", "static_hostname": box},
          "units": {"files": {"qv4-worker@.service": "h", "qv4-board.service": "b"},
                    "enabled": ["qv4-board.service", "qv4-worker@<box>.service"]}}
     r.update(kw)
@@ -78,6 +79,17 @@ def test_the_same_units_on_both_boxes_are_green_and_a_one_box_unit_on_its_own_bo
     assert got["units"]["ok"], got["units"]
     got = _items({"node1": _r("node1", units=tunnel), "node2": _r("node2")})
     assert not got["units"]["ok"], "the tunnel belongs to node2 (ONE_BOX); on node1 alone it is a difference"
+
+
+def test_a_box_without_the_cable_drop_in_or_its_hostname_is_red():
+    """21 October 2026: node2 without the drop-in lost 10.0.0.10 when the cable came out, and its hostname fell back
+    to "fedora" (cards/the-primary-loses-its-own-database-address-when-the-twin-cable-is-out.md)."""
+    got = _items({"node1": _r("node1", network={"state": "missing", "static_hostname": "node1"}), "node2": _r("node2")})
+    assert not got["node1/network"]["ok"] and got["node2/network"]["ok"]
+    got = _items({"node1": _r("node1"), "node2": _r("node2", network={"state": "present", "static_hostname": None})})
+    assert not got["node2/network"]["ok"]
+    got = _items({"node1": _r("node1", network=None), "node2": _r("node2")})
+    assert not got["node1/network"]["ok"], "a reading without the item is red, never passed"
 
 
 def test_a_box_that_gives_no_unit_list_is_red_not_passed():

@@ -323,10 +323,10 @@ def when(t) -> str:
 
 
 def cadence_s(jt) -> int:
-    """A job's own cadence: every_s, or a day for at_utc (once or more a day); 0 for none."""
+    """A job's own cadence: every_s, or a day for at_utc or at_local (once or more a day); 0 for none."""
     if jt.every_s:
         return jt.every_s
-    return DAY_S if jt.at_utc else 0
+    return DAY_S if (jt.at_utc or getattr(jt, "at_local", ())) else 0
 
 
 def parents(job: str, registry: dict) -> list:

@@ -55,7 +55,7 @@ def s(conn):
 def toy_registry(mb: int = 200, command: tuple = None) -> dict:
     """The rehearsal catalogue with the burn job allocating `mb` for a few
     seconds (long enough for the half-second measurement to see it)."""
-    out = {n: j for n, j in reg.load().items() if not (j.every_s or j.at_utc or j.wanted)}
+    out = {n: j for n, j in reg.load().items() if not (j.timetabled or j.wanted)}
     out[BURN] = dataclasses.replace(out[BURN], command=command or (
         "python", "-m", "support.scheduler", "rehearse", "burn", "--mb", str(mb), "--seconds", "3"))
     return out

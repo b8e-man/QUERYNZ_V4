@@ -200,7 +200,7 @@ def timetabled_jobs(repo: str = REPO) -> set[str]:
     if not os.path.exists(path):
         return set()
     import pathlib
-    return {jt.name for jt in reg.load(pathlib.Path(path)).values() if jt.every_s or jt.at_utc}
+    return {jt.name for jt in reg.load(pathlib.Path(path)).values() if jt.timetabled}
 
 
 def plan_units(repo: str = REPO, unit_dir: str = UNIT_DIR) -> list[dict]:
