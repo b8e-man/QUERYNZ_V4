@@ -24,3 +24,5 @@ agent's count). `candidate-name-form@1` shows the pairs as near; the site's one 
 2 December 2026, Arthur: "test" (the third only; the first two stand on their defaults). 20 pairs of one candidate under two printings are to be drawn for the review tab; the model review's pairs are void (ruling 180).
 
 3 December 2026: review set candidate-forms-1 on the review tab (links.pairs_review candidate-forms): 20 of the 37 pairs `candidate-name-form@1` finds whose printings differ. Arthur's answers decide the third question.
+
+3 December 2026, ruling 198: Arthur cannot resolve candidate-forms-1 by eye; retired unanswered. `candidate-name-form@1` stays near. Owed if wanted: confirm a pair only where Parliament's member roster names one member in both elections.
