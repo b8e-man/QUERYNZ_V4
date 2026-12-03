@@ -435,11 +435,10 @@ def nzbn_sql(col: str) -> str:
 #: ruling 114: every body on the four registers the donation rules read, and the one entity each is. A society or a limited
 #: partnership is its Companies Office row by NZBN; a charity by NZBN, else by the company, society or trust board number its
 #: register carries where its legal structure names that register and the number is one row there, else a society by NZBN.
-#: A charity re-registered after a deregistration is registered: the old date is not its removal. An NZBN names one entity,
-#: so the charities of one NZBN (deregistered, then registered again under a new charity number) are one body (`cf`): the
-#: Companies Office row where there is one, else the society, else the earliest charities row (the earliest registered, then
-#: the smallest key by bytes), the number read for the join being the earliest row's; the check "no NZBN names two bodies"
-#: holds it. An all-zero NZBN is none (`nzbn_sql`).
+#: A charity re-registered after a deregistration is registered: the old date is not its removal. A charity is a body by its
+#: charity number (ruling 197, 3 December 2026: "treated as separate as defined by their charity number"): charities rows
+#: that carry one NZBN are separate bodies, and a Companies Office or societies body takes one charity number at most
+#: (`one_charity_per_body`, after the copy). An all-zero NZBN is none (`nzbn_sql`).
 _CN_JOIN = """LEFT JOIN cn ON cn.number = {ch}.incorporation_number
          AND cn.register = CASE {ch}.legal_structure WHEN 'Company' THEN 'companies' WHEN 'Incorporated Society' THEN 'other_incorporated'
                                 WHEN 'Charitable Trusts incorporated under the Charitable Trusts Act' THEN 'charitable_trust_board' END"""
@@ -449,15 +448,7 @@ BODY_SQL = f"""
                 WHERE register IN ('companies', 'other_incorporated', 'charitable_trust_board') AND number IS NOT NULL AND number <> ''
                 GROUP BY 1, 2 HAVING count(*) = 1),
          sz AS (SELECT s.nzbn, s.key FROM pub.societies s LEFT JOIN cz ON cz.nzbn = s.nzbn
-                WHERE {nzbn_sql('s.nzbn')} IS NOT NULL AND cz.key IS NULL),
-         cf AS (SELECT DISTINCT ON (f.nzbn) f.nzbn,
-                       coalesce('companies:' || cz.key, 'companies:' || cn.key, 'societies:' || sz.key, 'charities:' || f.key) AS body
-                FROM pub.charities f
-                LEFT JOIN cz ON cz.nzbn = f.nzbn
-                {_CN_JOIN.format(ch='f')}
-                LEFT JOIN sz ON sz.nzbn = f.nzbn
-                WHERE {nzbn_sql('f.nzbn')} IS NOT NULL AND f.name IS NOT NULL
-                ORDER BY f.nzbn, f.registered_on NULLS FIRST, f.key COLLATE "C")
+                WHERE {nzbn_sql('s.nzbn')} IS NOT NULL AND cz.key IS NULL)
     SELECT 'companies:' || c.key, 'companies', c.register, c.number, {nzbn_sql('c.nzbn')}, c.name, c.registered_on, c.removed_on,
            c.removed_on IS NULL AND coalesce(c.status, '') ~* '^(removed|dissolved|deregistered|closed|cancelled)', 'companies:' || c.key
     FROM pub.companies c WHERE c.name IS NOT NULL
@@ -473,10 +464,11 @@ BODY_SQL = f"""
     SELECT 'charities:' || ch.key, 'charities', NULL, ch.number, {nzbn_sql('ch.nzbn')}, ch.name, ch.registered_on,
            CASE WHEN coalesce(ch.status, '') ~* '^registered' THEN NULL ELSE ch.deregistered_on END,
            ch.deregistered_on IS NULL AND coalesce(ch.status, '') ~* '^(deregistered|removed)',
-           coalesce(cf.body, 'companies:' || cn.key, 'charities:' || ch.key)
+           coalesce('companies:' || cz.key, 'companies:' || cn.key, 'societies:' || sz.key, 'charities:' || ch.key)
     FROM pub.charities ch
-    LEFT JOIN cf ON cf.nzbn = ch.nzbn
+    LEFT JOIN cz ON cz.nzbn = ch.nzbn
     {_CN_JOIN.format(ch='ch')}
+    LEFT JOIN sz ON sz.nzbn = ch.nzbn
     WHERE ch.name IS NOT NULL"""
 #: the registers whose rows make the bodies: refilling any of them refills `bodies` whole
 BODY_LANES = ("companies", "societies", "limited_partnerships", "charities")
@@ -639,7 +631,64 @@ def gather_bodies(conn, reader, w, schema: str) -> int:
                 if k:
                     copy.write_row((ref, k, register, kind, number, nzbn, name, reg, rem, bool(undated), body))
                     n += 1
+    one_charity_per_body(conn, schema)
     return n
+
+
+def charity_of_body(head_key: str, charities: list) -> str | None:
+    """Ruling 197: the one charities row (`entity_ref`) a Companies Office or
+    societies body keeps of the several BODY_SQL joined to it, or None. Each
+    test narrows the rows where it can (more than none pass): the charity's
+    register names the body by its incorporation number (`by_number`); its
+    name's key is the body's own (`org_key` against `head_key`); it is
+    registered now (`registered`). One row left is the body's charity; more
+    than one left, none is, and each stands as its own body. Never by
+    prominence: no count of rows, links or money enters."""
+    left = list(charities)
+    for test in (lambda r: r["by_number"], lambda r: r["org_key"] == head_key, lambda r: r["registered"]):
+        passed = [r for r in left if test(r)]
+        if passed:
+            left = passed
+        if len(left) == 1:
+            return left[0]["entity_ref"]
+    return None
+
+
+def one_charity_per_body(conn, schema: str) -> dict:
+    """Ruling 197 (3 December 2026): a charity is a body by its charity
+    number, so no body holds two. Where BODY_SQL joined several charities
+    rows to one Companies Office or societies body (one NZBN printed on
+    several charity numbers, or one incorporation number), `charity_of_body`
+    keeps one and every other stands as its own body; where none is kept,
+    all do. Returns the counts: bodies contested, kept by a test, left
+    ambiguous, charities rows set apart."""
+    held = {}
+    for body, head_key, ref, org_key, by_number, registered in conn.execute(f"""
+            WITH x AS (SELECT body FROM {schema}.bodies WHERE register = 'charities' AND body <> entity_ref
+                       GROUP BY 1 HAVING count(*) > 1)
+            SELECT b.body, h.org_key, b.entity_ref, b.org_key,
+                   coalesce(co.number = ch.incorporation_number
+                            AND co.register = CASE ch.legal_structure WHEN 'Company' THEN 'companies'
+                                                   WHEN 'Incorporated Society' THEN 'other_incorporated'
+                                                   WHEN 'Charitable Trusts incorporated under the Charitable Trusts Act'
+                                                     THEN 'charitable_trust_board' END, false),
+                   b.removed_on IS NULL AND NOT b.removal_undated
+            FROM {schema}.bodies b JOIN x ON x.body = b.body
+            LEFT JOIN {schema}.bodies h ON h.entity_ref = b.body
+            LEFT JOIN pub.charities ch ON ch.key = substr(b.entity_ref, 11)
+            LEFT JOIN pub.companies co ON b.body LIKE 'companies:%%' AND co.key = substr(b.body, 11)
+            WHERE b.register = 'charities'""").fetchall():
+        held.setdefault((body, head_key), []).append({"entity_ref": ref, "org_key": org_key, "by_number": bool(by_number),
+                                                      "registered": bool(registered)})
+    apart, ambiguous = [], 0
+    for (body, head_key), rows_ in held.items():
+        kept = charity_of_body(head_key, rows_)
+        ambiguous += kept is None
+        apart += [r["entity_ref"] for r in rows_ if r["entity_ref"] != kept]
+    if apart:
+        conn.execute(f"UPDATE {schema}.bodies SET body = entity_ref WHERE entity_ref = ANY(%s)", (apart,))
+    return {"bodies_contested": len(held), "kept_by_a_test": len(held) - ambiguous, "ambiguous": ambiguous,
+            "charities_rows_set_apart": len(apart)}
 
 
 def gather_numbers(conn, schema: str, registers=None) -> dict:

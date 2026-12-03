@@ -310,17 +310,24 @@ def build_links(conn, s: str, log=print, reader=None) -> dict:
 
 def number_target(conn, s: str) -> None:
     """The temporary table `number_target` (gone at the commit): each NZBN, company number and charity number `bodies`
-    holds, with the body (`min` where several, `bodies` counting them) and the body's own row's name."""
+    holds, with the body (`min` where several, `bodies` counting them) and the body's own row's name. An NZBN held by
+    one Companies Office or societies body and by charities standing apart from it (ruling 197: a charity is a body by
+    its charity number) names that one body: the NZBN is issued to it, and the charities register prints it. An NZBN
+    held by several charities alone names several bodies."""
     conn.execute(f"""
         CREATE TEMP TABLE IF NOT EXISTS number_target ON COMMIT DROP AS
-        SELECT kind, value, min(body COLLATE "C") COLLATE "default" AS body, count(DISTINCT body) AS bodies,
-               (array_agg(name ORDER BY (entity_ref = body) DESC, entity_ref {links.ORDER}))[1] AS name
-        FROM (SELECT 'nzbn' AS kind, nzbn AS value, body, entity_ref, name FROM {s}.bodies WHERE nzbn IS NOT NULL
-              UNION ALL
-              SELECT 'company_number', number, body, entity_ref, name FROM {s}.bodies WHERE register = 'companies' AND kind = 'companies'
-                                                                                     AND number IS NOT NULL
-              UNION ALL
-              SELECT 'charity_number', number, body, entity_ref, name FROM {s}.bodies WHERE register = 'charities' AND number IS NOT NULL) x
+        WITH x AS (SELECT 'nzbn' AS kind, nzbn AS value, body, entity_ref, name FROM {s}.bodies WHERE nzbn IS NOT NULL
+                   UNION ALL
+                   SELECT 'company_number', number, body, entity_ref, name FROM {s}.bodies WHERE register = 'companies' AND kind = 'companies'
+                                                                                          AND number IS NOT NULL
+                   UNION ALL
+                   SELECT 'charity_number', number, body, entity_ref, name FROM {s}.bodies WHERE register = 'charities' AND number IS NOT NULL),
+             issued AS (SELECT kind, value FROM x WHERE kind = 'nzbn' GROUP BY 1, 2
+                        HAVING count(DISTINCT body) > 1 AND count(DISTINCT body) FILTER (WHERE body NOT LIKE 'charities:%%') = 1)
+        SELECT x.kind, x.value, min(x.body COLLATE "C") COLLATE "default" AS body, count(DISTINCT x.body) AS bodies,
+               (array_agg(x.name ORDER BY (x.entity_ref = x.body) DESC, x.entity_ref {links.ORDER}))[1] AS name
+        FROM x LEFT JOIN issued i ON i.kind = x.kind AND i.value = x.value
+        WHERE i.value IS NULL OR x.body NOT LIKE 'charities:%%'
         GROUP BY 1, 2""")
 
 
@@ -457,6 +464,8 @@ def number_over_name(conn, s: str) -> int:
     """A row `official-number@1` confirms to one body by the number it prints is never confirmed by its name to another
     (3 November 2026: two confirmed links to two bodies would make the two one entity). Each such confirmed
     `organisation-sole-company@3` or `organisation-one-live-company@3` link is turned near with `rules.NEAR_NUMBER_ELSEWHERE`.
+    A row printing an NZBN that several charities alone carry (ruling 197: each its own body, so the number confirms to
+    none) is held the same way to those bodies: its name may confirm it to one of them, never to a body outside them.
     Returns how many."""
     conn.execute(f"""
         CREATE TEMP TABLE IF NOT EXISTS numbered ON COMMIT DROP AS
@@ -464,7 +473,14 @@ def number_over_name(conn, s: str) -> int:
         WHERE l.rule = %(number)s AND l.grade = 'confirmed'
         UNION
         SELECT l.row_b, l.row_a FROM {s}.links l JOIN (SELECT DISTINCT ref FROM {s}.row_numbers) n ON n.ref = l.row_b
-        WHERE l.rule = %(number)s AND l.grade = 'confirmed'""", {"number": rules.RULE_NUMBER})
+        WHERE l.rule = %(number)s AND l.grade = 'confirmed'
+        UNION
+        -- ruling 197: an NZBN several charities carry, each its own body, confirms to none, and its row's name chooses only
+        -- among them
+        SELECT n.ref, b.body FROM {s}.row_numbers n JOIN {s}.bodies b ON b.nzbn = n.value
+        WHERE n.kind = 'nzbn' AND n.value IN (SELECT nzbn FROM {s}.bodies WHERE nzbn IS NOT NULL GROUP BY 1
+                                              HAVING count(DISTINCT body) > 1 AND bool_and(body LIKE 'charities:%%'))""",
+                 {"number": rules.RULE_NUMBER})
     n = 0
     for mine, other in (("row_a", "row_b"), ("row_b", "row_a")):
         n += conn.execute(f"""
