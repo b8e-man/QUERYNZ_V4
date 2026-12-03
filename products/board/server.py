@@ -72,6 +72,13 @@ from products.board import feeds, news, paper, papers_past, review, subject_repo
 PORT = int(os.environ.get("QV4_BOARD_PORT") or 8420)
 BIND = os.environ.get("QV4_BOARD_BIND") or "0.0.0.0"   # the local network; never a public address (hard limit 13)
 REPORT_URL = os.environ.get("QV4_REPORT_URL") or ""    # the subject report's server; unset, no pane offers a report
+_REQUEST = threading.local()                            # the Host header of the request this thread answers
+
+
+def report_url() -> str:
+    """QV4_REPORT_URL, with `{host}` written as the host the browser asked this board on (3 December 2026: the unit
+    named node2's cable address, so node1's board would have sent every report to node2): each box links its own."""
+    return REPORT_URL.replace("{host}", uses.host_name(getattr(_REQUEST, "host", "")))
 
 MAX_PANES = 12
 RENDER_LOCK = threading.Lock()      # one page at a time: every session's bin/q shares the server's connections
@@ -160,7 +167,7 @@ def row_context(conn, v: cat.View, r: dict, q: str, path: list, pinned: set, sam
            "doc_names": docstore.names_of(r["document"], conn) if r.get("document") else [],
            "links": links_view.links_of(conn, ref), "group": links_view.group_of(conn, ref) if v.kind == "person" else {},
            "same": same(v, r), "same_words": same_words, "resolve": resolver(conn),
-           "report": panes.report_href(REPORT_URL, ref), "boxes": boxes,
+           "report": panes.report_href(report_url(), ref), "boxes": boxes,
            "docs": docs if docs is not None else document.statuses(conn, [r.get("document")]),
            "far": far if far is not None else search.far_rows(conn, [(v, r)])}
     return ctx
@@ -181,7 +188,7 @@ def person_context(conn, v: cat.View, r: dict, q: str, path: list, same=None, bo
     return {"v": v, "row": r, "q": q, "path": path, "group": group, "members": members,
             "links": links_view.links_of(conn, ref), "same": same(v, r),
             "same_words": search.names_of_row(v, r), "resolve": resolve,
-            "report": panes.report_href(REPORT_URL, ref), "boxes": boxes}
+            "report": panes.report_href(report_url(), ref), "boxes": boxes}
 
 
 def entity_context(conn, group_id: str):
@@ -202,7 +209,7 @@ def dossier_of(conn, chosen: str, q: str, boxes, view: str = "", offset: int = 0
     `view` and `offset` page one view's rows of a many-rows dossier (`dv=`, `do=`)."""
     if not chosen:
         return dossier.placeholder(q, boxes), ""
-    x = dossier.gather(conn, chosen, REPORT_URL, view, offset)
+    x = dossier.gather(conn, chosen, report_url(), view, offset)
     if x["kind"] == "fold":                            # ruling 112: the graph centres on the fold's first member
         return dossier.pane(x, q, boxes), x["centre"] if not x["centre"].startswith(people.ENTITY) else ""
     centre = chosen if not chosen.startswith(people.ENTITY) and x["kind"] != "suppressed" else \
@@ -443,6 +450,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
+        _REQUEST.host = self.headers.get("Host") or ""
         url = urllib.parse.urlsplit(self.path)
         qs = urllib.parse.parse_qs(url.query)
         try:
@@ -546,6 +554,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         "application/json; charset=utf-8", "no-store")
 
     def do_POST(self):
+        _REQUEST.host = self.headers.get("Host") or ""
         url = urllib.parse.urlsplit(self.path)
         length = int(self.headers.get("Content-Length") or 0)
         if url.path == "/chat":

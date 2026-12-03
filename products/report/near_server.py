@@ -63,5 +63,5 @@ def render(ref: str, template_name: str = "subject", fmt: str = "html", message:
         return "text/plain; charset=utf-8", memo.text(report) + "\n" + near.summary(report)
     if fmt == "json":
         return "application/json", json.dumps(build.public(report), default=state._json, indent=1)
-    return "text/html; charset=utf-8", memo.page(memo.html_body(report), ref, template_name, server.templates(), message, saved, server.BOARD_URL,
+    return "text/html; charset=utf-8", memo.page(memo.html_body(report), ref, template_name, server.templates(), message, saved, server.board_url(),
                                                  since=since, params=server.declared_params(template_name, params))

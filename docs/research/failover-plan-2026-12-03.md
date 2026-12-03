@@ -101,11 +101,18 @@ Each tranche has a test that fails first, the full tier before the commit, and o
    copy (measured), so nothing is rewritten.
 5. **Box addresses out of the units (a fix session each on products/board and products/report).** The board
    already builds its sibling links from the request's own address in `uses.py`; the report pane and the report's
-   board link do the same. `ADDRESS_OWED` empties.
+   board link do the same. `ADDRESS_OWED` empties. **Built 3 December (branch `failover-tomorrow`):** the units
+   write `http://{host}:<port>`, the host the browser asked on.
 6. **The survivor does not hang (Arthur's root, one script per box).** node1's NFS mounts become `soft` with a
    time limit, so a dead node2 is an error, not a hang; the worker's run log and the alarm ledger move to each
    box's own disk with a copy to the other; the alarm's channel is read from the credential folder, not the old
-   folder over NFS.
+   folder over NFS. **Built 3 December (branch `failover-tomorrow`):**
+   - Arthur's script `support/installer/root/node1-soft-mounts.sh` (apply, `--undo`, `--check`);
+   - the alarm reads node1's own channel copy first and writes the box's own ledger when the shared one fails;
+   - `checks.boxes` item `<box>/mounts`.
+
+   The run log stays on the shared folder; with soft mounts a write to it fails rather than hangs. Run on
+   4 December: `docs/research/failover-drill-2026-12-04.md`, R1.
 7. **Files on both boxes.** The document store, Papers Past and the live state are held on both boxes' own disks
    (node1 `/mnt/hdd2`, 3.4 TB free against about 600 GB), each writer landing on its own box and a copy job (`qv4-`,
    on the queue, both directions, by hash, never deleting) bringing the other level. Then the five pinned jobs
@@ -114,7 +121,8 @@ Each tranche has a test that fails first, the full tier before the commit, and o
 8. **The MCP tunnel on node1** once your key step is done: drop its `ONE_BOX` line; the test and the light hold it.
 9. **The drill, both ways, on your word.** Beyond the database: stop node2's user services and worker (not the
    box) and watch node1 run the board, the tunnel, a timetabled job, a job left mid-run, and raise the alarm; then
-   the same from node1. Then one real power-off of node2 to prove tranche 6.
+   the same from node1. Then one real power-off of node2 to prove tranche 6. **Runbook and instrument
+   (`checks/drill.py`): `docs/research/failover-drill-2026-12-04.md`, 4 December 09:30 to 15:30 (ruling 192).**
 
 ## How it stays fixed
 

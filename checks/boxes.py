@@ -13,6 +13,7 @@ database address, its release commit, and its database's settings that must matc
     settings    the two databases agree on every setting in SAME                                    (old T7.53)
     release     the two release copies stand at one commit, or the newer is under an hour old      (old T7.27, T7.54)
     network     each box carries the twin cable's drop-in and its own static hostname (the cable card, 21 October)
+    mounts      every network mount of the other box is soft, in fstab and as mounted (failover tranche 6, 4 December)
     units       the two boxes hold the same qv4- units, at the same text, enabled alike, but for those the installer's
                 ONE_BOX places on one box with its reason (ruling 145; Arthur, 3 December 2026: either box takes over)
 
@@ -28,6 +29,7 @@ import sys
 NAME = "boxes"
 BOXES = ("node1", "node2")
 VIP = "10.0.0.10"
+OWN_ADDRESS = {"node1": "10.0.0.1", "node2": "10.0.0.2"}      # each box's end of the twin cable
 DISK_FLOOR_GB = 150
 PRESSURE_RED = 10.0          # % of the last 5 minutes every task waited on memory ("full avg300")
 SAME = ("checkpoint_timeout", "max_wal_size", "min_wal_size", "wal_compression", "checkpoint_completion_target",
@@ -48,6 +50,29 @@ def _run(cmd, timeout=20) -> str:
         return p.stdout if p.returncode == 0 else ""
     except (OSError, subprocess.SubprocessError):
         return ""
+
+
+def network_mounts(fstab: str = "/etc/fstab", mounts: str = "/proc/mounts", own: str = None) -> list | None:
+    """Every NFS mount of a twin-cable address, as fstab declares it and as it is mounted now: {target, soft}. soft is
+    False when either says hard (or fstab does not say soft: NFS's default is hard). None when neither can be read."""
+    own = own or OWN_ADDRESS.get(socket.gethostname().split(".")[0], "")
+    found: dict = {}
+    try:
+        for path in (fstab, mounts):
+            with open(path, encoding="utf-8") as f:
+                for line in f:
+                    parts = line.split()
+                    if len(parts) < 4 or line.lstrip().startswith("#") or not parts[2].startswith("nfs"):
+                        continue
+                    if not parts[0].startswith("10.0.0.") or (own and parts[0].startswith(own + ":")):
+                        continue          # a box mounting its own disk (node2's old-folder path) does not hang on the other
+                    target = parts[1].replace("\\040", " ")
+                    opts = parts[3].split(",")
+                    soft = "soft" in opts and "hard" not in opts
+                    found[target] = found.get(target, True) and soft
+    except OSError:
+        return None
+    return [{"target": t, "soft": s} for t, s in sorted(found.items())]
 
 
 def reading() -> dict:
@@ -75,6 +100,7 @@ def reading() -> dict:
     out["previous_boot_clean"] = any(("Journal stopped" in l or "Shutting down" in l or "System Power Off" in l
                                       or "System Reboot" in l) for l in last) if last else None
     out["holds_vip"] = f" {VIP}/" in _run(["ip", "-4", "-o", "addr", "show"])
+    out["mounts"] = network_mounts()
     try:
         from support.installer import dropin
         out["network"] = dropin.plan()
@@ -147,6 +173,16 @@ def judge(now: dict, before: dict, voter: dict | None, at: float) -> list:
                       "detail": f"{b}: the twin cable's drop-in {net.get('state') or 'unread'}, static hostname "
                                 f"{net.get('static_hostname') or 'none'} (without both, the primary loses its own "
                                 f"database address when the cable is out)"})
+        mounts = r.get("mounts")
+        if mounts is None:
+            items.append({"name": f"{b}/mounts", "ok": False, "detail": f"{b} gave no list of its network mounts"})
+        else:
+            hard = sorted(m["target"] for m in mounts if not m.get("soft"))
+            items.append({"name": f"{b}/mounts", "ok": not hard,
+                          "detail": f"{b}: {len(mounts)} network mount(s) of the other box, each soft (a dead box is an "
+                                    f"error here, not a hang)" if not hard else
+                                    f"{b}: hard network mount(s) {', '.join(hard)}: if the other box dies, every reader "
+                                    f"of these waits for ever (support/installer/root/node1-soft-mounts.sh)"})
         if r.get("db_error"):
             items.append({"name": f"{b}/database", "ok": False, "detail": f"{b}'s database did not answer: {r['db_error']}"})
     got = {b: r for b, r in now.items() if r}
