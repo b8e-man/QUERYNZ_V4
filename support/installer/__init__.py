@@ -80,11 +80,9 @@ ONE_BOX: dict[str, tuple[str, str]] = {
 BOX_ADDRESSES = ("10.0.0.1", "10.0.0.2")
 # Units that still name a box address, each with what clears it. The test fails when one is cleared and still listed,
 # and when any other unit names an address.
-ADDRESS_OWED: dict[str, str] = {
-    "qv4-board.service": "QV4_REPORT_URL, QV4_SCAN_URL and QV4_SITE_URL name node2: the board takes them from the "
-                         "request's Host as products/board/uses.py bases() already does (a fix session on products/board)",
-    "qv4-report.service": "QV4_BOARD_URL names node2: the report takes it from the request's Host (products/report)",
-}
+# Emptied 4 December 2026: the board and the report write a sibling's address as `http://{host}:<port>`, the host
+# the browser asked on, so one unit serves both boxes.
+ADDRESS_OWED: dict[str, str] = {}
 
 
 def one_box(name: str) -> str | None:

@@ -60,3 +60,29 @@ def test_channel_url_reads_only_the_key(tmp_path):
     assert alarm.channel_url(str(p)) is None
     assert alarm.channel_url(str(tmp_path / "nope")) is None
     assert os.path.basename(alarm.CHANNEL_FILE) == "alert-channel.env"
+
+
+def test_the_box_s_own_channel_file_comes_first_and_the_old_folder_is_not_touched(tmp_path, monkeypatch):
+    """4 December 2026: on node1 the old folder is node2's disk; a dead node2 must not silence the alarm."""
+    monkeypatch.delenv("QV4_ALARM_FILE", raising=False)
+    own = fake_channel(tmp_path)
+    old = str(tmp_path / "old" / "alert-channel.env")
+    monkeypatch.setattr(alarm, "OWN_CHANNEL_FILE", own)
+    monkeypatch.setattr(alarm, "CHANNEL_FILE", old)
+    touched = []
+    real_exists = os.path.exists
+    monkeypatch.setattr(alarm.os.path, "exists", lambda p: touched.append(p) or real_exists(p))
+    assert alarm.channel_path() == own and old not in touched
+    monkeypatch.setattr(alarm, "OWN_CHANNEL_FILE", str(tmp_path / "absent.env"))
+    assert alarm.channel_path() == old, "without the box's own copy, the old estate's file as before"
+
+
+def test_a_ledger_that_cannot_be_written_goes_to_the_box_s_own_disk(tmp_path, monkeypatch):
+    own = tmp_path / "own" / "alarms.jsonl"
+    monkeypatch.setattr(alarm, "OWN_LEDGER", str(own))
+    blocked = tmp_path / "shared"
+    blocked.write_text("a file where the folder should be")      # makedirs fails as a dead mount would
+    ok = alarm.send("t", "b", channel_file=fake_channel(tmp_path), post=lambda *a: True, ledger=str(blocked / "x" / "l.jsonl"))
+    assert ok is True, "the alarm went before the ledger was tried"
+    rec = json.loads(own.read_text().splitlines()[-1])
+    assert rec["sent"] is True and rec["ledger"].startswith("own disk")

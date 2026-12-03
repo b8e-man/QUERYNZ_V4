@@ -122,14 +122,21 @@ def read_templates(repo: str = REPO) -> list:
     return out
 
 
+def host_name(host: str) -> str:
+    """The name in a Host header, its port off (an IPv6 literal kept whole); this box's name when there is none."""
+    name = (host or "").strip()
+    name = name[:name.find("]") + 1] if name.startswith("[") else name.partition(":")[0]
+    return name or socket.gethostname()
+
+
 def bases(host: str = "", env=None) -> dict:
     """{server: base address} (ruling 89): the environment's `QV4_*_URL` where
-    set, else http://<the request's own host>:<port>."""
+    set, `{host}` in it written as the request's own host (3 December 2026: so
+    one unit serves both boxes), else http://<the request's own host>:<port>."""
     env = os.environ if env is None else env
-    name = (host or "").strip()
-    name = name[:name.find("]") + 1] if name.startswith("[") else name.partition(":")[0]   # the port off; an IPv6 literal kept whole
-    name = name or socket.gethostname()
-    return {k: (env.get(var) or f"http://{name}:{port}").rstrip("/") for k, (var, port) in SERVERS.items()}
+    name = host_name(host)
+    return {k: (env.get(var) or f"http://{name}:{port}").replace("{host}", name).rstrip("/")
+            for k, (var, port) in SERVERS.items()}
 
 
 def href_of(t: dict, base: dict) -> str:

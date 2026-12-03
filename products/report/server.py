@@ -34,6 +34,21 @@ BIND = os.environ.get("QV4_REPORT_BIND") or "0.0.0.0"   # the local network; nev
 BOARD_URL = os.environ.get("QV4_BOARD_URL") or ""
 RENDER_LOCK = threading.Lock()
 MAX_REF = 300
+_REQUEST = threading.local()                            # the Host header of the request this thread answers
+
+
+def host_name(host: str) -> str:
+    """The name in a Host header, its port off (an IPv6 literal kept whole); this box's name when there is none."""
+    import socket
+    name = (host or "").strip()
+    name = name[:name.find("]") + 1] if name.startswith("[") else name.partition(":")[0]
+    return name or socket.gethostname()
+
+
+def board_url() -> str:
+    """QV4_BOARD_URL, with `{host}` written as the host the browser asked this report on (3 December 2026: the unit
+    named node2's cable address): each box's report links its own board."""
+    return BOARD_URL.replace("{host}", host_name(getattr(_REQUEST, "host", "")))
 
 
 def templates() -> list:
@@ -79,7 +94,7 @@ def render(ref: str, template_name: str = "subject", fmt: str = "html", message:
                     "that carry it; choose one and the report starts from it, with the template chosen beside the box. "
                     "The memo lists confirmed connections first, near ones beside them with their reasons, cites every line, "
                     "and says what it did not find and what is not held.</p>")
-        return "text/html; charset=utf-8", memo.page(body, "", template_name, templates(), message, board_url=BOARD_URL, since=since,
+        return "text/html; charset=utf-8", memo.page(body, "", template_name, templates(), message, board_url=board_url(), since=since,
                                                      params=declared_params(template_name, params), term=term)
     report = build_report(ref, template_name, conn, since, params)
     if fmt == "text":
@@ -88,7 +103,7 @@ def render(ref: str, template_name: str = "subject", fmt: str = "html", message:
         return "application/json", json.dumps(build.public(report), default=state._json, indent=1)
     from products.report import near_server   # stage 2 on request (ruling 151): the one line offering it
     return "text/html; charset=utf-8", memo.page(near_server.offer(report, template_name, since, params)
-                                                 + memo.html_body(report), ref, template_name, templates(), message, saved, BOARD_URL,
+                                                 + memo.html_body(report), ref, template_name, templates(), message, saved, board_url(),
                                                  since=since, params=declared_params(template_name, params))
 
 
@@ -115,6 +130,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
+        _REQUEST.host = self.headers.get("Host") or ""
         url = urllib.parse.urlsplit(self.path)
         qs = urllib.parse.parse_qs(url.query)
         get = lambda k, d="": (qs.get(k) or [d])[0].strip()
@@ -131,7 +147,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 items = "".join(f'<li><a href="/saved/{r["report_id"]}">{memo.esc(r["title"])}</a> <span class="meta">{memo.esc(r["ref"])} · '
                                 f'{memo.esc(r["template"])} {memo.esc(r["version"])} · as of {memo.esc(r["as_of"])} · {memo.esc(r["made_at"])}'
                                 f'{" · " + memo.esc(r["note"]) if r.get("note") else ""}{" · REFUSED" if r.get("problems") else ""}</span></li>' for r in rows_)
-                self.send(memo.page(f"<h2>Saved memos</h2><ul>{items or '<li>none yet</li>'}</ul>", "", "subject", templates(), board_url=BOARD_URL))
+                self.send(memo.page(f"<h2>Saved memos</h2><ul>{items or '<li>none yet</li>'}</ul>", "", "subject", templates(), board_url=board_url()))
                 return
             if url.path.startswith("/saved/"):
                 try:
@@ -172,6 +188,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send(f"<p>the report could not answer: {memo.esc(type(exc).__name__)}: {memo.esc(exc)}</p>", status=500)
 
     def do_POST(self):
+        _REQUEST.host = self.headers.get("Host") or ""
         url = urllib.parse.urlsplit(self.path)
         length = int(self.headers.get("Content-Length") or 0)
         form = urllib.parse.parse_qs(self.rfile.read(min(length, 65536)).decode("utf-8", "replace"))

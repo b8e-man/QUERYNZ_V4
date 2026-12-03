@@ -134,6 +134,16 @@ def workers(conn, schema: str) -> list[dict]:
     return [dict(zip(keys, r)) for r in rows]
 
 
+def heard_from(conn, schema: str, clock_job: str = "qv4-boxes-check") -> dict:
+    """For the drill's probe (checks.drill, 4 December 2026): each worker's box, state and seconds since its
+    heartbeat, and the newest run of `clock_job` (a 15-minute job: which box the clock ran it on, how long ago)."""
+    workers = {r[0]: {"box": r[1], "state": r[2], "age_s": round(r[3])} for r in conn.execute(
+        f"SELECT name, box, state, extract(epoch FROM now() - last_seen) FROM {schema}.workers").fetchall()}
+    row = conn.execute(f"SELECT box, extract(epoch FROM now() - started_at), outcome FROM {schema}.runs "
+                       f"WHERE job = %s ORDER BY started_at DESC LIMIT 1", (clock_job,)).fetchone()
+    return {"workers": workers, "clock": {"box": row[0], "age_s": round(row[1]), "outcome": row[2]} if row else None}
+
+
 def silent_workers(conn, schema: str, *, after_s: int, me: str, now=None) -> list[dict]:
     """Workers that were up and have not been heard from for `after_s`
     seconds, not yet alarmed for (step 2.10). Marks them `silent` and
