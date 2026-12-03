@@ -1,9 +1,9 @@
 # One NZBN sits on two Companies Office rows
-
 kind: finding
-raised by: integrator-365efcb
+state: open
+use-case: -
+session: integrator-365efcb
 opened: 2026-12-03
-use case: -
 
 NZBN 9429042832263 is on two Companies Office rows, a society and a trust board. The links check's line 2 (one NZBN, one Companies Office or societies body) is red on it before and after rulings 197 and 199. Found by the charity split's staging build (links/measurements.md §13b).
 
