@@ -2,36 +2,5 @@
 # reads yet, by the first 16 hex of their sha256 (a document is its bytes), with the society and the family. Carded in
 # cards/the-societies-own-grants-lists-by-class.md; check.py counts them and is not red on them. A new file in any
 # layout no profile reads has a new hash and turns the check red until it is profiled or listed here.
-94a42d92e81c8e98 air-rescue-services pages are pictures, only the title on the text layer
-1961743e902347b4 milestone-foundation Grant Details 2020-2022, several head forms
-74d2df87c4fbcba2 milestone-foundation Grant Details 2020-2022, several head forms
-ce3b10c6751b1de8 milestone-foundation monthly results in a form the 2018-2020 profile does not match
-cc0d3e0688fb7ffc milestone-foundation monthly results in a form the 2018-2020 profile does not match
-c0e11b4698c5cfd6 trust-aoraki A3 sheets 2016-2022, two or three blocks side by side under venue sections
-43a478f9f76179a9 trust-aoraki A3 sheets 2016-2022, two or three blocks side by side under venue sections
-6dc48ad92a53c5e4 trust-aoraki A3 sheets 2016-2022, two or three blocks side by side under venue sections
-a6f109ebd728c7e8 trust-aoraki A3 sheets 2016-2022, two or three blocks side by side under venue sections
-aef3c064cf5c1f69 trust-aoraki A3 sheets 2016-2022, two or three blocks side by side under venue sections
-8afde0c49e8aa6c9 trust-aoraki A3 sheets 2016-2022, two or three blocks side by side under venue sections
-3579f1a693f36ecb trust-aoraki A3 sheets 2016-2022, two or three blocks side by side under venue sections
-52a6c448be844a81 trust-aoraki A3 sheets 2016-2022, two or three blocks side by side under venue sections
-ffe5fba733448cb2 trust-aoraki A3 sheets 2016-2022, two or three blocks side by side under venue sections
-6de409883fa4140d trust-aoraki A3 sheets 2016-2022, two or three blocks side by side under venue sections
-397cc4c9f02253e1 trust-aoraki A3 sheets 2016-2022, two or three blocks side by side under venue sections
-7093a5447c4e0307 trust-aoraki A3 sheets 2016-2022, two or three blocks side by side under venue sections
-9faea76b207321c6 trust-aoraki one-month posters 2024-2025, bullet lists or a designed page
-d4e8d91f494e6d91 trust-aoraki one-month posters 2024-2025, bullet lists or a designed page
-662f01df520331bc trust-aoraki one-month posters 2024-2025, bullet lists or a designed page
-cb887beb5e39d74c trust-aoraki one-month posters 2024-2025, bullet lists or a designed page
-2bcf24058433ffcc trust-aoraki one-month posters 2024-2025, bullet lists or a designed page
-d8a03104a53bae9c trust-aoraki one-month posters 2024-2025, bullet lists or a designed page
-d9a53c0224a0624a trust-aoraki one-month posters 2024-2025, bullet lists or a designed page
-4940284274b62bf0 we-care-community-trust annual approved reports 2023-2025
-07a9309012569391 we-care-community-trust declined lists
-b8fa6b54ede17e34 we-care-community-trust annual approved reports 2023-2025
-9590e94690e33579 we-care-community-trust declined lists
-1cb356533e028a4d we-care-community-trust annual approved reports 2023-2025
-5569e52b8b1c75fd we-care-community-trust declined lists
-54799bdb2a01264c pelorus-trust a 'Declined Applications Report' of May 2021: Description and Rating columns, one file
-05acff60a71030dd pelorus-trust the approved list for 1 October 2023 to 30 September 2024: one year, the applicant's purpose printed
-40a056cca39927bf pelorus-trust the declined list for 1 October 2023 to 30 September 2024: one year, the applicant's purpose printed
+# 3 December 2026: the 33 files carded here are recognised by the 17 profiles of society.UNREAD (profiled, no reader
+# yet); check.py counts them as profiled, not carded. Empty until a file no profile recognises is carded again.

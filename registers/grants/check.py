@@ -308,6 +308,8 @@ def societies(conn, schema, docs, national: bool) -> tuple:
             figures["scans"] += 1
         elif NOT_A_LIST.search(urllib.parse.unquote(d[2] or "")):
             figures["not_lists"] += 1
+        elif stated.get("profiled_unread"):           # a profile recognises it; its reader is still to write
+            figures["profiled_unread"] = figures.get("profiled_unread", 0) + 1
         elif d[0][:16] in carded:
             figures["carded"] += 1
         else:

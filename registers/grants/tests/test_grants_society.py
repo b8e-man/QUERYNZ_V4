@@ -247,7 +247,9 @@ def test_a_scan_a_refund_list_and_a_carded_layout_are_told_apart():
         out = read.read_document(data, sha)
         scan = out.stated["text_words"] < read.SCAN_WORDS
         assert scan == (sha[:16] == "67eaf6bbf1794ddc")
-        assert (sha[:16] in carded) == (sha[:16] == "a6f109ebd728c7e8")
+        assert sha[:16] not in carded               # 3 December 2026: every carded file is profiled
+        assert (out.stated.get("profiled_unread") == "society-trust-aoraki-successful-year-sheet-pdf") == (
+            sha[:16] == "a6f109ebd728c7e8")
 
 
 def test_only_whole_years_inside_one_year_are_compared():

@@ -38,3 +38,10 @@ printed. Survey: `registers/grants/survey.md`.
 NZ Community Trust's Squarespace file (now on the position's footing, not the gate's hosts), One Foundation,
 Four Winds and Manukau Counties, Youthtown (host added to the position), First Light. The 114 unprofiled files
 already held need profiles only (tranche 4 of the plan). The per-funder light shows each society's newest year.
+
+**3 December 2026, later (grants-3, tranche 4).** The 33 files carded in `unprofiled.list` (the 114 of October,
+less those read since) are profiled: 17 layouts (`society.UNREAD`, profiles of the same slugs), each recognised by
+its marks and set aside as "recognised by profile …; no reader yet"; `unprofiled.list` is empty. A dry run on the
+held bytes: all 33 recognised, each by one profile, none by a reading layout. Readers next, one layout a tranche:
+Pelorus's year files and We Care's 2023 to 2025 first (one table each), Trust Aoraki's sheets and posters last.
+Milestone's 2016 lists (three files) are read now that the 2017 floor is gone (ruling 195).

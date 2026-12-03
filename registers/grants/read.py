@@ -53,7 +53,7 @@ from support import profiles
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROPOSED = os.path.join(HERE, "profiles-proposed.jsonl")
-READER = "registers.grants.read 7"   # 7: no 2017 floor (ruling 195, 3 Dec 2026); 6: a record's footnotes by their marks ('**3 year multi-year grant', 3 December 2026); 5: check.py changed beside it (30 Nov 2026); 4: the Department's own funds' records of grants (25 Nov 2026); 3: six society layouts
+READER = "registers.grants.read 8"   # 8: a file a profile of society.UNREAD recognises is set aside as profiled, no reader yet (3 Dec 2026); 7: no 2017 floor (ruling 195, 3 Dec 2026); 6: a record's footnotes by their marks ('**3 year multi-year grant', 3 December 2026); 5: check.py changed beside it (30 Nov 2026); 4: the Department's own funds' records of grants (25 Nov 2026); 3: six society layouts
 #   3 (25 November): society.py's READER moved (its check.py dependency); no reading changed
 DIA_CSV = "dia-class4-grants-csv"
 LOTTERY_PAGE = "lottery-record-of-grants-page"
@@ -563,6 +563,12 @@ def read_document(data: bytes, sha: str, only=None) -> Reading:
             out.stated = {"pages": pdftable.page_count(data), "text_words": len(ws)}
             if len(ws) < SCAN_WORDS:
                 out.set_aside[0]["reason"] = "a scan: no text layer to read (no page reader runs in this lane)"
+            else:
+                from registers.grants import society
+                unread = society.recognise_unread(data, ws)
+                if unread:                 # profiled, no reader yet (the grants plan's tranche 4, 3 December 2026)
+                    out.stated["profiled_unread"] = unread
+                    out.set_aside[0]["reason"] = f"recognised by profile {unread}; no reader yet"
         return out
     if slug in READERS:
         return READERS[slug](data, sha, only)
