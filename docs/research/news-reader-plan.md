@@ -406,6 +406,26 @@ Quotebank (178 million articles, machine-labelled). They agree on the hard cases
 - **Te reo Māori quotes and their translations** are recorded as a pair.
 - **An invented quote or speaker** fails the span check: the words must be in the text.
 
+## Arthur's review answers, offices and subjects (2-4 December 2026)
+
+Read from the review tab 4 December; sets o2 (deprecated), o3 (72 of 72: 65 right, 7 wrong), o4 (30 of 227: 28 right, 2
+wrong) and s3b (23 of 42: 22 right, 1 wrong) retired on his word ("clear ... take the learnings"). Rules for the offices
+reader's next prompt and gates:
+
+1. "Ex-" or "former" means not now: a former minister is not a minister, though may still be an MP.
+2. Leading a count is not holding the seat: an election-night lead says nothing about Parliament.
+3. The organisation is the one the text names: the chair of "the Ngātiwai Trust Board" holds an office of Ngātiwai Trust as printed, never a widened or narrowed body.
+4. A party changed during a term splits the claim at the change: Kapa-Kingi won the seat for Te Pāti Māori in 2023, left during the term, stood for Te Tai Tokerau Party; the seat's term stands, the party is the one now stated (wrong twice, o3 and o4).
+5. A year range with no dates ("between 2006 and 2010", "co-leader 2013 to 2018", "an MP from 2005 to 2017") is recorded, its start and end at year precision, marked approximate; never dropped for want of a day.
+6. A claim with no supporting sentence is not judged right or wrong: Arthur "cant say"; such a card is never shown.
+7. An office is a field that fills in over time from piecemeal mentions (29 November).
+
+Subjects:
+8. Arthur judges each subject right or wrong, never the list's completeness: a sample measures precision only.
+9. A subject is the plain trade, not its channel or manner: "florist", not "online florist".
+
+No new subjects sample: 22 of 23 right is enough for precision at this stage; the next sample comes with the o5 prompt.
+
 ## Questions for the next interview
 
 1. **Author pages.** Should we ask the provider to capture each news site's author and profile pages (beat, bio,

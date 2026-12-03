@@ -35,3 +35,5 @@ views). Splitting a joint line into its people is ruling 73's rule, for donors; 
 30 November 2026: Arthur, "yes" to the 20 joint lines: the review set joint-lines-1 (8 court, 6 overseas investment, 5 Commerce Commission, 1 WorkSafe).
 
 Held 3 December 2026 (Arthur: "the follow the money work is taking too much time let's hold those cards"): not worked until he lifts the hold.
+
+4 December 2026: joint-lines-1 answered whole (17 right, 3 wrong) and retired on Arthur's word ("it is done"). Misses: two people of one surname run together (cards 01, 13), and a business split as a person (15); two businesses split rightly but placed on a person's side (18, 19). Lesson: a-joint-line-of-one-surname-and-a-business-name-are-the-splitter-s-misses. Held work: nothing built.
