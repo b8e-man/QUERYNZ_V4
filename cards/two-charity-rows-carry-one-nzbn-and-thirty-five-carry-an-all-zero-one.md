@@ -30,3 +30,7 @@ number. The fold of 881de08 is undone; the all-zero half stays. Charities rows o
 keeps one charity number at most (its incorporation number, else its own name, else the one registered now; none where no test singles one out:
 188 of 974). An NZBN of charities alone confirms a row to none, and the row's name chooses only among them. Check item 9's second line now allows
 that shape and nothing else. Measured in links/measurements.md §13a.
+
+3 December 2026, ruling 199 refines 197: the charities of one NZBN are one body where they share an officer's name or their names agree, in turn;
+else separate. Built: 919 of the 956 NZBNs end in one body, 37 split; 2 trust boards or societies keep no charity group (was 188); 9 touched rows
+lose their confirmed link (was 181). links/measurements.md §13b.

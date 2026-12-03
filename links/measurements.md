@@ -578,6 +578,53 @@ Companies Office rows, an incorporated society and a charitable trust board
 (`companies/9429042832263` and `companies/9429042832263/2`), each its own
 body. That is the kind of fault the line exists for.
 
+## 13b. Ruling 199: one NZBN's charities joined by an officer or the name, 3 December 2026 (integrator)
+
+Ruling 199 refines 197: the charities rows of one NZBN are one body where
+they share an officer's name or their names agree, in turn; else apart.
+The tests, exactly: an officer is shared where one lower-cased
+`pub.charity_officers.full_name`, not suppressed, is on both charity
+numbers (the officer's `charity_key` ends in the number), as same-body-1's
+"Officer names on more than one of these rows"; names agree where
+`links.pairs_review.alike` (difflib `SequenceMatcher` ratio over the two
+names lower-cased) is at least 0.7, the threshold below which `doubtful()`
+called them "the names differ". Joining is a union over the NZBN's rows. A
+joined group under a Companies Office or societies body joins it whole.
+Same staging schema and method as §13a, before being §13's fold.
+
+**Bodies.** 1,950,263 before, 1,950,321 after; 66 charities rows moved.
+Of the 956 NZBNs, 919 end in one body (the academy pair among them) and
+37 split: 35 in two bodies, 2 in three. Of the 974 Companies Office or
+societies bodies that held several charities rows, 2 keep none (§13a: 188),
+50 keep one row, 922 keep a joined group of two to four.
+
+**Ten split pairs** (charity number and name; no officer is printed):
+CC51013 English Language Partners New Zealand Trust / CC57159 Te Takoha
+Mai Roopu; CC42398 United Pentecostal Church of New Zealand / CC42420
+Harvest Time Church Gisborne; CC31245 Community Patrols Of New Zealand
+Charitable Trust / CC36044 Whangamata Community Patrol Incorporated;
+CC10057 Estate of Charles Rooking Carter / CC34802 Carter Society
+Incorporated; CC36304 Samoan Assembly Of God Otahuhu Trust Board / CC55748
+By His Design Church; CC20107 Manawatu Overtones (Sweet Adelines Chorus) /
+CC27518 New Zealand Sweet Adelines International Region 35 Incorporated;
+CC31476 National Park Playcentre / CC46341 Southern King Country Playcentre
+Association Incorporated; CC38337 Tawhirikura A Hapu Trust / CC57070 Ngāti
+Tawhirikura Hapū Charitable Trust; CC41723 Methodist Church Samoa New
+Zealand Auckland Parish / CC55574 Samoan Methodist Churches of Samoa (Grey
+Lynn Parish) in New Zealand; CC58824 Te Kotahi o Te Tauihu Charitable Trust
+/ CC59710 Ngāti Rārua o Te Wairau Society Incorporated.
+
+**Links of the touched rows** (1,537 rows, 24 printed numbers): 292 stay
+on the same body, 7 move, 9 are no longer confirmed (§13a: 181): Beehive
+3, judgment parties 2, court people 2, grant recipients 1, Hansard 1.
+`official-number@1`: 6 grant recipients' charity numbers move to the
+charity body of that number; 4 name links turn near by `number_over_name`.
+
+**Check item 9.** Line 1 green (289 confirmed). Line 2: 0 bodies holding
+two charity numbers that share neither an officer nor a name; 1 NZBN red,
+the same as §13a and not from this change (`9429042832263` on two
+Companies Office rows).
+
 ## 14. The courts lane's linking opportunities, 3 November 2026 (integrator, extract lists)
 
 Counts only; no name, number, email, phone or address is written here. Read-only on live: `pub.links` as the last

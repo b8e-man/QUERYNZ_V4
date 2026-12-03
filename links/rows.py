@@ -436,9 +436,9 @@ def nzbn_sql(col: str) -> str:
 #: partnership is its Companies Office row by NZBN; a charity by NZBN, else by the company, society or trust board number its
 #: register carries where its legal structure names that register and the number is one row there, else a society by NZBN.
 #: A charity re-registered after a deregistration is registered: the old date is not its removal. A charity is a body by its
-#: charity number (ruling 197, 3 December 2026: "treated as separate as defined by their charity number"): charities rows
-#: that carry one NZBN are separate bodies, and a Companies Office or societies body takes one charity number at most
-#: (`one_charity_per_body`, after the copy). An all-zero NZBN is none (`nzbn_sql`).
+#: charity number (ruling 197, 3 December 2026), refined by ruling 199 (the same day): the charities rows that carry one NZBN
+#: are one body where they share an officer's name or their names agree, else separate, and a Companies Office or societies
+#: body takes one such group at most (`one_charity_per_body`, after the copy). An all-zero NZBN is none (`nzbn_sql`).
 _CN_JOIN = """LEFT JOIN cn ON cn.number = {ch}.incorporation_number
          AND cn.register = CASE {ch}.legal_structure WHEN 'Company' THEN 'companies' WHEN 'Incorporated Society' THEN 'other_incorporated'
                                 WHEN 'Charitable Trusts incorporated under the Charitable Trusts Act' THEN 'charitable_trust_board' END"""
@@ -654,41 +654,121 @@ def charity_of_body(head_key: str, charities: list) -> str | None:
     return None
 
 
+#: ruling 199: two charities rows' names agree where `links.pairs_review.alike` (difflib's ratio, lower-cased) reaches this,
+#: the test the review set same-body-1 used to call names "differ"
+NAMES_AGREE = 0.7
+
+
+def charity_groups(rows: list, officers: dict) -> dict:
+    """Ruling 199 (3 December 2026): the charities rows of one NZBN are one
+    body where they share an officer's name or their names agree, joined in
+    turn (a union over the NZBN's rows). `rows`: dicts with entity_ref,
+    nzbn, number, name, registered_on; `officers`: {charity number: set of
+    lower-cased full names, none suppressed}. Returns {entity_ref: the
+    group's head}: the earliest registered (none counting earliest), then
+    the smallest ref by bytes. A row with no NZBN, or sharing neither with
+    any other, is its own head."""
+    from links.pairs_review import alike
+    parent = {r["entity_ref"]: r["entity_ref"] for r in rows}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+    by_nzbn = {}
+    for r in rows:
+        if r.get("nzbn"):
+            by_nzbn.setdefault(r["nzbn"], []).append(r)
+    for group in by_nzbn.values():
+        for i, x in enumerate(group):
+            for y in group[i + 1:]:
+                if officers.get(x["number"], set()) & officers.get(y["number"], set()) or \
+                        alike(x["name"], y["name"]) >= NAMES_AGREE:
+                    parent[find(x["entity_ref"])] = find(y["entity_ref"])
+    members = {}
+    for r in rows:
+        members.setdefault(find(r["entity_ref"]), []).append(r)
+    out = {}
+    for rs in members.values():
+        head = min(rs, key=lambda r: (_d_or_min(r.get("registered_on")), r["entity_ref"].encode()))["entity_ref"]
+        out.update({r["entity_ref"]: head for r in rs})
+    return out
+
+
+def _d_or_min(d):
+    import datetime as dt
+    if d is None:
+        return dt.date.min
+    return d if isinstance(d, dt.date) else dt.date.fromisoformat(str(d)[:10])
+
+
 def one_charity_per_body(conn, schema: str) -> dict:
-    """Ruling 197 (3 December 2026): a charity is a body by its charity
-    number, so no body holds two. Where BODY_SQL joined several charities
-    rows to one Companies Office or societies body (one NZBN printed on
-    several charity numbers, or one incorporation number), `charity_of_body`
-    keeps one and every other stands as its own body; where none is kept,
-    all do. Returns the counts: bodies contested, kept by a test, left
-    ambiguous, charities rows set apart."""
-    held = {}
-    for body, head_key, ref, org_key, by_number, registered in conn.execute(f"""
-            WITH x AS (SELECT body FROM {schema}.bodies WHERE register = 'charities' AND body <> entity_ref
-                       GROUP BY 1 HAVING count(*) > 1)
-            SELECT b.body, h.org_key, b.entity_ref, b.org_key,
-                   coalesce(co.number = ch.incorporation_number
-                            AND co.register = CASE ch.legal_structure WHEN 'Company' THEN 'companies'
-                                                   WHEN 'Incorporated Society' THEN 'other_incorporated'
-                                                   WHEN 'Charitable Trusts incorporated under the Charitable Trusts Act'
-                                                     THEN 'charitable_trust_board' END, false),
-                   b.removed_on IS NULL AND NOT b.removal_undated
-            FROM {schema}.bodies b JOIN x ON x.body = b.body
-            LEFT JOIN {schema}.bodies h ON h.entity_ref = b.body
-            LEFT JOIN pub.charities ch ON ch.key = substr(b.entity_ref, 11)
-            LEFT JOIN pub.companies co ON b.body LIKE 'companies:%%' AND co.key = substr(b.body, 11)
-            WHERE b.register = 'charities'""").fetchall():
-        held.setdefault((body, head_key), []).append({"entity_ref": ref, "org_key": org_key, "by_number": bool(by_number),
-                                                      "registered": bool(registered)})
-    apart, ambiguous = [], 0
-    for (body, head_key), rows_ in held.items():
-        kept = charity_of_body(head_key, rows_)
-        ambiguous += kept is None
-        apart += [r["entity_ref"] for r in rows_ if r["entity_ref"] != kept]
-    if apart:
-        conn.execute(f"UPDATE {schema}.bodies SET body = entity_ref WHERE entity_ref = ANY(%s)", (apart,))
-    return {"bodies_contested": len(held), "kept_by_a_test": len(held) - ambiguous, "ambiguous": ambiguous,
-            "charities_rows_set_apart": len(apart)}
+    """Rulings 197 and 199 (3 December 2026), after the copy: the charities
+    rows of one NZBN are one body where they share an officer or their names
+    agree (`charity_groups`), else each its own by its charity number. A
+    group whose rows BODY_SQL joined to a Companies Office or societies body
+    joins it whole; where several groups (or rows of no NZBN, by
+    incorporation number) reach one such body it keeps one group,
+    `charity_of_body` over the groups (a group passing a test where any row
+    does), and the others stand apart under their heads; none where no test
+    singles one out. A group reaching no such body is its head's body.
+    Returns the counts."""
+    rows_ = conn.execute(f"""
+        WITH x AS (SELECT body FROM {schema}.bodies WHERE register = 'charities' GROUP BY 1 HAVING count(*) > 1),
+             y AS (SELECT nzbn FROM {schema}.bodies WHERE register = 'charities' AND nzbn IS NOT NULL GROUP BY 1 HAVING count(*) > 1)
+        SELECT b.entity_ref, b.nzbn, b.number, b.name, b.registered_on, b.body, h.org_key, b.org_key,
+               coalesce(co.number = ch.incorporation_number
+                        AND co.register = CASE ch.legal_structure WHEN 'Company' THEN 'companies'
+                                               WHEN 'Incorporated Society' THEN 'other_incorporated'
+                                               WHEN 'Charitable Trusts incorporated under the Charitable Trusts Act'
+                                                 THEN 'charitable_trust_board' END, false),
+               b.removed_on IS NULL AND NOT b.removal_undated
+        FROM {schema}.bodies b
+        LEFT JOIN {schema}.bodies h ON h.entity_ref = b.body
+        LEFT JOIN pub.charities ch ON ch.key = substr(b.entity_ref, 11)
+        LEFT JOIN pub.companies co ON b.body LIKE 'companies:%%' AND co.key = substr(b.body, 11)
+        WHERE b.register = 'charities' AND (b.body IN (SELECT body FROM x) OR b.nzbn IN (SELECT nzbn FROM y))""").fetchall()
+    rows_ = [dict(zip(("entity_ref", "nzbn", "number", "name", "registered_on", "body", "head_key", "org_key", "by_number",
+                       "registered"), r)) for r in rows_]
+    officers = {}
+    numbers = sorted({r["number"] for r in rows_ if r["number"]})
+    if numbers:
+        for key, full in conn.execute("""SELECT charity_key, lower(full_name) FROM pub.charity_officers
+                                         WHERE NOT coalesce(suppressed, false) AND full_name IS NOT NULL
+                                           AND split_part(charity_key, '/', -1) = ANY(%s)""", (numbers,)).fetchall():
+            officers.setdefault(key.rsplit("/", 1)[-1], set()).add(full)
+    head = charity_groups(rows_, officers)
+    groups = {}
+    for r in rows_:
+        groups.setdefault(head[r["entity_ref"]], []).append(r)
+    # each formed body (a Companies Office or societies row) and the groups that reach it
+    reach = {}
+    for h, rs in groups.items():
+        for f in sorted({r["body"] for r in rs if not r["body"].startswith("charities:")}):
+            reach.setdefault(f, set()).add(h)
+    target = {h: h for h in groups}
+    contested = ambiguous = 0
+    for f, hs in sorted(reach.items()):
+        hs = sorted(hs)
+        if len(hs) > 1:
+            contested += 1
+            key = next(r["head_key"] for h in hs for r in groups[h] if r["body"] == f)
+            kept = charity_of_body(key, [{"entity_ref": h, "org_key": next((r["org_key"] for r in groups[h] if r["org_key"] == key),
+                                                                            None),
+                                          "by_number": any(r["by_number"] for r in groups[h] if r["body"] == f),
+                                          "registered": any(r["registered"] for r in groups[h])} for h in hs])
+            ambiguous += kept is None
+        else:
+            kept = hs[0]
+        if kept is not None and target[kept] == kept:      # a group two bodies keep stays with the first, by bytes
+            target[kept] = f
+    moved = [(target[head[r["entity_ref"]]], r["entity_ref"]) for r in rows_ if target[head[r["entity_ref"]]] != r["body"]]
+    if moved:
+        with conn.cursor() as cur:
+            cur.executemany(f"UPDATE {schema}.bodies SET body = %s WHERE entity_ref = %s", moved)
+    return {"groups": len(groups), "groups_joined": sum(1 for rs in groups.values() if len(rs) > 1),
+            "bodies_contested": contested, "ambiguous": ambiguous, "rows_moved": len(moved)}
 
 
 def gather_numbers(conn, schema: str, registers=None) -> dict:

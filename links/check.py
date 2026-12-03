@@ -46,9 +46,9 @@
    charity row's), the row dated (an undated row is never confirmed), and
    no other body of the name was live or removed on an undated day; the
    sole rule has one body of the name, the one-live rule several. And a
-   body is counted once: no NZBN names two bodies, but charities each by
-   its own charity number (ruling 197), and no body holds two charity
-   numbers.
+   body is counted once: no NZBN names two bodies of the formation
+   registers, and no body holds two charity numbers that share neither an
+   officer nor a name, in turn, under one NZBN (rulings 197, 199).
 10. Ruling 116, counted in SQL apart from the Python: every confirmed
    `member-on-the-day@1` link joins a row of the four member views to a
    member row of its first and last name who sat in the House on the
@@ -253,8 +253,8 @@ def check_ruling_109(conn, s: str) -> list:
 def check_ruling_114(conn, s: str) -> list:
     """Rulings 114 and 125 against the tables as they stand (SQL apart from `rules.body_on_date`): the @3 links, and any
     @2 link still stored, are each an organisation-named row and the one body of its name live on the row's own date; and
-    no NZBN names two bodies (an all-zero NZBN is none, so none is stored), but charities each by its own charity number
-    beside one body at most of the other registers (ruling 197), and no body holds two charity numbers."""
+    no NZBN names two bodies of the formation registers (an all-zero NZBN is none, so none is stored), and no body holds two
+    charity numbers that share neither an officer nor a name, in turn, under one NZBN (rulings 197, 199)."""
     # The bodies are read for the confirmed links' name keys only (every body of those keys, every row of those bodies): a
     # body's liveness reads its own rows alone (`rules.body_dates_sql`), so this is the whole table's answer, and the window
     # over all two million bodies ran past the check's 300 s on live (28 October 2026).
@@ -283,20 +283,26 @@ def check_ruling_114(conn, s: str) -> list:
                     "one": [rules.RULE_ONE_LIVE_BODY, rules.RULE_ONE_LIVE_BODY_DATED],
                     "sole": [rules.RULE_SOLE_BODY, rules.RULE_SOLE_BODY_DATED]}).fetchone()
     n, one, undated, not_live, others, sole_not_one, one_of_one, off_companies, not_a_row = (int(x) for x in row)
-    # ruling 197: an NZBN may name several bodies only where every one but one at most is a charity by its own charity
-    # number alone; and no body holds two charity numbers
-    twice, two_numbers = (int(x) for x in conn.execute(f"""
-        WITH b AS (SELECT nzbn, body, bool_or(register <> 'charities') AS formed,
-                          count(DISTINCT number) FILTER (WHERE register = 'charities') AS charity_numbers,
-                          count(*) FILTER (WHERE register = 'charities') AS charity_rows
-                   FROM {s}.bodies WHERE coalesce(nzbn, '') <> '' GROUP BY 1, 2)
-        SELECT (SELECT count(*) FROM (SELECT nzbn FROM b GROUP BY 1
-                                      HAVING nzbn ~ '^0+$'
-                                          OR count(*) > 1
-                                         AND (count(*) FILTER (WHERE formed) > 1
-                                              OR bool_or(NOT formed AND (charity_rows <> 1 OR charity_numbers <> 1)))) d),
-               (SELECT count(*) FROM (SELECT body FROM {s}.bodies WHERE register = 'charities' GROUP BY 1
-                                      HAVING count(*) > 1) d)""").fetchone())
+    # rulings 197 and 199: an NZBN names one body of the formation registers at most (an all-zero one none); and a body's
+    # charities rows are one group, one NZBN joined by a shared officer or agreeing names (`rows.charity_groups`)
+    twice = int(conn.execute(f"""
+        SELECT count(*) FROM (SELECT nzbn FROM {s}.bodies WHERE coalesce(nzbn, '') <> '' GROUP BY 1
+                              HAVING nzbn ~ '^0+$' OR count(DISTINCT body) FILTER (WHERE register <> 'charities') > 1) d""").fetchone()[0])
+    from links.rows import charity_groups
+    held = {}
+    for ref, nzbn, number, name, reg, body in conn.execute(f"""
+            SELECT entity_ref, nzbn, number, name, registered_on, body FROM {s}.bodies
+            WHERE register = 'charities' AND body IN (SELECT body FROM {s}.bodies WHERE register = 'charities' GROUP BY 1 HAVING count(*) > 1)
+            """).fetchall():
+        held.setdefault(body, []).append({"entity_ref": ref, "nzbn": nzbn, "number": number, "name": name, "registered_on": reg})
+    officers = {}
+    numbers = sorted({r["number"] for rs in held.values() for r in rs if r["number"]})
+    if numbers:
+        for key, full in conn.execute("""SELECT charity_key, lower(full_name) FROM pub.charity_officers
+                                         WHERE NOT coalesce(suppressed, false) AND full_name IS NOT NULL
+                                           AND split_part(charity_key, '/', -1) = ANY(%s)""", (numbers,)).fetchall():
+            officers.setdefault(key.rsplit("/", 1)[-1], set()).add(full)
+    two_numbers = sum(1 for rs in held.values() if len(set(charity_groups(rs, officers).values())) > 1)
     return [{"check": f"every {rules.RULE_SOLE_BODY_DATED} and {rules.RULE_ONE_LIVE_BODY_DATED} link (and any @2) is an organisation-named "
                       f"row, dated, and the one body of its name live on the row's own date, on the four registers together",
              "confirmed": n, "of_which_one_of_several": one, "confirmed_off_the_companies_office": off_companies,
@@ -304,8 +310,8 @@ def check_ruling_114(conn, s: str) -> list:
              "another_body_live_or_undated": others, "sole_rule_with_other_than_one_body": sole_not_one,
              "one_live_rule_with_one_body": one_of_one,
              "ok": not_a_row == 0 and undated == 0 and not_live == 0 and others == 0 and sole_not_one == 0 and one_of_one == 0},
-            {"check": "a body on two registers is one body: no NZBN names two bodies, but charities each by its own charity number "
-                      "(ruling 197), and no body holds two charity numbers",
+            {"check": "a body on two registers is one body: no NZBN names two bodies of the formation registers, and a body's charities "
+                      "rows are one NZBN's, joined by a shared officer or agreeing names (rulings 197, 199)",
              "nzbns_on_two_bodies": twice, "bodies_with_two_charity_numbers": two_numbers, "ok": twice == 0 and two_numbers == 0}]
 
 
