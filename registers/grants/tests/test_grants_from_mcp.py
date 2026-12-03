@@ -36,6 +36,10 @@ class Files:
         self.pages, self.corpus, self.asked = pages, corpus, []
 
     def execute(self, sql, params):
+        if "SELECT DISTINCT url" in sql:              # the copy's own record addresses on one host
+            corpora, like = params
+            rows = [(u,) for u in self.pages if self.corpus in corpora and u.startswith(like.rstrip("%"))]
+            return types.SimpleNamespace(fetchall=lambda: rows)
         url, corpora = params
         self.asked.append(url)
         held = self.corpus in corpora and url in self.pages
@@ -109,3 +113,31 @@ def test_a_page_the_copy_keeps_with_a_trailing_slash_answers_its_canonical_addre
     pages[f"{NH}/approved-grants/"] = pages.pop(f"{NH}/approved-grants")
     t, out = _run(Files(pages), pages, lists=("society-file",))
     assert [d["url"] for d in t.docs if d["list"] == "society-file"] == [NH_FILE] and not t.asides
+
+
+def test_a_record_the_copy_holds_that_no_page_links_is_landed():
+    # 3 December 2026: the provider landed five 2026/27 round 1 records after 25 November that no page the walk had read
+    # again linked; the copy's own record addresses go into the frontier, so each is read the night after it lands
+    pages = site()
+    unlinked = f"{CM}/lottery-fund/lottery-fund-grants-made/202627-national-lottery-committee-round-1-record-of-grants"
+    pages[unlinked] = fixtures.lottery_page(heading="2026/27 National Lottery Committee round 1 record of grants")
+    pages[f"{CM}/lottery-fund/fundholders"] = b"<html>no record</html>"           # not a record's address: not seeded
+    t, out = _run(Files(pages), pages, lists=("lottery-page",))
+    landed = {d["url"] for d in t.docs}
+    assert unlinked in landed and f"{CM}/lottery-fund/fundholders" not in landed
+    assert out["records_of_grants"] == 2
+
+
+def test_the_copy_is_read_again_weekly_and_the_web_monthly():
+    kw = capture.from_mcp(Files(site()))
+    assert capture.Run(FakeTables(), land_fn=_land, **kw).recrawl_days == capture.RECRAWL_DAYS_MCP == 7
+    assert capture.Run(FakeTables(), land_fn=_land).recrawl_days == capture.RECRAWL_DAYS == 30
+
+
+def test_the_copy_s_record_addresses_are_records_only():
+    for u in (f"{CM}/lottery-fund/lottery-fund-grants-made/202627-national-lottery-committee-round-1-record-of-grants",
+              f"{CM}/lottery-fund/lottery-fund-grants-made/lottery-fund-grants-made-eastern-north-island-committee-202627-round-1",
+              f"{CM}/community-led-development-programme/community-led-development-programme-202526-record-of-grants"):
+        assert capture.RECORD_IN_COPY.search(u), u
+    for u in (f"{CM}/lottery-fund/lottery-fund-grants-made", f"{CM}/lottery-fund/lottery-projects", f"{CM}/"):
+        assert not capture.RECORD_IN_COPY.search(u), u

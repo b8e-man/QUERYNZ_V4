@@ -42,3 +42,13 @@ Crawl delay: the catalogue states 10 s, honoured; none stated by `www.dia.govt.n
 Floor: 5 s at least, one request at a time, off-peak (22:00 to 06:00 NZ); the file at most monthly and only
 when its page changed; Community Matters walked whole, each page again after 30 days; a 403, 429 or
 challenge stops that host for the night. Author: grants-1 session (Opus), 21 October 2026.
+
+**Amended 3 December 2026 (grants plan; ruling 61; written without fetching).** Community Matters keeps only
+the current year's Lottery records of grants (in December 2026 only 2026/27 round 1). The earlier years are
+asked of the provider from three places, each the same class of document: (a) the Department's Lottery
+recipient files on the government data catalogue (to 2017/18), under the catalogue's stated licence;
+(b) copies of the record-of-grants pages held by the Internet Archive (web.archive.org), each a copy of the
+Department's own CC BY 4.0 page, the archive's terms to be read from the provider's landing of them; (c) the
+Lottery Grants Board's annual reports where they list grants. To check from the landings: Community Matters'
+own copyright page (never yet read: the provider's copy should hold it), and the catalogue's terms (behind a
+challenge on 21 October 2026). Nothing here adds a host to the fetch gate: the estate fetches none of these.

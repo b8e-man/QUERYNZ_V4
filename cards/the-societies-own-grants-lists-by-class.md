@@ -32,3 +32,9 @@ printed. Survey: `registers/grants/survey.md`.
   headed browser that is shown no challenge.
 - **D. Dead address on the Department's list (2):** Four Winds and Manukau Counties (`fourwindsfoundation.co.nz/MCCFCT`).
 - **E. Another host (2):** Youthtown's `youthtowntrust.org.nz` is named in no position yet.
+
+**3 December 2026 (grants plan).** All 31 societies' whole sites, all years, are section 5 of the ask
+`estate-grants-makers@2026-12-03`, with the named gaps: AGT's seven yearly zips, Trust Aoraki's three 2026 files,
+NZ Community Trust's Squarespace file (now on the position's footing, not the gate's hosts), One Foundation,
+Four Winds and Manukau Counties, Youthtown (host added to the position), First Light. The 114 unprofiled files
+already held need profiles only (tranche 4 of the plan). The per-funder light shows each society's newest year.

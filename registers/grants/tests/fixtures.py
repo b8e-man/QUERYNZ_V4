@@ -140,6 +140,32 @@ def properties(mod) -> list:
             broken.append("the period, round and committee come from the heading")
         if len(p.grants) == 3 and p.grants[1]["recipient_as_published"] != "Totara Collective NZIncorporated":
             broken.append("a name is kept exactly as printed")
+        two = mod.read_lottery_page(lottery_page(
+            footnote="*2 year multi-year grant </p><p>**3 year multi-year grant",
+            extra_row="<tr><td>Kahikatea Trust</td><td>$90,000**</td></tr>"), PAGE_SHA)
+        if len(two.grants) != 4 or two.set_aside:
+            broken.append("two asterisks are a dollar figure with its marks")
+        elif two.grants[3]["multi_year"] != "**3 year multi-year grant" or two.grants[1]["multi_year"] != "*2 year multi-year grant":
+            broken.append("each count of marks carries its own footnote")
+        cant = ("<html><body><h1>2026/27 Invented, Kaikōura and Islands Committee</h1><table><tr><th>Name</th>"
+                "<th>Amount</th></tr><tr><td>Kowhai Trust Inc.**</td><td>$90,000</td></tr><tr><td>Rata Example</td>"
+                "<td>$1,000</td></tr></table><p>* 2 year multi-year grant ** 3 year multi-year grant</p></body></html>").encode()
+        if mod.recognise(cant) != mod.LOTTERY_PAGE:
+            broken.append("a record headed only '<year> <name> Committee' is recognised")
+        else:
+            c = mod.read_lottery_page(cant, PAGE_SHA)
+            if [x["recipient_as_published"] for x in c.grants] != ["Kowhai Trust Inc.", "Rata Example"]:
+                broken.append("marks on a name are the footnote's, not the name's")
+            elif c.grants[0]["multi_year"] != "** 3 year multi-year grant" or c.grants[1]["multi_year"]:
+                broken.append("one paragraph's several footnotes are each read")
+        fund = ("<html><body><h1>2023 Community and Volunteering Capability Fund record of grants (Invented)</h1><table>"
+                "<tr><th>Name</th><th>Amount</th><th>Purpose</th></tr><tr><td>Ara Example</td><td>$100,000</td>"
+                "<td>To support core operations.</td></tr></table></body></html>").encode()
+        if mod.recognise(fund) != mod.FUND_PAGE:
+            broken.append("a fund's record with a Purpose column is recognised")
+        elif [x["purpose_as_published"] for x in mod.read_lottery_page(fund, PAGE_SHA, slug=mod.FUND_PAGE).grants] \
+                != ["To support core operations."]:
+            broken.append("a fund's record's purpose is read as printed")
         t = mod.read_lottery_page(lottery_page(total="$76,500"), PAGE_SHA)
         if t.stated.get("total") != "$76,500" or len(t.grants) != 3:
             broken.append("a Total row is the page's stated total, not a grant")

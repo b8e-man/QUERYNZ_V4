@@ -20,3 +20,8 @@ The last two grant sources of step 6.3, surveyed on 22 October 2026 (`registers/
   elsewhere. Education Counts (CC BY 4.0) holds aggregates only.
 
 2 December 2026, Arthur: "Shelf the letters". A draft is kept, not sent: `/home/user/querynzv4-work/notes/letters/kanoa-licence.md`.
+
+**3 December 2026 (grants plan).** Asked of the provider as sections 7 (Kānoa: pages and a file list, files held
+under the queue default) and 10 (TEC: a challenge is a failed read) of `estate-grants-makers@2026-12-03`, with Te
+Puni Kōkiri, the community trusts and nine Crown funders beside them (positions `crown-grant-makers` and
+`community-trusts-grants`, written without fetching). Each shows grey on the per-funder light until read.

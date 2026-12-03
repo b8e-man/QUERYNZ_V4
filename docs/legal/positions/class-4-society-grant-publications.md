@@ -1,6 +1,6 @@
 # Grants published by class 4 gambling societies on their own sites (draft position, ruling 61)
 
-hosts: airrescueservices.co.nz, agt.nz, bluesky.org.nz, constellationtrust.org.nz, dragon.org.nz, firstlightfoundation.co.nz, fourwindsfoundation.co.nz, grassrootstrustcentral.co.nz, grassrootstrust.co.nz, iltfoundation.org.nz, kiwigaming.org.nz, mainlandfoundation.co.nz, milestonefoundation.co.nz, newhorizoncommunitytrust.co.nz, nzct.org.nz, onefoundation.nz, oxfordsportstrust.org.nz, pelorustrust.net.nz, pubcharitylimited.org.nz, rano.org.nz, redwoodtrust.org.nz, akaranacommunitytrust.co.nz, lionfoundation.nz, nstl.co.nz, ttcfltd.org.nz, trillian.nz, trillian.co.nz, trustaoraki.co.nz, trusthouse.co.nz, wecare.org.nz, youthtownfunding.org.nz
+hosts: airrescueservices.co.nz, agt.nz, bluesky.org.nz, constellationtrust.org.nz, dragon.org.nz, firstlightfoundation.co.nz, fourwindsfoundation.co.nz, grassrootstrustcentral.co.nz, grassrootstrust.co.nz, iltfoundation.org.nz, kiwigaming.org.nz, mainlandfoundation.co.nz, milestonefoundation.co.nz, newhorizoncommunitytrust.co.nz, nzct.org.nz, onefoundation.nz, oxfordsportstrust.org.nz, pelorustrust.net.nz, pubcharitylimited.org.nz, rano.org.nz, redwoodtrust.org.nz, akaranacommunitytrust.co.nz, lionfoundation.nz, nstl.co.nz, ttcfltd.org.nz, trillian.nz, trillian.co.nz, trustaoraki.co.nz, trusthouse.co.nz, wecare.org.nz, youthtownfunding.org.nz, youthtowntrust.org.nz
 
 Class: the grants lists each operating class 4 society publishes on its own website, as the Gambling Act
 2003 requires (s 110(4): approved and declined grants, at least annually). The 31 societies and their sites
@@ -32,3 +32,11 @@ for 2021 to 2025; the societies' own lists are the source for 2017 to 2020 and f
 Crawl delay: none stated where read. Floor: 5 s, one request at a time, off-peak; each site walked whole
 from its grants page (the whole-site doctrine), each file once. Author: grants-1 session (Opus), 21 October
 2026.
+
+**Amended 3 December 2026 (grants plan; written without fetching).** Youthtown's grants are on
+`youthtowntrust.org.nz`, its own second site: added to the hosts. NZ Community Trust serves its list from
+`static1.squarespace.com`, the file host of its website builder: the file is the trust's own publication and
+stands on this page's footing, but the host is shared by every Squarespace site, so it is not added to the
+gate's hosts; the provider lands the file whole by its hash as part of NZ Community Trust's site. Every
+society's terms, copyright or privacy page is asked of the provider with its site, and question 3 is answered
+from it.

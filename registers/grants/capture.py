@@ -76,6 +76,11 @@ OFF_PEAK = (22, 6)
 FILE_EVERY_DAYS = 30
 ABOUT_EVERY_DAYS = 30
 RECRAWL_DAYS = 30
+#: answered from the MCP's copy a page costs no request, so it is read again as often as the provider refreshes its copy
+#: (weekly from 16 November 2026, its reply to estate-grants-lottery@2026-11-14)
+RECRAWL_DAYS_MCP = 7
+#: an address the MCP's copy holds that names a record of grants
+RECORD_IN_COPY = re.compile(r"(?i)record-of-grants?\b|/lottery-fund-grants-made/.")
 DEFAULT_BUDGET_S = 4 * 3600
 STOP_AFTER_FAILURES = 3
 MAX_DEPTH = 8
@@ -287,7 +292,12 @@ def from_mcp(conn, read_bytes=None) -> dict:
             other = url[:-1] if url.endswith("/") else url + "/"
             f = open_copy(other, timeout)
         return f.status, f.body, f.final_url or url, ""
-    return {"fetch": fetch, "sleep": lambda s: None, "anytime": True, "mcp": True}
+    def records_held(host):
+        """Every address on `host` the copy holds that names a record of grants (3 December 2026: the provider landed
+        five 2026/27 round 1 records after 25 November that no page the walk had read again linked, so the walk would
+        not have asked them before the index was due again, a month on)."""
+        return sorted({canonical(u) for u in replay.addresses(conn, MCP_CORPORA, host) if RECORD_IN_COPY.search(u)})
+    return {"fetch": fetch, "sleep": lambda s: None, "anytime": True, "mcp": True, "records_held": records_held}
 
 
 def _not_held(exc) -> bool:
@@ -382,9 +392,11 @@ class Blocked(RuntimeError):
 class Run:
     def __init__(self, tables, *, land_fn, fetch=None, clock=None, sleep=None, now=None,
                  budget_s: float = DEFAULT_BUDGET_S, max_requests: int = 100000, anytime: bool = False,
-                 lists=LISTS, societies=(), mcp: bool = False, log=print):
+                 lists=LISTS, societies=(), mcp: bool = False, records_held=None, log=print):
         self.t, self.land_fn, self.log = tables, land_fn, log
         self.mcp = mcp          # answered from the MCP's copy: nothing asked of the web, the gate or its holds
+        self.records_held = records_held       # the copy's own record addresses, put in the walk's frontier
+        self.recrawl_days = RECRAWL_DAYS_MCP if mcp else RECRAWL_DAYS
         self.fetch = fetch or fetch_once
         self.clock = clock or time.monotonic
         self.pacer = fg.Pacer(now=self.clock, sleep=sleep or time.sleep)
@@ -568,8 +580,10 @@ class Run:
         # the records' own index, seeded: no page the walk reaches links it (25 November 2026: the copy's lottery-fund
         # page has no link to it, so the Lottery's records of grants were never asked though the copy holds them)
         self.t.frontier_add(host, [canonical(u) for u in CM_SEEDS], 1)
+        if self.records_held:
+            self.t.frontier_add(host, self.records_held(host), 2)
         while self.time_left():
-            batch = self.t.frontier_next(host, 50, RECRAWL_DAYS, self.began_at if self.mcp else None)
+            batch = self.t.frontier_next(host, 50, self.recrawl_days, self.began_at if self.mcp else None)
             if not batch:
                 return
             for url, depth in batch:
@@ -613,7 +627,7 @@ class Run:
         self.t.frontier_add(host, [canonical(start)], 0)
         seen = set()
         while self.time_left():
-            batch = [(u, d) for u, d in self.t.frontier_next(host, 50, RECRAWL_DAYS, self.began_at if self.mcp else None)
+            batch = [(u, d) for u, d in self.t.frontier_next(host, 50, self.recrawl_days, self.began_at if self.mcp else None)
                      if 0 <= d <= SOCIETY_DEPTH and u not in seen]
             if not batch:
                 break

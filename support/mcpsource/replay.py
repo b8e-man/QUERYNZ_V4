@@ -50,6 +50,15 @@ def newest(conn, url: str, corpora, schema: str = "mcpsource"):
     return None
 
 
+def addresses(conn, corpora, host: str, schema: str = "mcpsource") -> list:
+    """Every address on `host` the copies in `corpora` hold (landed or held), sorted: a lane's walk may take the copy's
+    own addresses, not only the ones its pages link (grants, 3 December 2026: records the provider landed that no page
+    the walk had read again linked)."""
+    rows = conn.execute(f"SELECT DISTINCT url FROM {schema}.files WHERE corpus = ANY(%s) AND state IN ('landed', "
+                        "'held') AND url LIKE %s ORDER BY url", (list(corpora), f"https://{host}/%")).fetchall()
+    return [r[0] for r in rows]
+
+
 def opener(conn, corpora, schema: str = "mcpsource", read_bytes=None):
     """An `opener(url, timeout)` answering from the MCP's copies: a 200 with the newest copy's bytes, or NotHeld."""
     if read_bytes is None:
