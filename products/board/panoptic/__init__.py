@@ -1,3 +1,270 @@
 """Panoptic: the board tab that opens a domain as a newspaper front page (Arthur, 4 December 2026;
 docs/research/panoptic-plan-2026-12-04.md). The shell is built in tranche 1; domains live beside it, one module each,
-on the contract in domain.py."""
+on the contract in domain.py.
+
+    GET /panoptic           the domain row: a tile per domain with its story count in the window
+    GET /panoptic/<key>?since=&until=&name=&place=&q=&<the domain's own filters>
+                            that domain's front page: the domain row, the filter bar, the lead story (the most
+                            `connections`, ties the newest), then the sections in the domain's order, newest first;
+                            the known-limits line at the foot
+
+A domain module that is not there yet is skipped (the tab works while the others build); a domain whose `stories`
+raises says so in one line on its page and its tile, and the tab stays up. The shell reads nothing itself: every
+query is the domain's, on the board's read-only connection.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import importlib
+import urllib.parse
+
+from products.board import panes
+from products.board.panes import esc
+from products.board.panoptic import page as front
+from products.board.panoptic.domain import COMMON, LIMIT, Domain, Story, window
+
+TAB = "panoptic"
+PATH = "/panoptic"
+ORDER = ("courts", "parliament", "councils", "diaries", "gazette", "companies", "news")
+
+CSS = """
+.po-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr));gap:.6rem;margin:.8rem 0 1rem;
+  font-family:system-ui,sans-serif}
+.po-row a{display:block;border:1px solid #5d594f;border-radius:4px;padding:.55rem .7rem;color:#e8e4da;text-decoration:none;
+  background:#24221e}
+.po-row a:hover{background:#3a362f}
+.po-row a.on{border-color:#d9c9a3;background:#3a362f}
+.po-row .t{font-size:16px;font-weight:600;letter-spacing:.02em}
+.po-row .n{font-size:12px;color:#aaa497;margin-top:.2rem}
+.po-row.big a{padding:1.2rem 1rem}
+.po-row.big .t{font-size:24px;font-family:Georgia,serif}
+.po-row.big .n{font-size:14px}
+.po-bar{display:flex;flex-wrap:wrap;gap:.5rem .9rem;align-items:flex-end;font-family:system-ui,sans-serif;font-size:12px;
+  color:#cfcabd;border-bottom:1px solid #5d594f;padding:.4rem 0 .7rem}
+.po-bar label{display:flex;flex-direction:column;gap:.15rem}
+.po-bar input,.po-bar select{font-size:13px;background:#1c1b18;color:#e8e4da;border:1px solid #5d594f;padding:.2rem .3rem}
+.po-bar a{color:#d9c9a3}
+.po-why{font-family:system-ui,sans-serif;color:#e6b3a3}
+.po-limits{font-family:system-ui,sans-serif;font-size:12px;color:#9c968a;border-top:1px solid #5d594f;margin-top:2rem;padding-top:.5rem}
+"""
+
+
+def domains() -> tuple[list, dict]:
+    """The domains present, in ORDER, and {key: why} for a module that is there but would not load. A module not
+    there yet is skipped silently (the tab works while the others build)."""
+    out, broken = [], {}
+    for key in ORDER:
+        name = f"{__name__}.{key}"
+        try:
+            mod = importlib.import_module(name)
+        except ModuleNotFoundError as e:
+            if e.name == name:
+                continue
+            broken[key] = error_line(e)
+            continue
+        except Exception as e:                  # a domain that will not load is a line, never the tab's crash
+            broken[key] = error_line(e)
+            continue
+        d = getattr(mod, "DOMAIN", None)
+        if isinstance(d, Domain):
+            out.append(d)
+        else:
+            broken[key] = "the module has no DOMAIN"
+    return out, broken
+
+
+def error_line(e: Exception) -> str:
+    return f"{type(e).__name__}: {(str(e).splitlines() or [''])[0][:200]}"
+
+
+def commons(d: Domain = None) -> tuple:
+    """The COMMON filters a domain applies (`Domain.common`); all of them where no domain is open."""
+    return tuple(x for x in COMMON if d is None or x.key in d.common)
+
+
+def asked(qs: dict, d: Domain = None) -> dict:
+    """The query string as the filters' values: since, until, the COMMON filters the domain applies and its own;
+    one value each; a key it does not declare is dropped."""
+    keys = ["since", "until"] + [x.key for x in commons(d)] + ([x.key for x in d.filters] if d else [])
+    return {k: v for k in keys if (v := ((qs.get(k) or [""])[0] or "").strip()[:200])}
+
+
+def href(key: str, f: dict = None, **more) -> str:
+    """A domain's page with these filters (a value of "" drops that filter)."""
+    return front.query(f"{PATH}/{key}", {**(f or {}), **more})
+
+
+def centre_of(conn, ref: str) -> str:
+    """The board's centre (`view:key`, what `/?d=` opens) for a name's ref, or "" when it resolves to nothing.
+    Two forms: the board's own `<view>:<key>` (chat.ref_of; dossier.parse accepts it), taken as it is; and a lane's
+    pub.links ref (`house:<key>`, `courts:<sha>/party/1`), resolved as the board opens a link's other row
+    (server.resolver): pub.names first, then the register's view holding that key."""
+    from products.board import catalogue as cat, dossier, links_view
+    ref = (ref or "").strip()[:300]
+    view, _, key = ref.partition(":")
+    if view in cat.BY_NAME and key:
+        return dossier.parse(ref)
+    if conn is None or not view or not key:
+        return ""
+    try:
+        named = links_view.named_row(conn, ref)
+        if named:
+            return dossier.parse(f"{named[0]}:{named[1]}")
+        v = links_view.view_for(conn, view, key)
+        return dossier.parse(f"{v.name}:{key}") if v else ""
+    except Exception:                           # a ref the registers cannot place is plain text, never a dead link
+        return ""
+
+
+def linker(conn):
+    """name → its address on the board (`/?q=<name>&d=<centre>`), or "" (plain text); each ref resolved once a page."""
+    seen: dict = {}
+
+    def name_href(n) -> str:
+        if n.ref not in seen:
+            seen[n.ref] = centre_of(conn, n.ref)
+        return panes.dossier_href(seen[n.ref], n.text) if seen[n.ref] else ""
+    return name_href
+
+
+def lead_of(stories: list):
+    """The lead: the most connections, ties the newest (then the domain's own order). Never fame."""
+    if not stories:
+        return None
+    return min(enumerate(stories), key=lambda t: (-(t[1].connections or 0), -t[1].on.toordinal(), t[0]))[1]
+
+
+def newest_first(stories: list) -> list:
+    """Newest day first; within a day the domain's own order."""
+    return sorted(stories, key=lambda s: -s.on.toordinal())
+
+
+def arrange(d: Domain, stories: list) -> list:
+    """[(section, [Story])]: the lead alone first, then the sections in `d.sections` order, then any others
+    alphabetically, each newest first; a story with no section goes under "more"."""
+    lead = lead_of(stories)
+    if lead is None:
+        return []
+    by: dict = {}
+    for s in newest_first([s for s in stories if s is not lead]):
+        by.setdefault(s.section or "more", []).append(s)
+    order = [x for x in d.sections if x in by] + sorted(x for x in by if x not in d.sections)
+    return [("lead story", [lead])] + [(x, by[x]) for x in order]
+
+
+def fetch(d: Domain, conn, f: dict, today: dt.date = None) -> tuple[list, str]:
+    """The domain's stories for the window and filters, or ([], the error in one line)."""
+    since, until = window(f, today)
+    try:
+        return list(d.stories(conn, since, until, dict(f), LIMIT)), ""
+    except Exception as e:                      # a domain's failure is a line on its page, never the tab's
+        return [], error_line(e)
+
+
+def row(ds: list, on: str = "", counts: dict = None) -> str:
+    """The domain row: a tile per domain; with `counts` (key → number or error) each tile says how many."""
+    tiles = []
+    for d in ds:
+        n = ""
+        if counts is not None:
+            c = counts.get(d.key)
+            if isinstance(c, int):
+                n = f'<div class="n">{c}{"+" if c >= LIMIT else ""} {"story" if c == 1 else "stories"}</div>'
+            else:
+                n = f'<div class="n" title="{esc(c)}">could not be read</div>'
+        tiles.append(f'<a class="{"on" if d.key == on else ""}" href="{esc(href(d.key))}"><div class="t">{esc(d.label)}</div>{n}</a>')
+    return f'<nav class="po-row{"" if on else " big"}">{"".join(tiles)}</nav>'
+
+
+def bar(d: Domain, conn, f: dict, today: dt.date = None) -> str:
+    """The filter bar: the window, the COMMON filters, the domain's own; a choice filter's choices from its function."""
+    since, until = window(f, today)
+    out = [f'<form class="po-bar" method="get" action="{esc(PATH + "/" + d.key)}">',
+           f'<label>since<input type="date" name="since" value="{since.isoformat()}"></label>',
+           f'<label>until<input type="date" name="until" value="{until.isoformat()}"></label>']
+    for x in commons(d) + tuple(d.filters):
+        v = f.get(x.key, "")
+        if x.kind == "choice":
+            try:
+                choices = list(x.choices(conn)) if x.choices else []
+                why = ""
+            except Exception as e:
+                choices, why = [], error_line(e)
+            if v and v not in [c[0] for c in choices]:
+                choices = [(v, v)] + choices
+            opts = ['<option value="">any</option>'] + [
+                f'<option value="{esc(c)}"{" selected" if c == v else ""}>{esc(label)}</option>' for c, label in choices]
+            title = f' title="choices could not be read: {esc(why)}"' if why else ""
+            out.append(f'<label{title}>{esc(x.label)}<select name="{esc(x.key)}">{"".join(opts)}</select></label>')
+        else:
+            typ = "date" if x.kind == "date" else "text"
+            out.append(f'<label>{esc(x.label)}<input type="{typ}" name="{esc(x.key)}" value="{esc(v)}" size="16"></label>')
+    out.append(f'<button>show</button> <a href="{esc(href(d.key))}">clear</a></form>')
+    return "".join(out)
+
+
+def card(d: Domain, s: Story, f: dict, cls: str = "", name_href=None) -> str:
+    src = (f'<a href="{esc(s.source)}" target="_blank" rel="noopener noreferrer">{esc(s.source_label or "source")}</a>'
+           if s.source else "no source held")
+    by = f'{esc(s.on.strftime("%-d %b %Y"))} · {src}'
+    return front.card(s, cls, href_tag=lambda k, v: href(d.key, {**f, k: v}), by=by, href_name=name_href or linker(None),
+                      pic_site=s.source_label)
+
+
+def domain_page(d: Domain, conn, f: dict, today: dt.date = None) -> str:
+    since, until = window(f, today)
+    stories, error = fetch(d, conn, f, today)
+    if error:
+        body = f'<p class="po-why">{esc(d.label)} could not be read: {esc(error)}</p>'
+    elif not stories:
+        say = f"no {d.label.lower()} story from {since:%-d %b %Y} to {until:%-d %b %Y} with these filters"
+        if d.empty is not None:
+            try:
+                say = str(d.empty(conn, since, until, dict(f)) or "") or say
+            except Exception:                   # the domain's own line failed: the default line stands
+                pass
+        body = f'<p class="why">{esc(say)}</p>'
+    else:
+        try:
+            groups, link = [], linker(conn)
+            for name, items in arrange(d, stories):
+                cls = (lambda i: "lead") if name == "lead story" else (lambda i: "wide" if i < 2 else "")
+                groups.append((name, [card(d, s, f, cls(i), link) for i, s in enumerate(items)]))
+            body = front.sections(groups)
+        except Exception as e:                  # a story off the contract (no date, say) is the domain's line too
+            body = f'<p class="po-why">{esc(d.label)} could not be set: {esc(error_line(e))}</p>'
+    say = [f"{k} {v}" for k, v in f.items() if k not in ("since", "until")]
+    line = (f"{since:%-d %b} to {until:%-d %b %Y}", f"{len(stories)}{'+' if len(stories) >= LIMIT else ''} "
+            f"{'story' if len(stories) == 1 else 'stories'}" + (f" · {'; '.join(say)}" if say else ""), "QueryNZ")
+    limits = (f'<p class="po-limits">Known limits: {esc(d.limits or "none recorded")} '
+              f'Stories are placed by {esc(d.date_column)}.</p>')
+    return front.mast(f"Panoptic · {d.label}", *line) + bar(d, conn, f, today) + body + limits
+
+
+def index_page(ds: list, conn, f: dict, today: dt.date = None) -> str:
+    since, until = window(f, today)
+    counts = {}
+    for d in ds:
+        got, error = fetch(d, conn, f, today)
+        counts[d.key] = error or len(got)
+    intro = (f'<p class="pp-filter">What has happened from {since:%-d %b} to {until:%-d %b %Y}, by domain: '
+             f'click one for its front page.</p>')
+    return front.mast("Panoptic", f"{since:%-d %b} to {until:%-d %b %Y}", f"{len(ds)} domains", "QueryNZ") + intro + row(ds, "", counts)
+
+
+def render(conn, path: str, qs: dict, today: dt.date = None) -> str:
+    """GET /panoptic or /panoptic/<key>: the whole board page."""
+    from products.board import assets
+    ds, broken = domains()
+    key = path[len(PATH):].strip("/")
+    d = next((x for x in ds if x.key == key), None)
+    if not key:
+        inner = index_page(ds, conn, asked(qs), today)
+    elif d is None:
+        inner = row(ds) + f'<p class="po-why">no domain called {esc(key)} yet</p>'
+    else:
+        inner = row(ds, d.key) + domain_page(d, conn, asked(qs, d), today)
+    if broken:
+        inner += "".join(f'<p class="po-why">the {esc(k)} domain could not be loaded: {esc(v)}</p>' for k, v in broken.items())
+    script = f'<script src="{esc(assets.url("paper.js"))}" defer></script>'
+    return panes.page("", [], [f'<style>{front.CSS}{CSS}</style><div class="paper">{inner}</div>{script}'], tab=TAB)

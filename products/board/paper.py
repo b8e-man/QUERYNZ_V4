@@ -30,6 +30,8 @@ import urllib.parse
 
 from products.board import panes, subjects
 from products.board.panes import esc
+from products.board.panoptic import page as front
+from products.board.panoptic.domain import Name, Story
 
 TAB = "paper"
 PATH = "/paper"
@@ -46,44 +48,8 @@ NONE = "none"
 META = re.compile(r"""<meta\b[^>]*?(?:property|name)\s*=\s*["'](?:og:image(?::secure_url|:url)?|twitter:image(?::src)?)["'][^>]*>""", re.I)
 CONTENT = re.compile(r"""\bcontent\s*=\s*["']([^"']+)["']""", re.I)
 
-CSS = """
-.paper{max-width:78rem;margin:0 auto;padding:0 1rem 4rem;font-family:Georgia,'Times New Roman',serif;color:#e8e4da}
-.pp-mast{text-align:center;border-bottom:3px double #8a8578;padding:.75rem 0 .4rem;margin-bottom:.6rem}
-.pp-mast h1{font-size:46px;letter-spacing:.02em;margin:0;font-weight:700;font-family:Georgia,serif}
-.pp-mast .line{display:flex;justify-content:space-between;font-size:12px;color:#aaa497;border-top:1px solid #5d594f;
-  margin-top:.4rem;padding-top:.25rem;text-transform:uppercase;letter-spacing:.08em}
-.pp-sec{margin:1.6rem 0 .5rem;border-top:2px solid #8a8578;padding-top:.3rem}
-.pp-sec h2{font-size:13px;text-transform:uppercase;letter-spacing:.14em;margin:0 0 .6rem;color:#d9c9a3}
-.pp-grid{display:grid;grid-template-columns:repeat(12,1fr);gap:1.1rem 1.4rem}
-.pp-story{grid-column:span 4;display:block;color:inherit;text-decoration:none}
-.pp-story.lead{grid-column:span 8;grid-row:span 2}
-.pp-story.wide{grid-column:span 6}
-.pp-story .pic{aspect-ratio:16/9;background:#24221e;overflow:hidden;margin-bottom:.45rem;border-radius:2px}
-.pp-story .pic img{width:100%;height:100%;object-fit:cover;display:block}
-.pp-story .pic.none{display:flex;align-items:center;justify-content:center;background:#2b2823}
-.pp-story .pic.none::after{content:attr(data-site);font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#8a8578}
-.pp-story h3{font-size:20px;line-height:1.2;margin:.1rem 0 .3rem;font-weight:700}
-.pp-story.lead h3{font-size:34px;line-height:1.12}
-.pp-story p{font-size:15px;line-height:1.45;margin:0 0 .3rem;color:#cfcabd}
-.pp-story.lead p{font-size:17px}
-.pp-story .by{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#9c968a;font-family:system-ui,sans-serif}
-.pp-story a.go{color:inherit;text-decoration:none;display:block}
-.pp-story a.go:hover h3{text-decoration:underline}
-.pp-tags{margin-top:.35rem;display:flex;flex-wrap:wrap;gap:.3rem;font-family:system-ui,sans-serif}
-.pp-tags a{font-size:11px;padding:.1rem .45rem;border:1px solid #5d594f;border-radius:10px;color:#d9c9a3;text-decoration:none}
-.pp-tags a:hover{background:#3a362f}
-.pp-tags a.desk{border-color:#8a7a52}
-.pp-tags a.site{color:#aaa497}
-.pp-tags a.subj{border-color:#4f6a8a;color:#b9cde6}
-.pp-nav{display:flex;flex-wrap:wrap;justify-content:center;gap:.2rem 1rem;font-family:system-ui,sans-serif;font-size:12px;
-  text-transform:uppercase;letter-spacing:.1em;padding:.3rem 0 .5rem;border-bottom:1px solid #5d594f}
-.pp-nav a{color:#d9c9a3;text-decoration:none}
-.pp-nav a.on{color:#fff;border-bottom:2px solid #d9c9a3}
-.pp-nav .n{color:#8a8578;margin-left:.2rem}
-.pp-filter{font-family:system-ui,sans-serif;font-size:13px;margin:.8rem 0;color:#cfcabd}
-.pp-filter a{color:#d9c9a3}
-@media (max-width:900px){.pp-story,.pp-story.lead,.pp-story.wide{grid-column:span 12}}
-"""
+#: the front page's look is the shared renderer's (panoptic/page.py): one layout for the paper tab and Panoptic
+CSS = front.CSS
 
 _LOCK = threading.Lock()
 _FOUND: dict | None = None          # url_key → picture address, or "none: why"
@@ -221,16 +187,22 @@ def href(**f) -> str:
     return PATH + ("?" + urllib.parse.urlencode(keep) if keep else "")
 
 
-def stories(conn, store=None, a: dict = None) -> list[dict]:
-    """The stories the page shows: the newest, or the newest with the tag asked for; each with its desk and names."""
+def stories(conn, store=None, a: dict = None, since: dt.date = None, until: dt.date = None, limit: int = None) -> list[dict]:
+    """The stories the page shows: the newest, or the newest with the tag asked for; each with its desk and names.
+    Panoptic's news domain asks for a window (`since` to `until`, whole days) and its own `limit`."""
     a = a or {"desk": "", "site": "", "name": "", "subject": ""}
     where, params = "", []
     if a["site"]:
         where, params = " AND host = %s", [a["site"]]
+    if since:
+        where, params = where + " AND published_at >= %s", params + [since]
+    if until:
+        where, params = where + " AND published_at < %s", params + [until + dt.timedelta(days=1)]
+    keep = limit or STORIES
     cur = conn.execute("SELECT url_key, url, host, title, author, published_at, reading_key, capture_sha256, opening, "
                        "quotes_kept, roles_kept, subjects_key FROM pub.news_read WHERE outcome IN ('read', 'replayed') AND title IS NOT NULL "
                        f"AND published_at <= now() + interval '1 day'{where} ORDER BY published_at DESC NULLS LAST LIMIT %s",
-                       params + [WINDOW if (a["desk"] or a["name"] or a["subject"]) else STORIES])
+                       params + [max(WINDOW, keep) if (a["desk"] or a["name"] or a["subject"]) else keep])
     cols = [c.name for c in cur.description]
     rows = [dict(zip(cols, r)) for r in cur.fetchall()]
     if store is None:
@@ -245,7 +217,7 @@ def stories(conn, store=None, a: dict = None) -> list[dict]:
         rows = [r for r in rows if a["name"].lower() in (n.lower() for n in r["names"])]
     if a["subject"]:
         rows = [r for r in rows if a["subject"].lower() in (n.lower() for n in r["subjects"])]
-    rows = rows[:STORIES]
+    rows = rows[:keep]
     with _LOCK:
         for r in rows:
             _SHOWN[r["url_key"]] = (r["url"], r["capture_sha256"] or "")
@@ -285,18 +257,31 @@ def sections(rows: list) -> list[tuple[str, list]]:
     return [("front page", front)] + order
 
 
-def story(r: dict, cls: str = "") -> str:
-    when = r["published_at"].strftime("%-d %b %H:%M") if r.get("published_at") else ""
-    by = " · ".join(x for x in (r.get("author") or "", when) if x)
-    pic = (f'<div class="pic" data-site="{esc(r["host"])}"><img src="{esc(PICTURE + "?" + urllib.parse.urlencode({"k": r["url_key"]}))}" '
-           f'alt="" loading="lazy" referrerpolicy="no-referrer"></div>')
+def to_story(r: dict) -> Story:
+    """A read article as a front-page story (the paper tab's and Panoptic's news domain's one form): its desk, site,
+    two subjects and three names as tags, its picture through /paper/picture, the original article its source."""
     d = r.get("desk") or desk(r.get("themes") or [])
-    tags = [f'<a class="desk" href="{esc(href(desk=d))}">{esc(d)}</a>', f'<a class="site" href="{esc(href(site=r["host"]))}">{esc(r["host"])}</a>']
-    tags += [f'<a class="subj" href="{esc(href(subject=n))}">{esc(n)}</a>' for n in (r.get("subjects") or [])[:2]]
-    tags += [f'<a href="{esc(href(name=n))}">{esc(n)}</a>' for n in (r.get("names") or [])[:3]]
-    return (f'<article class="pp-story {cls}"><a class="go" href="{esc(r["url"])}" target="_blank" rel="noopener noreferrer">{pic}'
-            f'<h3>{esc(r["title"])}</h3><p>{esc(blurb(r.get("opening") or "", r["title"]))}</p></a>'
-            f'<div class="by">{esc(by)}</div><div class="pp-tags">{"".join(tags)}</div></article>')
+    tags = (("desk", d), ("publisher", r["host"]))
+    tags += tuple(("subject", n) for n in (r.get("subjects") or [])[:2])
+    tags += tuple(("name", n) for n in (r.get("names") or [])[:3])
+    when = r.get("published_at")
+    return Story(key=r["url_key"], on=when.date() if when else dt.date.min, headline=r["title"],
+                 blurb=blurb(r.get("opening") or "", r["title"]), section=d,
+                 names=tuple(Name(n) for n in (r.get("names") or [])[:8]), source=r["url"], source_label=r["host"],
+                 picture=PICTURE + "?" + urllib.parse.urlencode({"k": r["url_key"]}), tags=tags)
+
+
+def by_line(r: dict) -> str:
+    when = r["published_at"].strftime("%-d %b %H:%M") if r.get("published_at") else ""
+    return " · ".join(x for x in (r.get("author") or "", when) if x)
+
+
+def _tag(k: str, v: str) -> str:
+    return href(**{("site" if k == "publisher" else k): v})
+
+
+def story(r: dict, cls: str = "") -> str:
+    return front.card(to_story(r), cls, href_tag=_tag, by=esc(by_line(r)), pic_site=r["host"])
 
 
 def nav(a: dict) -> str:
@@ -315,8 +300,7 @@ def render(conn, store=None, now=None, qs: dict = None) -> str:
     except Exception as e:
         rows, error = [], f"{type(e).__name__}: {str(e).splitlines()[0][:200]}"
     today = (now or dt.datetime.now()).strftime("%A %-d %B %Y")
-    mast = (f'<div class="pp-mast"><h1>The Daily Register</h1><div class="line"><span>{esc(today)}</span>'
-            f'<span>the newest {len(rows)} articles read</span><span>QueryNZ</span></div></div>')
+    mast = front.mast("The Daily Register", today, f"the newest {len(rows)} articles read", "QueryNZ")
     asked = [(k, v) for k, v in (("desk", a["desk"]), ("site", a["site"]), ("name", a["name"]), ("subject", a["subject"])) if v]
     filt = ""
     if asked:
@@ -329,13 +313,7 @@ def render(conn, store=None, now=None, qs: dict = None) -> str:
         body = '<p class="why">no read article has that tag</p>' if asked else '<p class="why">no article read yet</p>'
     else:
         groups = [(asked[0][1], rows)] if asked else sections(rows)
-        out = []
-        for name, items in groups:
-            cards = []
-            for i, r in enumerate(items):
-                cls = "lead" if i == 0 else ("wide" if (name == "front page" or asked) and i < 3 else "")
-                cards.append(story(r, cls))
-            out.append(f'<section class="pp-sec"><h2>{esc(name)}</h2><div class="pp-grid">{"".join(cards)}</div></section>')
-        body = "".join(out)
+        body = front.sections([(name, [story(r, "lead" if i == 0 else ("wide" if (name == "front page" or asked) and i < 3 else ""))
+                                       for i, r in enumerate(items)]) for name, items in groups])
     script = f'<script src="{esc(assets.url("paper.js"))}" defer></script>'
     return panes.page("", [], [f'<style>{CSS}</style><div class="paper">{mast}{nav(a)}{filt}{body}</div>{script}'], tab=TAB)
