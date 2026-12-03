@@ -22,3 +22,5 @@ or the tenders lane (classify the shape as "company number" beside
 other change.
 
 3 December 2026: review set supplier-numbers-1 on the review tab (links.pairs_review supplier-numbers): 20 suppliers whose published number names a company in the latest file, 10 of the 332 whose names agree on the crude test and 10 of the 59 whose names differ. Arthur's answers decide the rule.
+
+3 December 2026, Arthur of set 1: "I cant review these with the information offered". Set 1 retired unanswered; supplier-numbers-2 (`links.pairs_review supplier-numbers-2`) asks the same twenty with an article per card: the award notice and every supplier on it, the numbered company's dates, NZBN, registered office as filed and its directors with their dates, the company names its register record mentions (e.g. Opus's card: WSP's record names OPUS INTERNATIONAL (NZ) LIMITED), and every other company of the supplier's name. Not held: a company's former names (the register's answer we keep carries none).

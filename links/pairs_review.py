@@ -202,10 +202,122 @@ def build_supplier_numbers(conn, log=print) -> Path:
     return out
 
 
+_SUFFIX = __import__("re").compile(r"\b(limited|ltd|incorporated|inc|trust|the|nz|new zealand)\b")
+
+
+def _core(name: str) -> str:
+    """A name for a match: before any 't/a', lower case, letters and digits, legal endings and 'the' dropped."""
+    import re
+    n = re.split(r"\bt/a\b|\btrading as\b", (name or "").lower())[0]
+    return " ".join(_SUFFIX.sub(" ", re.sub(r"[^a-z0-9]+", " ", n)).split())
+
+
+def _entity_names(doc: str) -> list:
+    """Every company name the register's stored answer for a company mentions (holders, past holders, related
+    entities): the values of its entityName and currentEntityName fields only, never an address or a person's field."""
+    if not doc:
+        return []
+    try:
+        from support.docstore.landing import read_bytes
+        data = json.loads(read_bytes(doc).decode("utf-8", "replace"))
+    except Exception:
+        return []
+    out = []
+
+    def walk(x):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k in ("entityName", "currentEntityName") and isinstance(v, str) and v not in out:
+                    out.append(v)
+                else:
+                    walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    walk(data)
+    return out
+
+
+def build_supplier_numbers2(conn, log=print) -> Path:
+    """supplier-numbers-2 (Arthur, 3 December 2026, of set 1: "I cant review these with the information offered"): the same
+    question with the evidence to answer it. Each card opens an article holding the award notice and every supplier it
+    names, the company of the number (name, type, status, dates, NZBN, registered office as filed, directors on the
+    award day), the company names its register record mentions (holders and past holders), every other company whose
+    name is the supplier's, and what is not held (former names: the register's answer we keep carries none)."""
+    import re
+    rows = conn.execute("""
+        SELECT DISTINCT ON (s.business_name, s.nzbn_as_published) s.key, s.notice_key, s.business_name, s.nzbn_as_published,
+               s.posting_agency, s.awarded_on, c.key, c.number, c.name, c.status, c.registered_on, c.removed_on, c.entity_type, c.nzbn
+        FROM pub.award_suppliers s JOIN pub.companies c ON c.number = btrim(s.nzbn_as_published) AND c.in_latest
+        WHERE btrim(s.nzbn_as_published) ~ '^[0-9]{5,7}$'
+        ORDER BY s.business_name, s.nzbn_as_published, s.awarded_on DESC NULLS LAST""").fetchall()
+    head = lambda x: "".join(ch for ch in (x or "").lower() if ch.isalnum())[:6]
+    agree = [r for r in rows if head(r[2]) == head(r[8])]
+    differ = [r for r in rows if head(r[2]) != head(r[8])]
+    picked = _pick(agree, 10, "supplier-numbers-1a") + _pick(differ, 10, "supplier-numbers-1b")   # set 1's twenty, as Arthur saw them
+    qs, arts = [], {}
+    for i, (key, notice, supplier, num, agency, awarded, ckey, cnum, cname, status, reg, removed, etype, nzbn) in enumerate(picked, 1):
+        aid = f"{i:02d}"
+        n = conn.execute("SELECT title, department, rfx_type, value_nzd, awarded_amount_as_published, categories, regions "
+                         "FROM pub.award_notices WHERE key = %s", (notice,)).fetchone()
+        others = conn.execute("SELECT business_name, nzbn_as_published FROM pub.award_suppliers WHERE notice_key = %s "
+                              "AND key <> %s ORDER BY 1", (notice, key)).fetchall()
+        office = conn.execute("SELECT line_1, line_2, line_3, line_4, postcode, started_on FROM pub.company_addresses "
+                              "WHERE entity_key = %s AND kind ILIKE 'registered%%' AND in_latest ORDER BY started_on DESC NULLS LAST "
+                              "LIMIT 1", (ckey,)).fetchone()
+        dirs = conn.execute("SELECT full_name, appointed_on, ended_on FROM pub.directors WHERE entity_key = %s "
+                            "AND NOT coalesce(suppressed, false) ORDER BY appointed_on NULLS LAST LIMIT 12", (ckey,)).fetchall()
+        on_day = lambda a, e: (a is None or not awarded or a <= awarded) and (e is None or not awarded or e >= awarded)
+        doc = (conn.execute("SELECT document FROM pub.company_lookups WHERE entity_key = %s ORDER BY asked_at DESC NULLS LAST "
+                            "LIMIT 1", (ckey,)).fetchone() or [None])[0]
+        related = [x for x in _entity_names(doc) if _core(x) != _core(cname) and not x.startswith(f"{cnum} - ")][:12]
+        core = _core(supplier)
+        same = conn.execute("SELECT number, name, status, registered_on, removed_on FROM pub.companies WHERE in_latest "
+                            "AND number <> %s AND lower(name) LIKE %s ORDER BY registered_on LIMIT 40",
+                            (cnum, "%" + core.split()[0] + "%" if core else "%%")).fetchall() if core else []
+        same = [x for x in same if _core(x[1]) == core][:8]
+        word = (core.split() or [""])[0]
+        hit = [x for x in related if word and re.search(r"\b" + re.escape(word) + r"\b", x, re.I)]
+        lines = [f"THE AWARD (GETS notice {notice})",
+                 f"Title: {n[0] if n else '-'}", f"Awarded by: {agency or '-'}{' (' + n[1] + ')' if n and n[1] else ''} on {awarded or '-'}",
+                 f"Type: {n[2] if n else '-'}; value: {n[3] if n and n[3] is not None else (n[4] if n else '-') or '-'}",
+                 f"Categories: {n[5] if n else '-'}; regions: {n[6] if n else '-'}",
+                 f"Supplier as published: {supplier}; number given as {num}",
+                 "Other suppliers on this notice: " + ("; ".join(f"{a} ({b or 'no number'})" for a, b in others) or "none"),
+                 "", f"THE COMPANY OF NUMBER {cnum}",
+                 f"Name now: {cname}; {etype or '-'}; {status}; registered {reg or '-'}" + (f"; removed {removed}" if removed else "")
+                 + f"; NZBN {nzbn or '-'}",
+                 "Registered office (as filed): " + (", ".join(x for x in office[:5] if x) + (f" (from {office[5]})" if office[5] else "") if office else "not held"),
+                 "Directors held (* = in office on the award day): " + ("; ".join(f"{'*' if on_day(b, e) else ''}{a} ({b or '-'} to {e or 'now'})" for a, b, e in dirs) or "none held"),
+                 "Former names: not held (the register's answer we keep carries none)",
+                 "Company names its register record mentions: " + ("; ".join(related) or "none"),
+                 ("  of which share the supplier's first word '" + word + "': " + "; ".join(hit)) if hit else "",
+                 "", "OTHER COMPANIES WITH THE SUPPLIER'S NAME",
+                 "; ".join(f"{a} {b} ({c}, registered {d or '-'}{', removed ' + str(e) if e else ''})" for a, b, c, d, e in same) or "none found"]
+        arts[aid] = {"title": f"{supplier} | {cname}", "site": "", "date": str(awarded or ""), "body": "\n".join(x for x in lines if x is not None), "tags": []}
+        qs.append({"id": aid, "kind": "supplier-number", "label": "Supplier and company", "article": aid,
+                   "ask": [{"text": "The supplier on this contract award, "}, {"text": supplier, "mark": "who"},
+                           {"text": f", gave the number {num}. Is it company {cnum}, "}, {"text": cname, "mark": "role"},
+                           {"text": "? The article holds the award, the company's record and every other company of the supplier's name."}],
+                   "context": [{"text": f"Company {cnum}: {cname}, {status}, registered {reg or '-'}\n"},
+                               {"text": ("Its record mentions: " + "; ".join(hit) + "\n") if hit else ""},
+                               {"text": ("Other companies of the supplier's name: " + "; ".join(f"{a} {b} ({c})" for a, b, c, d, e in same) + "\n") if same else "No other company has the supplier's name\n"}],
+                   "choices": CHOICES_ONE, "sides": {"rule": "yes"}, "row": key})
+    out = REVIEW / "supplier-numbers-2.json"
+    out.write_text(json.dumps({"set": "supplier-numbers-2", "title": "Supplier numbers (with the evidence)",
+                               "about": "Contract suppliers whose published 'NZBN' is a company number: is the supplier that company? "
+                                        f"Each card opens the award and the company's record. Ten where the names agree, ten where they differ, of {len(agree)} and {len(differ)}. "
+                                        "Set 1 was retired: its cards did not carry enough to answer (Arthur, 3 December 2026).",
+                               "made_by": "links.pairs_review", "articles": arts, "questions": qs}, ensure_ascii=False, indent=1))
+    log(f"{out}: {len(qs)} cards")
+    return out
+
+
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     builders = {"same-body": build_same_body, "joint-lines": build_joint, "candidate-forms": build_candidate_forms,
-                "supplier-numbers": build_supplier_numbers}
+                "supplier-numbers": build_supplier_numbers,
+                "supplier-numbers-2": build_supplier_numbers2}
     if argv[:1] not in [[k] for k in builders]:
         print(__doc__)
         return 2
