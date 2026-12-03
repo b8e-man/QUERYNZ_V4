@@ -529,6 +529,55 @@ either charity number or any of the 35 placeholder rows, so the confirmed,
 near and related counts do not move at the rebuild; check item 9's second
 line becomes 0 and every item is green.
 
+## 13a. Ruling 197: each charity number its own body, 3 December 2026 (integrator)
+
+Arthur on the review set same-body-1: "I cant tell with any of these but I
+have a feeling they should be treated as seperate as defined by their
+charity number". Measured on a staging build (schema
+`staging_card_links_charity`): the bodies whole from the published
+registers, before (HEAD's `BODY_SQL`, §13's fold) and after; then the links
+of every row a changed body can touch (4,856 rows by name key or printed
+number, 392 printed numbers), built both ways with `number_links`,
+`body_links` and `number_over_name`. Live tables were read, not written.
+
+**Bodies.** 2,039,414 rows both ways; 1,950,263 bodies before, 1,951,463
+after (1,200 charities rows now their own body). The 956 NZBNs on two or
+more charities rows were one body each; after, 735 name two bodies, 216
+three, 3 four, 1 five (in each, one Companies Office or societies body and
+the charities apart from it), and one (the two dance academies, no
+Companies Office row) two charities alone.
+
+**A company or society body that held several charity numbers** (974: the
+NZBN groups and the incorporation-number joins): 786 keep one (its
+incorporation number, else its own name, else the one registered now); 188
+keep none, no test singling one out (both deregistered under one name and
+one number, the usual shape), so the body stands alone and each charity
+number beside it.
+
+**Links of the touched rows.** Confirmed to the same body 2,146 rows; 25
+moved, 2 newly confirmed, 181 no longer confirmed (court people 46,
+Parliament 45, Beehive 36, grant recipients 23, Hansard 18, judgment
+parties 7, liquidations 4, diary 2). The rule of most confirmed links
+changes, not the body: 1,457 `organisation-sole-company@3` became 1,264
+`organisation-one-live-company@3` (the company and its old charity number
+now two bodies of one name, the company the one live). The 181 are rows
+whose date finds the company and a charity number apart from it both live
+(`many_live` 375 near links) or the date unknown for one of them; that is
+ruling 114's rule doing what it does with two bodies. `official-number@1`:
+15 grant recipients' charity numbers move from the company to the charity
+body of that number; 4 name links to the company turn near by
+`number_over_name` (5 against 1). No printed NZBN in the touched rows names
+charities alone, so the new hold of a row to those charities moves nothing
+today.
+
+**Check item 9.** Line 1 green both ways (2,322 confirmed before, 2,129
+after). Line 2, new: 0 bodies with two charity numbers (the before bodies
+read 975 under it), 0 NZBNs on several bodies outside the charities rule,
+and 1 NZBN red both ways and not from this change: `9429042832263` on two
+Companies Office rows, an incorporated society and a charitable trust board
+(`companies/9429042832263` and `companies/9429042832263/2`), each its own
+body. That is the kind of fault the line exists for.
+
 ## 14. The courts lane's linking opportunities, 3 November 2026 (integrator, extract lists)
 
 Counts only; no name, number, email, phone or address is written here. Read-only on live: `pub.links` as the last

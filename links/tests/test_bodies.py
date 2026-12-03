@@ -91,36 +91,55 @@ def test_the_body_dates_take_the_formation_registers_over_the_charity():
     assert rules.body_dates(rows[1:])["removed_on"] == rules._d("2014-01-01")
 
 
-def test_the_charities_of_one_nzbn_are_one_body_removed_only_where_the_last_registered_is():
-    """One NZBN under two charity numbers (fix-links-6): deregistered in February 2023, registered again in July 2023 under
-    a new name and number. The body's charities rows are its registrations in turn, so it is removed only where the last
-    registered says so; a 2024 row naming the new name confirms to the body, which is the earliest row."""
-    rows = [_r("charities:charities/CC1", "charities", "2020-11-09", "2023-02-20", number="CC1", name="TAMA ACADEMY", named=False),
-            _r("charities:charities/CC2", "charities", "2023-07-12", number="CC2", name="TAGATA ACADEMY")]
-    assert rules.body_dates(rows) == {"registered_on": rules._d("2020-11-09"), "removed": False, "removed_on": None, "removal_undated": False}
-    assert rules.body_dates(rows[::-1]) == rules.body_dates(rows)                                     # whichever order the rows come
-    assert rules.body_dates([rows[0], dict(rows[1], removed_on="2025-01-01")]) == \
-        {"registered_on": rules._d("2020-11-09"), "removed": True, "removed_on": rules._d("2025-01-01"), "removal_undated": False}
-    assert rules.body_dates([rows[0], dict(rows[1], removal_undated=True)])["removal_undated"] is True
-    # the last registered: the latest date, a row with no date counting earliest, then the largest ref by bytes
-    assert rules.body_dates([rows[0], dict(rows[1], registered_on=None)]) == \
-        {"registered_on": rules._d("2020-11-09"), "removed": True, "removed_on": rules._d("2023-02-20"), "removal_undated": False}
-    assert rules.body_dates([dict(rows[0], registered_on="2023-07-12"), rows[1]])["removed"] is False
-    assert rules.body_dates([dict(rows[0], entity_ref="charities:charities/CC3", registered_on="2023-07-12"), rows[1]])["removed"] is True
-    # a formation row still decides over every charities row
-    formed = [_r("companies:c", "companies", "1995-01-01", "2000-01-01", kind="companies")] + rows
-    assert rules.body_dates(formed)["removed_on"] == rules._d("2000-01-01")
-    body = {"body": "charities:charities/CC1", "rows": rows}
+def test_the_charities_of_one_nzbn_are_separate_bodies_each_removed_where_its_own_registration_is():
+    """Ruling 197 (3 December 2026, undoing fix-links-6's fold): a charity is a body by its charity number. One NZBN under two
+    charity numbers, deregistered in February 2023 and registered again in July 2023 under a new name, is two bodies, each
+    with its own registration's dates: a row is confirmed to the one of its name live on its date, by name and date alone."""
+    cc1 = {"body": "charities:charities/CC1",
+           "rows": [_r("charities:charities/CC1", "charities", "2020-11-09", "2023-02-20", number="CC1", name="TAMA ACADEMY")]}
+    cc2 = {"body": "charities:charities/CC2", "rows": [_r("charities:charities/CC2", "charities", "2023-07-12", number="CC2", name="TAGATA ACADEMY")]}
+    assert rules.body_dates(cc1["rows"]) == {"registered_on": rules._d("2020-11-09"), "removed": True, "removed_on": rules._d("2023-02-20"),
+                                             "removal_undated": False}
+    assert rules.body_dates(cc2["rows"])["removed"] is False
     row = dict(DECLARED, name_filed="Tagata Academy", name_key="tagata academy", started_on="2024-03-31")
-    [j] = rules.body_on_date(row, [body])
-    assert (j["entity_ref"], j["rule"], j["grade"], j["evidence"]["outcome"]) == \
-        ("charities:charities/CC1", rules.RULE_SOLE_BODY_DATED, "confirmed", "sole")
-    assert (j["evidence"]["company"], j["evidence"]["company_number"], j["evidence"]["registered_on"], j["evidence"]["removed_on"]) == \
-        ("TAGATA ACADEMY", "CC1", "2020-11-09", None)
-    assert [x["entity_ref"] for x in j["evidence"]["registers"]] == ["charities:charities/CC1", "charities:charities/CC2"]
-    # before the first registration: not yet; between the two: the earlier registration stood
-    assert rules.body_on_date(dict(row, started_on="2019-06-30"), [body])[0]["evidence"]["outcome"] == "not_yet"
-    assert rules.body_on_date(dict(row, started_on="2023-04-30"), [body])[0]["grade"] == "confirmed"
+    [j] = rules.body_on_date(row, [cc2])
+    assert (j["entity_ref"], j["rule"], j["grade"], j["evidence"]["outcome"], j["evidence"]["company_number"]) == \
+        ("charities:charities/CC2", rules.RULE_SOLE_BODY_DATED, "confirmed", "sole", "CC2")
+    old = dict(DECLARED, name_filed="Tama Academy", name_key="tama academy", started_on="2022-01-31")
+    assert rules.body_on_date(old, [cc1])[0]["grade"] == "confirmed"
+    # the old number's name after its deregistration: its body was gone; the new registration is not its body
+    assert rules.body_on_date(dict(old, started_on="2024-03-31"), [cc1])[0]["evidence"]["outcome"] == "gone"
+    # one name under both numbers (the usual shape): the one registered on the row's date confirms, one live of several;
+    # between the two registrations, none was live and both stay near
+    same = [cc1, {"body": cc2["body"], "rows": [dict(cc2["rows"][0], name="TAMA ACADEMY")]}]
+    got = {x["entity_ref"]: x for x in rules.body_on_date(dict(old, started_on="2024-03-31"), same)}
+    assert (got["charities:charities/CC2"]["rule"], got["charities:charities/CC2"]["grade"]) == (rules.RULE_ONE_LIVE_BODY_DATED, "confirmed")
+    assert got["charities:charities/CC1"]["grade"] == "near"
+    assert {x["evidence"]["outcome"] for x in rules.body_on_date(dict(old, started_on="2023-04-30"), same)} == {"none_live"}
+
+
+def test_a_company_body_keeps_one_charity_number_by_number_then_name_then_registration():
+    """Ruling 197: a Companies Office or societies body that several charities rows join keeps one, each test narrowing
+    where it can; more than one left, it keeps none (each charity its own body). Never by prominence."""
+    from links.rows import charity_of_body
+
+    def c(ref, key="kowhai trust board", by_number=False, registered=False):
+        return {"entity_ref": ref, "org_key": key, "by_number": by_number, "registered": registered}
+    head = "kowhai trust board"
+    # one row: kept
+    assert charity_of_body(head, [c("a")]) == "a"
+    # the incorporation number names the body on one row only
+    assert charity_of_body(head, [c("a"), c("b", by_number=True)]) == "b"
+    # both by number: the name decides
+    assert charity_of_body(head, [c("a", by_number=True, key="kowhai trust"), c("b", by_number=True)]) == "b"
+    # number and name on both: the one registered now
+    assert charity_of_body(head, [c("a", by_number=True, registered=True), c("b", by_number=True)]) == "a"
+    # no test separates them: none kept
+    assert charity_of_body(head, [c("a", by_number=True), c("b", by_number=True)]) is None
+    assert charity_of_body(head, [c("a", registered=True), c("b", registered=True)]) is None
+    # a test none passes narrows nothing
+    assert charity_of_body(head, [c("a", key="x"), c("b", key="y", registered=True)]) == "b"
+    assert charity_of_body(None, [c("a"), c("b")]) is None
 
 
 # ── ruling 125 (links-5): the rules on every organisation-named row, judged on the row's own date ──────────────────
@@ -363,12 +382,15 @@ class _Pub:
 
 
 @pytest.mark.slow
-def test_an_all_zero_nzbn_is_none_and_the_charities_of_one_nzbn_are_one_body_on_the_engine():
-    """`rows.gather_bodies` over stub registers shaped like the live fault (30 October 2026): three charities carrying the
-    placeholder `0000000000000` (one a trust board by its number), one NZBN under two charity numbers with no Companies
-    Office row, one under two charity numbers that is a company, and one that is a society. Then the build confirms a
-    2024 row naming the re-registered charity's new name to the one body, check item 9 is green on both lines, and goes
-    red when the body is split or the placeholder put back."""
+def test_an_all_zero_nzbn_is_none_and_each_charity_number_is_its_own_body_on_the_engine():
+    """`rows.gather_bodies` over stub registers shaped like the live registers: three charities carrying the placeholder
+    `0000000000000` (one a trust board by its number); one NZBN under two charity numbers and nothing else; one under two
+    charity numbers that is a company, one of them its company by number; one that is a society; and one a trust board
+    whose two charity numbers no test separates. Ruling 197 (3 December 2026): each charity number is its own body, and
+    a Companies Office or societies body keeps one at most. Then the build: rows confirmed by name and date, an NZBN of
+    charities alone confirming to none and holding the row's name to them, an NZBN of a trust board confirming to it; the
+    check green on both lines, and red when two charity numbers are folded, two companies share an NZBN, or the
+    placeholder is put back."""
     import support.db as db
     from links import build, check, rows
     if not os.path.exists(os.path.join(db.CRED_DIR, "v4.env")):
@@ -384,7 +406,8 @@ def test_an_all_zero_nzbn_is_none_and_the_charities_of_one_nzbn_are_one_body_on_
                 conn.execute(f"CREATE TABLE {p}.{table} ({cols})")
             conn.execute(f"""INSERT INTO {p}.companies VALUES
                 ('companies/9429000000001', '9429000000001', '2731452', 'charitable_trust_board', 'KOWHAI TRUST BOARD', '2010-01-01', NULL, 'Registered'),
-                ('companies/9429000000002', '9429000000002', '700', 'companies', 'RATA HOLDINGS LIMITED', '2000-01-01', NULL, 'Registered')""")
+                ('companies/9429000000002', '9429000000002', '700', 'companies', 'RATA HOLDINGS LIMITED', '2000-01-01', NULL, 'Registered'),
+                ('companies/9429000000003', '9429000000003', '800', 'charitable_trust_board', 'TOTARA TRUST BOARD', '1990-01-01', NULL, 'Registered')""")
             conn.execute(f"""INSERT INTO {p}.societies VALUES
                 ('societies/600', '9429000000040', '600', 'MOA SOCIETY INCORPORATED', '1970-01-01', NULL, 'Registered')""")
             conn.execute(f"""INSERT INTO {p}.limited_partnerships VALUES
@@ -398,55 +421,87 @@ def test_an_all_zero_nzbn_is_none_and_the_charities_of_one_nzbn_are_one_body_on_
                 ('charities/CC10', '9429000000002', 'CC10', 'RATA FOUNDATION', '2005-01-01', '2008-06-30', 'Deregistered', NULL, NULL),
                 ('charities/CC11', '9429000000002', 'CC11', 'RATA FOUNDATION', '2010-01-01', NULL, 'Registered', 'Company', '700'),
                 ('charities/CC40', '9429000000040', 'CC40', 'MOA SOCIETY', '2009-01-01', '2012-01-01', 'Deregistered', NULL, NULL),
-                ('charities/CC41', '9429000000040', 'CC41', 'MOA SOCIETY', NULL, NULL, 'Registered', NULL, NULL)""", {"z": ZERO, "t": TRUST_ACT})
+                ('charities/CC41', '9429000000040', 'CC41', 'MOA SOCIETY', NULL, NULL, 'Registered', NULL, NULL),
+                ('charities/CC50', '9429000000003', 'CC50', 'TOTARA TRUST BOARD', '2007-01-01', '2012-01-01', 'Deregistered', %(t)s, '800'),
+                ('charities/CC51', '9429000000003', 'CC51', 'TOTARA TRUST BOARD', '2013-01-01', '2018-01-01', 'Deregistered', %(t)s, '800')
+                """, {"z": ZERO, "t": TRUST_ACT})
             with raw.cursor() as w:
-                assert rows.gather_bodies(conn, conn, w, s) == 13
+                assert rows.gather_bodies(conn, conn, w, s) == 16
             bodies = {ref: (nzbn, body) for ref, nzbn, body in conn.execute(f"SELECT entity_ref, nzbn, body FROM {s}.bodies").fetchall()}
-            assert len(bodies) == 13
-            # line 1: the placeholder is no NZBN; the rows stand, each its own body unless its number joins a Companies Office row
+            assert len(bodies) == 16
+            # the placeholder is no NZBN; the rows stand, each its own body unless its number joins a Companies Office row
             assert {bodies[f"charities:charities/CC2{i}"] for i in (0, 1, 2)} == \
                 {(None, "companies:companies/9429000000001"), (None, "charities:charities/CC21"), (None, "charities:charities/CC22")}
             assert conn.execute(f"SELECT count(*) FROM {s}.bodies WHERE nzbn ~ '^0+$'").fetchone()[0] == 0
-            # line 2: the charities of one NZBN are one body: the earliest charities row, else the company, else the society
-            assert bodies["charities:charities/CC30"] == bodies["charities:charities/CC31"] == ("9429000000030", "charities:charities/CC30")
-            assert bodies["charities:charities/CC10"] == bodies["charities:charities/CC11"] == ("9429000000002", "companies:companies/9429000000002")
-            assert bodies["charities:charities/CC40"] == bodies["charities:charities/CC41"] == ("9429000000040", "societies:societies/600")
+            # ruling 197: each charity number its own body; a company or a society keeps one, by number, name, registration
+            assert bodies["charities:charities/CC30"] == ("9429000000030", "charities:charities/CC30")
+            assert bodies["charities:charities/CC31"] == ("9429000000030", "charities:charities/CC31")
+            assert bodies["charities:charities/CC11"] == ("9429000000002", "companies:companies/9429000000002")       # by number
+            assert bodies["charities:charities/CC10"] == ("9429000000002", "charities:charities/CC10")
+            assert bodies["charities:charities/CC41"] == ("9429000000040", "societies:societies/600")                 # registered now
+            assert bodies["charities:charities/CC40"] == ("9429000000040", "charities:charities/CC40")
+            assert bodies["charities:charities/CC50"] == ("9429000000003", "charities:charities/CC50")                # none separates them
+            assert bodies["charities:charities/CC51"] == ("9429000000003", "charities:charities/CC51")
             assert bodies["societies:societies/600"] == ("9429000000040", "societies:societies/600")
             assert bodies["limited_partnerships:lp/1"] == ("9429000000050", "limited_partnerships:lp/1")
-            assert conn.execute(f"SELECT count(*) FROM (SELECT nzbn FROM {s}.bodies WHERE nzbn IS NOT NULL GROUP BY nzbn HAVING count(DISTINCT body) > 1) d"
+            assert conn.execute(f"SELECT count(*) FROM (SELECT body FROM {s}.bodies WHERE register = 'charities' GROUP BY 1 HAVING count(*) > 1) d"
                                 ).fetchone()[0] == 0
-            # the build: a 2024 return naming the new name, a 2022 one naming the old, confirm to the one body; the company
-            # under two charity numbers and the trust board behind a placeholder confirm as before
+            # the build
             conn.execute(f"""INSERT INTO {s}.rows (ref, register, view, key, kind, name_filed, name_key, started_on, ended_on) VALUES
                 ('mp_interests:i2', 'mp_interests', 'mp_interests', 'i2', 'organisation', 'Tagata Academy', 'tagata academy', '2024-03-31', NULL),
                 ('mp_interests:i3', 'mp_interests', 'mp_interests', 'i3', 'organisation', 'Tama Academy', 'tama academy', '2022-01-31', NULL),
                 ('mp_interests:i4', 'mp_interests', 'mp_interests', 'i4', 'organisation', 'Tagata Academy', 'tagata academy', '2019-06-30', NULL),
                 ('party_returns:d4', 'party_returns', 'party_return_donors', 'd4', 'organisation', 'Rata Foundation', 'rata foundation', '2023-01-01', '2023-12-31'),
-                ('mp_interests:i5', 'mp_interests', 'mp_interests', 'i5', 'organisation', 'Kowhai Trust', 'kowhai trust', '2024-01-31', NULL)""")
+                ('mp_interests:i5', 'mp_interests', 'mp_interests', 'i5', 'organisation', 'Kowhai Trust', 'kowhai trust', '2024-01-31', NULL),
+                ('company_lookups:h5', 'companies', 'company_lookup_holdings', 'h5', 'organisation', 'Tama Academy', 'tama academy', '2022-06-30', NULL),
+                ('company_lookups:h6', 'companies', 'company_lookup_holdings', 'h6', 'organisation', 'Rata Foundation', 'rata foundation', '2023-06-30', NULL),
+                ('company_lookups:h7', 'companies', 'company_lookup_holdings', 'h7', 'organisation', 'Totara Trust Board', 'totara trust board', '2023-06-30', NULL)""")
+            conn.execute(f"""INSERT INTO {s}.row_numbers (ref, register, view, kind, value) VALUES
+                ('company_lookups:h5', 'companies', 'company_lookup_holdings', 'nzbn', '9429000000030'),
+                ('company_lookups:h6', 'companies', 'company_lookup_holdings', 'nzbn', '9429000000030'),
+                ('company_lookups:h7', 'companies', 'company_lookup_holdings', 'nzbn', '9429000000003')""")
+            numbers = build.number_links(conn, s)
+            assert numbers["company_lookup_holdings"] == {"printed": 3, "one_body": 1, "several_bodies": 2, "not_held": 0}
             got = build.body_links(conn, s)
-            assert (got["confirmed"], got["confirmed_one_live_of_several"], got["near"]) == (4, 0, {"not_yet": 1})
-            links_ = {(a, b): (r, g, o) for a, b, r, g, o in conn.execute(f"SELECT row_a, row_b, rule, grade, evidence->>'outcome' FROM {s}.links").fetchall()}
-            assert links_[("charities:charities/CC30", "mp_interests:i2")] == (rules.RULE_SOLE_BODY_DATED, "confirmed", "sole")
+            assert (got["confirmed"], got["confirmed_one_live_of_several"], got["near"]) == (4, 3, {"not_yet": 1, "other_live": 4}), got
+            assert build.number_over_name(conn, s) == 1
+            links_ = {(a, b): (r, g, o) for a, b, r, g, o in conn.execute(f"SELECT row_a, row_b, rule, grade, evidence->>'outcome' FROM {s}.links "
+                                                                          f"WHERE rule <> %s", (rules.RULE_NUMBER,)).fetchall()}
+            numbered = {(a, b) for a, b in conn.execute(f"SELECT row_a, row_b FROM {s}.links WHERE rule = %s AND grade = 'confirmed'",
+                                                        (rules.RULE_NUMBER,)).fetchall()}
+            assert links_[("charities:charities/CC31", "mp_interests:i2")] == (rules.RULE_SOLE_BODY_DATED, "confirmed", "sole")
             assert links_[("charities:charities/CC30", "mp_interests:i3")] == (rules.RULE_SOLE_BODY_DATED, "confirmed", "sole")
-            assert links_[("charities:charities/CC30", "mp_interests:i4")] == (rules.RULE_ORG_NAME, "near", "not_yet")
-            assert links_[("companies:companies/9429000000002", "party_returns:d4")] == (rules.RULE_SOLE_BODY_DATED, "confirmed", "sole")
+            assert links_[("charities:charities/CC31", "mp_interests:i4")] == (rules.RULE_ORG_NAME, "near", "not_yet")
+            # the company and its old charity number, one name: the one live on the date confirms
+            assert links_[("companies:companies/9429000000002", "party_returns:d4")] == (rules.RULE_ONE_LIVE_BODY_DATED, "confirmed", "one_live")
+            assert links_[("charities:charities/CC10", "party_returns:d4")][1] == "near"
             assert links_[("companies:companies/9429000000001", "mp_interests:i5")] == (rules.RULE_SOLE_BODY_DATED, "confirmed", "sole")
-            assert not any("charities:charities/CC31" in k for k in links_)
+            # an NZBN of two charity numbers confirms to neither by the number; the name chooses among them (h5), never outside (h6)
+            assert numbered == {("companies:companies/9429000000003", "company_lookups:h7")}
+            assert links_[("charities:charities/CC30", "company_lookups:h5")] == (rules.RULE_SOLE_BODY_DATED, "confirmed", "sole")
+            assert links_[("companies:companies/9429000000002", "company_lookups:h6")][:2] == (rules.RULE_ONE_LIVE_BODY_DATED, "near")
+            # an NZBN of a trust board and two charity numbers apart from it names the trust board, which issued it
+            assert links_[("companies:companies/9429000000003", "company_lookups:h7")] == (rules.RULE_ONE_LIVE_BODY_DATED, "confirmed", "one_live")
             item = check.check_ruling_114(conn, s)
-            assert [r["ok"] for r in item] == [True, True] and item[0]["confirmed"] == 4 and item[1]["nzbns_on_two_bodies"] == 0, item
-            # the check reads the body's registrations in turn as the build does: a removal of the last registered after
-            # the row's date keeps the row live; before it, the linked body was not live
-            conn.execute(f"UPDATE {s}.bodies SET removed_on = '2025-01-01' WHERE entity_ref = 'charities:charities/CC31'")
-            assert check.check_ruling_114(conn, s)[0]["ok"]
-            conn.execute(f"UPDATE {s}.bodies SET removed_on = '2024-01-01' WHERE entity_ref = 'charities:charities/CC31'")
-            assert check.check_ruling_114(conn, s)[0]["linked_body_not_live_or_not_of_the_name"] == 1
-            conn.execute(f"UPDATE {s}.bodies SET removed_on = NULL WHERE entity_ref = 'charities:charities/CC31'")
-            # planted: the later charity number its own body again (one NZBN, two bodies)
-            conn.execute(f"UPDATE {s}.bodies SET body = entity_ref WHERE entity_ref = 'charities:charities/CC31'")
-            assert check.check_ruling_114(conn, s)[1] == {"check": "a body on two registers is one body: no NZBN names two bodies",
-                                                          "nzbns_on_two_bodies": 1, "ok": False}
+            assert [r["ok"] for r in item] == [True, True] and item[1]["nzbns_on_two_bodies"] == 0, item
+            assert item[1]["bodies_with_two_charity_numbers"] == 0
+            # planted: the two charity numbers of one NZBN folded into one body again
             conn.execute(f"UPDATE {s}.bodies SET body = 'charities:charities/CC30' WHERE entity_ref = 'charities:charities/CC31'")
-            # planted: the placeholder put back on its three rows (one "NZBN", three bodies)
+            assert {k: v for k, v in check.check_ruling_114(conn, s)[1].items() if k != "check"} == \
+                {"nzbns_on_two_bodies": 0, "bodies_with_two_charity_numbers": 1, "ok": False}
+            conn.execute(f"UPDATE {s}.bodies SET body = entity_ref WHERE entity_ref = 'charities:charities/CC31'")
+            # planted: the trust board keeping both its charity numbers
+            conn.execute(f"UPDATE {s}.bodies SET body = 'companies:companies/9429000000003' WHERE entity_ref LIKE 'charities:charities/CC5_'")
+            assert check.check_ruling_114(conn, s)[1]["bodies_with_two_charity_numbers"] == 1
+            conn.execute(f"UPDATE {s}.bodies SET body = entity_ref WHERE entity_ref LIKE 'charities:charities/CC5_'")
+            # planted: a second company on the company's NZBN (two companies, one NZBN)
+            conn.execute(f"""INSERT INTO {s}.bodies (entity_ref, org_key, register, kind, number, nzbn, name, body)
+                             VALUES ('companies:companies/x', 'rata other', 'companies', 'companies', '701', '9429000000002', 'RATA OTHER',
+                                     'companies:companies/x')""")
+            assert check.check_ruling_114(conn, s)[1] == {**item[1], "nzbns_on_two_bodies": 1, "ok": False}
+            conn.execute(f"DELETE FROM {s}.bodies WHERE entity_ref = 'companies:companies/x'")
+            assert check.check_ruling_114(conn, s)[1]["ok"]
+            # planted: the placeholder put back on its three rows
             conn.execute(f"UPDATE {s}.bodies SET nzbn = %s WHERE register = 'charities' AND nzbn IS NULL", (ZERO,))
             assert check.check_ruling_114(conn, s)[1]["nzbns_on_two_bodies"] == 1
         finally:

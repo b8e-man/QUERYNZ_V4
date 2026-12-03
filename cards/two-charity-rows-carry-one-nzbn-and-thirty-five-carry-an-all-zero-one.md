@@ -1,6 +1,7 @@
 # Two charity rows carry one NZBN, and thirty-five carry an all-zero one
 kind: finding
-state: open
+state: closed
+closed: 2026-12-03
 use-case: 1
 session: integrator
 opened: 2026-10-28
@@ -24,4 +25,8 @@ settled.
 is one body. No ruling of Arthur's for the second was found. It is wider than one pair: 956 NZBNs are on two or more rows. Arthur: "this needs to go into
 a new kind of review": the review set same-body-1 (`links/pairs_review.py`), 137 cards, this pair first. Closes on his answers.
 
-3 December 2026, Arthur (ruling 197): separate bodies, each defined by its charity number. Being built in the links; closes on the links build that runs it.
+3 December 2026, ruling 197 (Arthur on same-body-1: "treated as seperate as defined by their charity number"): a charity is a body by its charity
+number. The fold of 881de08 is undone; the all-zero half stays. Charities rows of one NZBN are separate bodies; a Companies Office or societies body
+keeps one charity number at most (its incorporation number, else its own name, else the one registered now; none where no test singles one out:
+188 of 974). An NZBN of charities alone confirms a row to none, and the row's name chooses only among them. Check item 9's second line now allows
+that shape and nothing else. Measured in links/measurements.md §13a.
