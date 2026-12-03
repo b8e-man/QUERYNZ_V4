@@ -5,7 +5,8 @@ the user to click a domain - courts, hansard/councils, news, and get a newspaper
 There will be filter controls in each"; "let's add gazette, ministers diaries, and new directors, liquidations,
 insolvencies".
 
-Status: interview. The points marked *proposed* await Arthur's word; nothing is built until he gives it.
+Status: agreed 4 December 2026. Arthur, to the seven proposed points: "paralellise the work and build it" (every
+*proposed* point below is his word now). Built in parallel on the contract in `products/board/panoptic/domain.py`.
 
 ## What it is
 

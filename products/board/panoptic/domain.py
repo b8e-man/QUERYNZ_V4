@@ -1,0 +1,82 @@
+"""Panoptic's contract between the shell and its domains (docs/research/panoptic-plan-2026-12-04.md).
+
+A DOMAIN is one module in this package (courts.py, gazette.py, ...) exporting `DOMAIN = Domain(...)`. The shell
+(`__init__.py`) lists them in `ORDER`, draws the domain row, the filter bar and the front page, and never knows how a
+domain finds its stories. A domain never draws HTML: it returns `Story` rows and declares its filters.
+
+Rules every domain keeps (the product rules, docs/plan/design.md §4):
+- It reads published views only (`pub.*`), through the board's read-only connection, with a statement timeout.
+- Every story links to its document (`source`); a blank is "none found" or "not held", never silent.
+- No home address and no suppressed name in any field: a column the lane flags as address-shaped or suppressed is
+  never put in `headline`, `blurb` or `names`.
+- Ordering is the shell's: newest first, the lead by `connections`; never by fame (prominence never scores).
+"""
+from __future__ import annotations
+
+import datetime as dt
+from dataclasses import dataclass, field
+from typing import Callable
+
+
+@dataclass(frozen=True)
+class Name:
+    """A person, organisation or place a story names; `ref` is the row ref the board opens (`/?open=<ref>`), or ""."""
+    text: str
+    kind: str = ""          # person | organisation | place
+    ref: str = ""
+
+
+@dataclass(frozen=True)
+class Story:
+    key: str                 # unique within the domain, stable across loads (the row's key)
+    on: dt.date              # the story's date: the one the domain's `date_column` holds
+    headline: str
+    blurb: str = ""          # two lines at most
+    section: str = ""        # the front page's section heading within the domain ("High Court", "Liquidations")
+    names: tuple = ()        # Name, at most eight
+    source: str = ""         # the document link: the board's document route or the publisher's address
+    source_label: str = ""   # what the link is ("judgment PDF", "Gazette notice 2026-ln1234")
+    connections: int = 0     # how many confirmed links its names have to other registers; the lead is the highest
+    picture: str = ""        # an image address, news only
+    tags: tuple = ()         # (filter key, value) pairs: what a click on a tag filters by
+
+
+@dataclass(frozen=True)
+class Filter:
+    key: str                 # the query-string key
+    label: str
+    kind: str = "choice"     # choice | text | date
+    choices: Callable | None = None   # (conn) -> list[(value, label)], for kind choice
+
+
+@dataclass(frozen=True)
+class Domain:
+    key: str                 # url key: /panoptic/<key>
+    label: str
+    date_column: str         # documented, for the known-limits line: which date a story is placed by
+    stories: Callable        # (conn, since: date, until: date, f: dict[str, str], limit: int) -> list[Story]
+    filters: tuple = ()      # Filter, the domain's own; the shell adds date, name, place and word to every domain
+    limits: str = ""         # one paragraph: what this domain cannot see (its known-limits line)
+    sections: tuple = ()     # the section order on the front page; others after, alphabetically
+
+
+#: the filters the shell gives every domain; a domain's `stories` receives them in `f` and applies those it can
+COMMON = (Filter("name", "Person or organisation", "text"), Filter("place", "Place", "text"),
+          Filter("q", "Word", "text"))
+
+#: the window the front page opens on, and the most stories a domain returns for one page
+DAYS, LIMIT = 7, 120
+
+
+def window(f: dict, today: dt.date | None = None) -> tuple[dt.date, dt.date]:
+    """The edition: `until` (default today) and `since` (default until less DAYS), from ?since=&until= (ISO dates)."""
+    today = today or dt.date.today()
+
+    def day(x, d):
+        try:
+            return dt.date.fromisoformat((x or "").strip()) if x else d
+        except ValueError:
+            return d
+    until = day(f.get("until"), today)
+    since = day(f.get("since"), until - dt.timedelta(days=DAYS))
+    return (since, until) if since <= until else (until, since)
