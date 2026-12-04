@@ -245,7 +245,8 @@ def row(ds: list, on: str = "", counts: dict = None, newest: dict = None) -> str
                 n = f'<div class="n">{c}{"+" if c >= LIMIT else ""} {"story" if c == 1 else "stories"}{more}</div>'
             else:
                 n = f'<div class="n" title="{esc(c)}">could not be read</div>'
-        tiles.append(f'<a class="{"on" if d.key == on else ""}" href="{esc(href(d.key))}"><div class="t">{esc(d.label)}</div>{n}</a>')
+        tiles.append(f'<a class="{"on" if d.key == on else ""}" data-d="{esc(d.key)}" href="{esc(href(d.key))}">'
+                     f'<div class="t">{esc(d.label)}</div>{n}</a>')
     return f'<nav class="po-row{"" if on else " big"}">{"".join(tiles)}</nav>'
 
 
@@ -447,4 +448,7 @@ def render(conn, path: str, qs: dict, today: dt.date = None) -> str:
     if broken:
         inner += "".join(f'<p class="po-why">the {esc(k)} domain could not be loaded: {esc(v)}</p>' for k, v in broken.items())
     script = f'<script src="{esc(assets.url("paper.js"))}" defer></script>'
-    return panes.page("", [], [f'<style>{front.CSS}{CSS}</style><div class="paper">{inner}</div>{script}'], tab=TAB)
+    from products.board.panoptic import theme
+    dom = f' data-domain="{esc(d.key)}"' if d is not None else ""
+    return panes.page("", [], [f'<style>{front.CSS}{CSS}{theme.css()}</style><div class="paper civic"{dom}>{inner}</div>{script}'],
+                      tab=TAB)

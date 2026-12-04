@@ -63,7 +63,7 @@ def test_the_domain_row_is_a_tile_per_domain_with_its_count_and_a_raising_domain
 
 def test_the_lead_is_the_most_connections_then_the_newest_and_sections_keep_the_domains_order():
     html = panoptic.render(None, "/panoptic/courts", {}, today=TODAY)
-    assert '<nav class="po-row">' in html and 'class="on" href="/panoptic/courts"' in html
+    assert '<nav class="po-row">' in html and 'class="on" data-d="courts" href="/panoptic/courts"' in html
     lead = html.index("<h2>lead story</h2>")
     assert html.index("Newest, connected too", lead) < html.index("<h2>District Court</h2>"), "5 connections, newer of two"
     assert 'class="pp-story lead"><div class="go"><h3>Newest, connected too</h3>' in html
@@ -95,7 +95,7 @@ def test_lead_of_breaks_ties_by_date_then_the_domains_order():
 
 def test_a_story_shows_its_names_as_board_links_its_tags_as_filters_and_its_source():
     html = panoptic.render(None, "/panoptic/courts", {"since": ["2026-11-01"]}, today=TODAY)
-    assert '<a href="/?q=Acme+Limited&amp;d=companies%3A123">Acme Limited</a> · A Person' in html
+    assert '<a href="/?q=Acme+Limited&amp;d=companies%3A123">Acme Limited</a><span class="sep"> · </span><span class="nm">A Person</span>' in html
     assert '<a href="/panoptic/courts?since=2026-11-01&amp;court=High+Court">High Court</a>' in html
     assert '<a href="/doc/' + "a" * 64 + '" target="_blank" rel="noopener noreferrer">judgment PDF</a>' in html
     assert "3 Dec 2026 · no source held" in html
@@ -254,7 +254,7 @@ def test_a_lane_ref_resolves_to_the_boards_centre_and_one_that_does_not_is_plain
                                                        Name("Gone Person", "person", "house:gone")))]
     monkeypatch.setattr(panoptic, "domains", lambda: ([dm.Domain("courts", "Courts", "d", lambda *a: stories)], {}))
     html = panoptic.render(Found(), "/panoptic/courts", {}, today=TODAY)
-    assert '<a href="/?q=A+Member&amp;d=members%3Am-7">A Member</a> · Gone Person</div>' in html
+    assert '<a href="/?q=A+Member&amp;d=members%3Am-7">A Member</a><span class="sep"> · </span><span class="nm">Gone Person</span></div>' in html
 
 
 def test_a_blurbs_two_lines_are_a_line_break_each_escaped(monkeypatch):
@@ -338,3 +338,18 @@ def test_a_domain_with_tabs_draws_them_and_a_tab_is_its_own_page_on_the_parents_
     assert 'href="/panoptic/courts?kind=receivership&amp;tab=gazette&amp;open=gazette_notices%3Agazette%2F2026-ln1"' in html
     unknown = panoptic.render(None, "/panoptic/courts", {"tab": ["nope"]}, today=TODAY)
     assert "Newest of all" in unknown, "an unknown tab is the domain itself"
+
+
+def test_panoptic_wears_the_civic_theme_with_its_own_fonts_and_the_paper_tab_does_not():
+    """Arthur, 5 December 2026: "lets go civic and source serif". The fonts come from the board itself (no address
+    off the box), latin-ext included for macrons; the domain colour is set by the page's data-domain."""
+    from products.board import assets
+    from products.board.panoptic import theme
+    css = theme.css()
+    assert "font-family:'Source Serif 4'" in css and "U+0100-02BA" in css
+    assert "http" not in css, "every font from /static/"
+    for _, latin, ext, _ in theme.FONTS:
+        assert latin in assets.FILES and ext in assets.FILES and assets.read(latin)[1] == "font/woff2"
+    assert all(f'[data-domain="{k}"]' in css for k in theme.DOMAIN_COLOURS)
+    from products.board import paper
+    assert ".paper.civic" not in paper.CSS

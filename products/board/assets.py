@@ -15,6 +15,7 @@ import re
 DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 JS = "text/javascript; charset=utf-8"
 TEXT = "text/plain; charset=utf-8"
+FONT = "font/woff2"
 #: every file /static/ answers for, with its content type; any other name is a 404
 FILES = {
     "cola.min.js": JS,                  # WebCola 3.4.0, the force layout
@@ -29,6 +30,16 @@ FILES = {
     "paper.js": JS,                     # the board's: the paper tab sets a story with no picture as type (26 November 2026)
     "review.js": JS,                    # the board's: the review tab's keys (Arthur, 15 November 2026)
     "reviewlist.js": JS,                # the board's: a list set judged row by row, no page load (Arthur, 27 November 2026)
+    # Panoptic's type (Arthur, 5 December 2026: "civic and source serif"); Fontsource packages, SIL OFL 1.1, README.md
+    "source-serif-4-latin-wght-normal.woff2": FONT,        # Source Serif 4, variable weight: headlines
+    "source-serif-4-latin-ext-wght-normal.woff2": FONT,    # the same, latin-ext (macrons: ā ē ī ō ū)
+    "inter-latin-wght-normal.woff2": FONT,                 # Inter, variable weight: text
+    "inter-latin-ext-wght-normal.woff2": FONT,
+    "ibm-plex-mono-latin-400-normal.woff2": FONT,          # IBM Plex Mono 400: dates, citations, counts
+    "ibm-plex-mono-latin-ext-400-normal.woff2": FONT,
+    "LICENSE.source-serif-4": TEXT,
+    "LICENSE.inter": TEXT,
+    "LICENSE.ibm-plex-mono": TEXT,
     "LICENSE.cytoscape": TEXT,
     "LICENSE.cytoscape-cola": TEXT,
     "LICENSE.webcola": TEXT,

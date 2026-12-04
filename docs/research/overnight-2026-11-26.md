@@ -250,3 +250,11 @@ Panoptic's diaries page is now five tabs: Who gets access (default: each party b
 Connections (attendees with confirmed links to another register, filtered through the parties reading), Diary (the
 old page). The default window is the 13 weeks to the newest released day. Each party opens an inspector listing all
 its meetings by minister. 'Organiser', a count word and a leading 'with' found on the live render and dropped; lesson.
+
+5 December 2026, 09:4x. Panoptic in the Civic palette with Source Serif 4 (Arthur: "lets go civic and source serif",
+from docs/research/panoptic-design-2026-12-05.html). panoptic/theme.py, a layer scoped to Panoptic (the paper tab keeps
+its look): cool white and slate, a colour per domain on its dot, rule and the lead's edge; Source Serif 4 headlines,
+Inter text, IBM Plex Mono dates and citations, all three vendored from Fontsource (OFL, latin and latin-ext for
+macrons, hashes in static/README.md). The domain row is a slim bar of dots on a domain page, cards on the index; names
+are chips; the diaries grid in the domain colour. The board's header and chat stay dark for now. Speed tests slow on
+a loaded box (three sightings scans running), not this change. Lesson.

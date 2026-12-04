@@ -88,8 +88,9 @@ def name_line(s, href_name: Callable, skip: set = frozenset()) -> str:
         if n.text.lower() in skip:
             continue
         to = href_name(n) if n.ref else ""
-        out.append(f'<a href="{esc(to)}">{esc(n.text)}</a>' if to else esc(n.text))
-    return f'<div class="pp-names">{" · ".join(out)}</div>' if out else ""
+        out.append(f'<a href="{esc(to)}">{esc(n.text)}</a>' if to else f'<span class="nm">{esc(n.text)}</span>')
+    sep = '<span class="sep"> · </span>'
+    return f'<div class="pp-names">{sep.join(out)}</div>' if out else ""
 
 
 def card(s, cls: str = "", *, href_tag: Callable, by: str = "", href_name: Callable = None, pic_site: str = "",
