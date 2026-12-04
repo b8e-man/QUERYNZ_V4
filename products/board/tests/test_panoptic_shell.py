@@ -1,6 +1,7 @@
 """Panoptic's shell (products/board/panoptic/__init__.py, page.py): two fake domains, no database."""
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 
 import pytest
@@ -70,6 +71,18 @@ def test_the_lead_is_the_most_connections_then_the_newest_and_sections_keep_the_
     assert high.index("Newest of all") < high.index("Old but connected"), "newest first within a section"
     assert html.count("Newest, connected too") == 1, "the lead is shown once"
     assert "Known limits: Judgments only. Stories are placed by pub.court_judgments.decided_on." in html
+
+
+def test_a_domain_without_a_lead_draws_its_sections_as_columns_and_keeps_an_empty_one(monkeypatch):
+    cols = dataclasses.replace(COURTS, lead=False, columns=True, sections=("Court of Record", "District Court", "High Court"))
+    monkeypatch.setattr(panoptic, "domains", lambda: ([cols, GAZETTE], {}))
+    html = panoptic.render(None, "/panoptic/courts", {}, today=TODAY)
+    assert "lead story" not in html and 'pp-story lead' not in html
+    assert '<div class="pp-cols">' in html
+    assert html.index("<h2>Court of Record</h2>") < html.index("<h2>District Court</h2>") < html.index("<h2>High Court</h2>")
+    empty = html[html.index("<h2>Court of Record</h2>"):html.index("<h2>District Court</h2>")]
+    assert "none in this window" in empty
+    assert html.count("Newest, connected too") == 1
 
 
 def test_lead_of_breaks_ties_by_date_then_the_domains_order():

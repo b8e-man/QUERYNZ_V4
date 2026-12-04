@@ -142,16 +142,17 @@ def newest_first(stories: list) -> list:
 
 
 def arrange(d: Domain, stories: list) -> list:
-    """[(section, [Story])]: the lead alone first, then the sections in `d.sections` order, then any others
-    alphabetically, each newest first; a story with no section goes under "more"."""
-    lead = lead_of(stories)
-    if lead is None:
+    """[(section, [Story])]: the lead alone first (unless the domain has none), then the sections in `d.sections`
+    order, then any others alphabetically, each newest first; a story with no section goes under "more". A domain
+    drawn in columns keeps every one of its sections, an empty one too."""
+    lead = lead_of(stories) if d.lead else None
+    if not stories:
         return []
-    by: dict = {}
+    by: dict = {x: [] for x in d.sections} if d.columns else {}
     for s in newest_first([s for s in stories if s is not lead]):
         by.setdefault(s.section or "more", []).append(s)
     order = [x for x in d.sections if x in by] + sorted(x for x in by if x not in d.sections)
-    return [("lead story", [lead])] + [(x, by[x]) for x in order]
+    return ([("lead story", [lead])] if lead is not None else []) + [(x, by[x]) for x in order]
 
 
 def fetch(d: Domain, conn, f: dict, today: dt.date = None) -> tuple[list, str]:
@@ -265,9 +266,11 @@ def domain_page(d: Domain, conn, f: dict, today: dt.date = None) -> str:
         try:
             groups, link = [], linker(conn)
             for name, items in arrange(d, stories):
-                cls = (lambda i: "lead") if name == "lead story" else (lambda i: "wide" if i < 2 else "")
+                cls = ((lambda i: "") if d.columns else (lambda i: "lead") if name == "lead story"
+                       else (lambda i: "wide" if i < 2 else ""))
                 groups.append((name, [card(d, s, f, cls(i), link) for i, s in enumerate(items)]))
-            body = (f'<p class="pp-filter">{esc(note)}</p>' if note else "") + front.sections(groups)
+            body = (f'<p class="pp-filter">{esc(note)}</p>' if note else "") + (
+                front.columns(groups) if d.columns else front.sections(groups))
         except Exception as e:                  # a story off the contract (no date, say) is the domain's line too
             body = f'<p class="po-why">{esc(d.label)} could not be set: {esc(error_line(e))}</p>'
     say = [f"{k} {v}" for k, v in f.items() if k not in ("since", "until")]

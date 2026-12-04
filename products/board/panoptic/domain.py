@@ -62,6 +62,9 @@ class Domain:
     empty: Callable | None = None   # (conn, since, until, f) -> str: what an empty window says (e.g. "the newest
     #                                 release covers to 31 August 2026"); None: the shell's default line
     common: tuple = ("name", "place", "q")   # the COMMON filters this domain applies; the shell shows only these
+    lead: bool = True        # False: no lead story; every story sits in its section
+    columns: bool = False    # True: the sections side by side, one column each, every one of `sections` drawn (Arthur,
+    #                          4 December 2026: councils as a column of agendas and a column of minutes)
 
 
 #: the filters the shell gives every domain; a domain's `stories` receives them in `f` and applies those it can

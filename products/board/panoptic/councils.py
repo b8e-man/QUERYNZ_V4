@@ -5,7 +5,9 @@ its minutes say: the declarations of interest first (they are the news), then ho
 who attended (pub.council_resolutions, council_meeting_attendance, council_meeting_declarations). A meeting whose
 minutes are not yet listed is an agenda story (Arthur, 4 December 2026: "councils should be divided between agendas and
 minutes so we dont have empty stories"): two sections, Minutes (what the minutes say) and Agendas (a meeting whose agenda
-is listed and whose minutes are not yet), the agenda linked (pub.council_meeting_documents). A meeting with neither an
+is listed and whose minutes are not yet), the agenda linked (pub.council_meeting_documents); a meeting whose minutes
+are held is in Minutes only, never also an agenda. The page has no lead story and draws the two as columns side by side
+(Arthur, 4 December 2026). A meeting with neither an
 agenda nor minutes is not a story. A declaration's text the lane flags as naming an address is never
 printed (hard limit 15), and a declaration in a public-excluded part is not shown.
 
@@ -235,4 +237,4 @@ DOMAIN = Domain(
     stories=stories,
     filters=(Filter("council", "Council", "choice", councils_choice), Filter("paper", "Minutes or agenda", "choice", papers_choice),
              Filter("kind", "Kind of meeting", "choice", kinds_choice)),
-    limits=LIMITS, sections=("Minutes", "Agendas"), empty=empty)
+    limits=LIMITS, sections=("Agendas", "Minutes"), empty=empty, lead=False, columns=True)

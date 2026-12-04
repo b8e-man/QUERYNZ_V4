@@ -29,6 +29,8 @@ DOCUMENTS = [   # m3 has an agenda and an attachment, listed not held; m6 has no
          sha256=None),
     dict(meeting_key="m3", kind="agenda attachments", format="pdf", file="PW_20261120_ATT.PDF",
          url="https://avon.example/PW_ATT.PDF", sha256=None),
+    dict(meeting_key="m1", kind="agenda", format="pdf", file="CO_20261127_AGN.PDF", url="https://avon.example/CO_AGN.PDF",
+         sha256="a" * 64),    # m1's minutes are held: it is a Minutes story only
 ]
 ATTENDANCE = [
     dict(key="h1/a1", meeting_key="m1", seq=1, name="Mayor Ash", role="Mayor", attendance="present"),
@@ -191,7 +193,8 @@ def test_empty_window_and_limit():
 
 def test_section_order():
     got = run()
-    assert C.DOMAIN.sections == ("Minutes", "Agendas")
+    assert C.DOMAIN.sections == ("Agendas", "Minutes")
+    assert C.DOMAIN.lead is False and C.DOMAIN.columns is True
     assert all(s.section in C.DOMAIN.sections for s in got)
     assert [s.on for s in got] == sorted((s.on for s in got), reverse=True)
 
@@ -203,3 +206,10 @@ def test_choices_and_parameters():
     assert ("workshop", "workshop") in C.kinds_choice(conn)
     run({"council": "x'; drop table y; --", "q": "o'brien", "place": "a'b"}, conn=conn)
     assert not any("drop table" in s or "o'brien" in s or "a'b" in s for s in conn.sql)
+
+
+def test_a_meeting_with_minutes_is_never_also_an_agenda():
+    got = {s.key: s for s in run()}
+    m1 = got["council_minutes:m1"]
+    assert m1.section == "Minutes" and m1.source_label == "minutes PDF"
+    assert sum(1 for s in run() if s.key == "council_minutes:m1") == 1

@@ -50,6 +50,9 @@ CSS = """
 .pp-names{font-family:system-ui,sans-serif;font-size:12px;color:#cfcabd;margin:.2rem 0}
 .pp-names a{color:#e8d9b3}
 .pp-story .by a{color:#d9c9a3}
+.pp-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr));gap:0 2rem}
+.pp-col .pp-story{margin-bottom:1.1rem}
+.pp-col .none{font-family:system-ui,sans-serif;font-size:13px;color:#9c968a}
 @media (max-width:900px){.pp-story,.pp-story.lead,.pp-story.wide{grid-column:span 12}}
 """
 
@@ -106,6 +109,14 @@ def sections(groups: list) -> str:
     """The page's sections: [(heading, [card html, ...]), ...] in the order given, an empty one left out."""
     return "".join(f'<section class="pp-sec"><h2>{esc(name)}</h2><div class="pp-grid">{"".join(cards)}</div></section>'
                    for name, cards in groups if cards)
+
+
+def columns(groups: list) -> str:
+    """The sections side by side: [(heading, [card html, ...]), ...], one column each in the order given; an empty
+    one keeps its column and says so."""
+    cols = "".join(f'<section class="pp-sec pp-col"><h2>{esc(name)}</h2>'
+                   + ("".join(cards) or '<p class="none">none in this window</p>') + "</section>" for name, cards in groups)
+    return f'<div class="pp-cols">{cols}</div>'
 
 
 def query(base: str, f: dict) -> str:
