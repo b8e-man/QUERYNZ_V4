@@ -40,6 +40,8 @@ class Story:
     connections: int = 0     # how many confirmed links its names have to other registers; the lead is the highest
     picture: str = ""        # an image address, news only
     tags: tuple = ()         # (filter key, value) pairs: what a click on a tag filters by
+    inspect: str = ""        # the board row (`view:key`) the headline opens in the inspector beside the page; "" opens
+    #                          `source` (Arthur, 4 December 2026: "clicking a court case ... should open an inspector")
 
 
 @dataclass(frozen=True)
@@ -63,6 +65,8 @@ class Domain:
     #                                 release covers to 31 August 2026"); None: the shell's default line
     common: tuple = ("name", "place", "q")   # the COMMON filters this domain applies; the shell shows only these
     lead: bool = True        # False: no lead story; every story sits in its section
+    ordered: bool = False    # True: sections, and the stories in each, in the order `stories` returns them (Hansard's
+    #                          sitting days, newest first, each day in the House's own order); `sections` then unused
     columns: bool = False    # True: the sections side by side, one column each, every one of `sections` drawn (Arthur,
     #                          4 December 2026: councils as a column of agendas and a column of minutes)
 

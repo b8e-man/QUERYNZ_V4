@@ -21,7 +21,8 @@ def _stories(conn, since, until, f, limit):
               source="/doc/" + "a" * 64, source_label="judgment PDF", tags=(("court", "High Court"),),
               names=(Name("Acme Limited", "organisation", "companies:123"), Name("A Person", "person"))),
         Story("b", TODAY - dt.timedelta(days=1), "Newest, connected too", section="District Court", connections=5),
-        Story("c", TODAY, "Newest of all", section="High Court", connections=1),
+        Story("c", TODAY, "Newest of all", section="High Court", connections=1, source="/doc/" + "c" * 64,
+              source_label="judgment PDF", inspect="court_judgments:c-key"),
         Story("d", TODAY - dt.timedelta(days=2), "In a section not named", section="Tribunal"),
         Story("e", TODAY - dt.timedelta(days=1), "<script>alert(1)</script>", blurb='a "quoted" & <b>bold</b> blurb',
               section="District Court", source='javascript:"x"<', source_label="<i>label</i>",
@@ -267,3 +268,27 @@ def test_an_old_domain_key_opens_the_domain_it_became(monkeypatch):
     monkeypatch.setattr(panoptic, "domains", lambda: ([d], {}))
     html = panoptic.render(None, "/panoptic/parliament", {}, today=TODAY)
     assert "no domain called" not in html and "Panoptic · Hansard" in html
+
+
+def test_an_ordered_domain_keeps_its_own_section_and_story_order():
+    d = dataclasses.replace(COURTS, lead=False, ordered=True)
+    s = [Story(key=k, on=on, headline=k, section=sec) for k, on, sec in (
+        ("a", dt.date(2026, 9, 23), "Wed"), ("b", dt.date(2026, 9, 23), "Wed"), ("c", dt.date(2026, 9, 22), "Tue"),
+        ("w", dt.date(2026, 9, 30), "Written questions"))]
+    got = panoptic.arrange(d, s)
+    assert [(n, [x.key for x in xs]) for n, xs in got] == [("Wed", ["a", "b"]), ("Tue", ["c"]), ("Written questions", ["w"])]
+
+
+def test_a_story_with_a_row_opens_the_inspector_beside_the_page_and_keeps_its_document_in_the_by_line(monkeypatch):
+    from products.board import dossier
+    monkeypatch.setattr(dossier, "gather", lambda conn, d, *a, **k: {"asked": d})
+    monkeypatch.setattr(dossier, "pane", lambda x, *a, **k: f'<section class="dossier">held data of {x["asked"]}</section>')
+    html = panoptic.render(None, "/panoptic/courts", {}, today=TODAY)
+    assert '<a class="go" href="/panoptic/courts?open=court_judgments%3Ac-key"><h3>Newest of all</h3>' in html
+    assert 'href="/doc/' + "c" * 64 + '"' in html, "the document stays in the by-line"
+    assert '<aside class="pp-insp">' not in html
+    opened = panoptic.render(None, "/panoptic/courts", {"open": ["court_judgments:c-key"]}, today=TODAY)
+    assert '<div class="pp-split open">' in opened and "held data of court_judgments:c-key" in opened
+    assert '<a class="close" href="/panoptic/courts" title="close">' in opened
+    bad = panoptic.render(None, "/panoptic/courts", {"open": ["nosuchview:1"]}, today=TODAY)
+    assert '<aside class="pp-insp">' not in bad, "an address that is not a catalogued row opens nothing"

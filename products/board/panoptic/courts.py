@@ -249,7 +249,8 @@ def stories(conn, since, until, f: dict, limit: int) -> list:
             key=j["key"], on=j["judgment_date"], headline=headline(j, ps), blurb=blurb(j),
             section=court_label(j.get("court"), j.get("court_name"), j.get("citation")), names=names_of(ps),
             source=link, source_label=label, connections=sum(counts.get(r, 0) for r in refs_of[j["key"]]),
-            tags=tuple(t for t in (("court", j.get("court") or ""), ("kind", j.get("kind") or "")) if t[1])))
+            tags=tuple(t for t in (("court", j.get("court") or ""), ("kind", j.get("kind") or "")) if t[1]),
+            inspect=f"court_judgments:{j['key']}"))
     return out
 
 

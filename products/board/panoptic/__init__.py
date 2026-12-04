@@ -143,15 +143,17 @@ def newest_first(stories: list) -> list:
 
 def arrange(d: Domain, stories: list) -> list:
     """[(section, [Story])]: the lead alone first (unless the domain has none), then the sections in `d.sections`
-    order, then any others alphabetically, each newest first; a story with no section goes under "more". A domain
+    order, then any others alphabetically, each newest first (an `ordered` domain: as it returned them); a story with
+    no section goes under "more". A domain
     drawn in columns keeps every one of its sections, an empty one too."""
     lead = lead_of(stories) if d.lead else None
     if not stories:
         return []
     by: dict = {x: [] for x in d.sections} if d.columns else {}
-    for s in newest_first([s for s in stories if s is not lead]):
+    rest = [s for s in stories if s is not lead]
+    for s in (rest if d.ordered else newest_first(rest)):
         by.setdefault(s.section or "more", []).append(s)
-    order = [x for x in d.sections if x in by] + sorted(x for x in by if x not in d.sections)
+    order = list(by) if d.ordered else [x for x in d.sections if x in by] + sorted(x for x in by if x not in d.sections)
     return ([("lead story", [lead])] if lead is not None else []) + [(x, by[x]) for x in order]
 
 
@@ -243,14 +245,38 @@ def bar(d: Domain, conn, f: dict, today: dt.date = None, shown: tuple = None) ->
 
 
 def card(d: Domain, s: Story, f: dict, cls: str = "", name_href=None) -> str:
+    """One story's card; a story with `inspect` opens the inspector beside the page (`open=`), its document stays in
+    the by-line."""
     src = (f'<a href="{esc(s.source)}" target="_blank" rel="noopener noreferrer">{esc(s.source_label or "source")}</a>'
            if s.source else "no source held")
     by = f'{esc(s.on.strftime("%-d %b %Y"))} · {src}'
     return front.card(s, cls, href_tag=lambda k, v: href(d.key, {**f, k: v}), by=by, href_name=name_href or linker(None),
+                      href_open=lambda ref: href(d.key, f, open=ref),
                       pic_site=s.source_label)
 
 
-def domain_page(d: Domain, conn, f: dict, today: dt.date = None) -> str:
+def opened(qs: dict) -> str:
+    """The row the inspector opens (`open=view:key`), or "" for none or an address that is not a catalogued row."""
+    from products.board import dossier
+    got = dossier.parse(((qs.get("open") or [""])[0] or "").strip()[:300])
+    return got if got and not got.startswith(dossier.ENTITY) else ""
+
+
+def inspector(d: Domain, conn, ref: str, f: dict) -> str:
+    """The pane beside the page for one story's row: the board's dossier of it (its fields, its document, its group's
+    rows and links; a suppressed row is refused there, hard limit 16), a close, and the row opened on the board."""
+    from products.board import dossier
+    close = f'<a class="close" href="{esc(href(d.key, f))}" title="close">×</a>'
+    board = f'<p class="doc"><a href="{esc(panes.dossier_href(ref))}">open on the board, with its graph</a></p>'
+    try:
+        from products.board import server             # loaded by now: the board serves this page
+        body = dossier.pane(dossier.gather(conn, ref, server.report_url()))
+    except Exception as e:                      # a dossier that cannot be read is said, never a blank pane
+        body = f'<p class="po-why">the inspector could not be read: {esc(error_line(e))}</p>'
+    return f'<aside class="pp-insp">{close}{board}{body}</aside>'
+
+
+def domain_page(d: Domain, conn, f: dict, today: dt.date = None, open_ref: str = "") -> str:
     stories, error, since, until, note = edition(d, conn, f, today)
     if error:
         body = f'<p class="po-why">{esc(d.label)} could not be read: {esc(error)}</p>'
@@ -278,6 +304,9 @@ def domain_page(d: Domain, conn, f: dict, today: dt.date = None) -> str:
             f"{'story' if len(stories) == 1 else 'stories'}" + (f" · {'; '.join(say)}" if say else ""), "QueryNZ")
     limits = (f'<p class="po-limits">Known limits: {esc(d.limits or "none recorded")} '
               f'Stories are placed by {esc(d.date_column)}.</p>')
+    if open_ref:
+        body = (f'<div class="pp-split open"><div>{body}{limits}</div>{inspector(d, conn, open_ref, f)}</div>')
+        limits = ""
     return front.mast(f"Panoptic · {d.label}", *line) + bar(d, conn, f, today, (since, until)) + body + limits
 
 
@@ -309,7 +338,7 @@ def render(conn, path: str, qs: dict, today: dt.date = None) -> str:
     elif d is None:
         inner = row(ds) + f'<p class="po-why">no domain called {esc(key)} yet</p>'
     else:
-        inner = row(ds, d.key) + domain_page(d, conn, asked(qs, d), today)
+        inner = row(ds, d.key) + domain_page(d, conn, asked(qs, d), today, opened(qs))
     if broken:
         inner += "".join(f'<p class="po-why">the {esc(k)} domain could not be loaded: {esc(v)}</p>' for k, v in broken.items())
     script = f'<script src="{esc(assets.url("paper.js"))}" defer></script>'

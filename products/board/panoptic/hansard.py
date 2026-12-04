@@ -8,8 +8,11 @@ A story is one of two things:
 - a written question (pub.parliament_written_questions): "X asked the Minister of Y: ...". A question text the lane
   flags as naming an address is never printed (hard limit 15).
 
-Sections, in this order: Bills, Questions for oral answer, Debates, The House, Written questions. A section of the
-day with no member's turn, no bill and no debate (the karakia, the Clerk reading the papers) is not a story.
+The front page is batched by sitting day (Arthur, 4 December 2026): a section per day, newest first, its stories in
+the House's own order (section_index), and no lead story; the written questions follow in one section of their own,
+newest released first (they are released on days the House does not sit). The kind of business (Bills, Questions for
+oral answer, Debates, The House) is each story's tag and the `kind` filter. A section of the day with no member's
+turn, no bill and no debate (the karakia, the Clerk reading the papers) is not a story.
 
 Connections: the confirmed links (pub.links) the story's members have to registers other than the House's own
 (hansard, parliament, house), read in one query per page; a member's own speech turns and questions never count.
@@ -208,13 +211,18 @@ def debates(conn, since: dt.date, until: dt.date, f: dict) -> list:
             key=f"hansard:{s['key']}", on=s["sitting_on"],
             headline=headline_of(k, s["proceeding"], s["subject"], s["bill_title"],
                                  speaker_name(people[0]["as_read"]) if people else ""),
-            blurb=blurb, section=SECTION[k],
+            blurb=blurb, section=day_heading(s["sitting_on"]),
             names=tuple(Name(speaker_name(p["as_read"]), "person", f"house:{p['seat']}" if p["seat"] else "")
                         for p in people[:8]),
             source=source, source_label=label,
             tags=(("kind", k),) + tuple(("party", p) for p in parties))
-        out.append((story, people))
+        out.append((story, people, s["section_index"]))
     return out
+
+
+def day_heading(d: dt.date) -> str:
+    """A sitting day's section heading: "Tuesday 23 September 2026"."""
+    return f"{d:%A} {d.day} {d:%B %Y}"
 
 
 def written(conn, since: dt.date, until: dt.date, f: dict) -> list:
@@ -277,7 +285,7 @@ def written(conn, since: dt.date, until: dt.date, f: dict) -> list:
         story = Story(key=f"parliament:{r['key']}", on=r["question_released_on"], headline=head, blurb=blurb,
                       section=SECTION["written"], names=tuple(names), source=source, source_label=label,
                       tags=(("kind", "written"),) + tuple(("party", p) for p in parties))
-        out.append((story, people))
+        out.append((story, people, 0))
     return out
 
 
@@ -295,21 +303,25 @@ def _share(groups: list, limit: int) -> list:
 
 
 def stories(conn, since: dt.date, until: dt.date, f: dict, limit: int) -> list:
+    """Sitting days newest first, each in the House's order, then the written questions newest first. The limit is
+    shared between the kinds of business (each kind's newest kept), so one busy kind does not crowd out the rest."""
     f = f or {}
     found = [debates(conn, since, until, f), written(conn, since, until, f)]
-    refs = {f"house:{p['seat']}" for g in found for _, people in g for p in people if p["seat"]}
+    refs = {f"house:{p['seat']}" for g in found for _, people, _ in g for p in people if p["seat"]}
     counts = connections(conn, refs)
-    by_section = {label: [] for _, label in KINDS}
+    by_kind = {key: [] for key, _ in KINDS}
+    index = {}
     for g in found:
-        for story, people in g:
+        for story, people, i in g:
             if not _keep(story, people, f):
                 continue
             n = sum(counts.get(f"house:{s}", 0) for s in {p["seat"] for p in people if p["seat"]})
-            by_section[story.section].append(dataclasses.replace(story, connections=n))
-    for kept in by_section.values():
-        kept.sort(key=lambda s: (s.on, s.connections), reverse=True)
-    out = _share(list(by_section.values()), limit)
-    out.sort(key=lambda s: (s.on, s.connections), reverse=True)
+            by_kind[dict(story.tags)["kind"]].append(dataclasses.replace(story, connections=n))
+            index[story.key] = i
+    for kept in by_kind.values():
+        kept.sort(key=lambda s: (s.on, -index[s.key]), reverse=True)
+    out = _share(list(by_kind.values()), limit)
+    out.sort(key=lambda s: (dict(s.tags)["kind"] == "written", -s.on.toordinal(), index[s.key]))
     return out
 
 
@@ -358,4 +370,4 @@ DOMAIN = Domain(
     stories=stories,
     filters=(Filter("member", "Member", "choice", members_choice), Filter("party", "Party", "choice", parties_choice),
              Filter("kind", "Kind of business", "choice", kinds_choice)),
-    limits=LIMITS, sections=tuple(label for _, label in KINDS), empty=empty)
+    limits=LIMITS, sections=(), empty=empty, lead=False, ordered=True)

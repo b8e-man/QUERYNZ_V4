@@ -53,6 +53,13 @@ CSS = """
 .pp-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr));gap:0 2rem}
 .pp-col .pp-story{margin-bottom:1.1rem}
 .pp-col .none{font-family:system-ui,sans-serif;font-size:13px;color:#9c968a}
+.pp-split.open{display:grid;grid-template-columns:minmax(0,1fr) minmax(22rem,36rem);gap:1.5rem;align-items:start}
+.pp-insp{position:sticky;top:.5rem;max-height:calc(100vh - 1rem);overflow:auto;border-left:2px solid #8a8578;
+  padding:0 .2rem 1rem .9rem;font-family:system-ui,sans-serif}
+.pp-insp .close{float:right;font-size:22px;color:#d9c9a3;text-decoration:none;margin-left:.5rem}
+.pp-insp .doc{font-size:13px;margin:.3rem 0 .6rem}
+.pp-insp .doc a{color:#d9c9a3}
+@media (max-width:900px){.pp-split.open{grid-template-columns:1fr}.pp-insp{position:static;max-height:none;border-left:0}}
 @media (max-width:900px){.pp-story,.pp-story.lead,.pp-story.wide{grid-column:span 12}}
 """
 
@@ -79,7 +86,7 @@ def name_line(s, href_name: Callable, skip: set = frozenset()) -> str:
 
 
 def card(s, cls: str = "", *, href_tag: Callable, by: str = "", href_name: Callable = None, pic_site: str = "",
-         new_tab: bool = True) -> str:
+         new_tab: bool = True, href_open: Callable = None) -> str:
     """One story. `by` is the by-line already made safe (the caller escapes its parts); `href_tag(key, value)` is the
     address a tag filters by; `href_name(Name)` is where a name with a ref opens, None for no names line."""
     pic = ""
@@ -88,7 +95,9 @@ def card(s, cls: str = "", *, href_tag: Callable, by: str = "", href_name: Calla
                f'alt="" loading="lazy" referrerpolicy="no-referrer"></div>')
     blurb = "<br>".join(esc(x) for x in (s.blurb or "").split("\n"))     # a blurb's two lines, each escaped
     head = f'{pic}<h3>{esc(s.headline)}</h3><p>{blurb}</p>'
-    if s.source:
+    if getattr(s, "inspect", "") and href_open is not None:      # the inspector beside the page, same tab
+        head = f'<a class="go" href="{esc(href_open(s.inspect))}">{head}</a>'
+    elif s.source:
         target = ' target="_blank" rel="noopener noreferrer"' if new_tab else ""
         head = f'<a class="go" href="{esc(s.source)}"{target}>{head}</a>'
     else:

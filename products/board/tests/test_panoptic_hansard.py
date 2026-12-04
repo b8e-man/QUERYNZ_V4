@@ -121,7 +121,7 @@ def run(f=None, since=SINCE, until=UNTIL, limit=domain.LIMIT, conn=None):
 def test_contract():
     assert isinstance(P.DOMAIN, domain.Domain) and P.DOMAIN.key == "hansard"
     assert {x.key for x in P.DOMAIN.filters} == {"member", "party", "kind"}
-    assert P.DOMAIN.sections == ("Bills", "Questions for oral answer", "Debates", "The House", "Written questions")
+    assert P.DOMAIN.sections == () and P.DOMAIN.lead is False and P.DOMAIN.ordered is True
     assert "23 September 2026" in P.DOMAIN.limits
 
 
@@ -131,17 +131,19 @@ def test_window_and_stories():
     assert "hansard:2026-08-01/1" not in keys and "parliament:q0" not in keys          # outside the window
     assert "hansard:2026-09-23/0" not in keys and "hansard:2026-09-23/1" not in keys    # a heading, the karakia
     assert "hansard:2026-09-22/1" in keys                                               # a debate with the chair's turn
-    assert [s.on for s in got] == sorted((s.on for s in got), reverse=True)
+    sat = [s for s in got if dict(s.tags)["kind"] != "written"]
+    assert [s.on for s in sat] == sorted((s.on for s in sat), reverse=True)
     bill = next(s for s in got if s.key == "hansard:2026-09-23/2")
-    assert bill.headline == "Widget Levy Bill" and bill.section == "Bills"
+    assert bill.headline == "Widget Levy Bill" and bill.section == "Wednesday 23 September 2026"
+    assert ("kind", "bills") in bill.tags
     assert "2 members spoke in 3 turns" in bill.blurb
     assert [n.text for n in bill.names] == ["Hon Ann Alpha", "Bob Beta"]
     assert bill.names[0].ref == "house:ge-2023/seat/alpha"
     assert bill.source == "/doc/" + "a" * 64 and "daily PDF" in bill.source_label
     debate = next(s for s in got if s.key == "hansard:2026-09-22/1")
-    assert debate.source.startswith("https://hansard.example") and debate.section == "Debates"
+    assert debate.source.startswith("https://hansard.example") and debate.section == "Tuesday 22 September 2026"
     oral = next(s for s in got if s.key == "hansard:2026-09-23/3")
-    assert oral.headline == "Bob Beta asked an oral question: Finance" and oral.section == "Questions for oral answer"
+    assert oral.headline == "Bob Beta asked an oral question: Finance" and oral.section == "Wednesday 23 September 2026"
     assert oral.connections == 4                         # Beta 1 + Gamma 3; the near link and the House's own never count
     assert bill.connections == 1
 
@@ -180,7 +182,7 @@ def test_empty_window():
 
 def test_limit_shares_sections():
     got = run(limit=3)
-    assert len(got) == 3 and {s.section for s in got} == {"Bills", "Questions for oral answer", "Debates"}
+    assert len(got) == 3 and {dict(s.tags)["kind"] for s in got} == {"bills", "oral", "debates"}
     assert len(run(limit=200)) == 6
 
 
@@ -190,10 +192,11 @@ def test_section_order_and_business():
     assert P.business("Valedictory Statements", "") == "debates" and P.business("General Debate", "") == "debates"
     assert P.business("Petitions, Papers, Select Committee Reports, and Introduction of Bills", "") == "house"
     assert P.business("Points of Order", "") == "house"
-    sections = {s.section for s in run()}
-    assert sections <= set(P.DOMAIN.sections)
-    assert [x for x in P.DOMAIN.sections if x in sections] == ["Bills", "Questions for oral answer", "Debates", "The House",
-                                                               "Written questions"]
+    got = run()
+    sections = list(dict.fromkeys(s.section for s in got))
+    assert sections == ["Wednesday 23 September 2026", "Tuesday 22 September 2026", "Written questions"]
+    day = [s.key for s in got if s.section == "Wednesday 23 September 2026"]
+    assert day == ["hansard:2026-09-23/2", "hansard:2026-09-23/3"], "a day in the House's own order"
 
 
 def test_choices():
