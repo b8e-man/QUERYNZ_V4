@@ -1,4 +1,4 @@
-Set register capitals in ordinary case by the run, not the word: "FRANKEL CONSULTANTS LIMITED" and "John SAX" are register capitals, "reform of the RMA" is an initialism, and a word-by-word rule turned RMA into "Rma" on the first live render.
+Set register capitals in ordinary case by the run, not the word: a lone capitals word in a sentence is an initialism (RMA), not shouting.
 area: board, panoptic, case, display, names
 
 Why: Panoptic's case pass (products/board/panoptic/case.py, 5 December 2026) first recased every all-capitals word with a vowel. On the live Hansard page it printed "Minister responsible for Rma Reform" and "Eag members"; on courts "Yxz v WZZ" (anonymised initials, Y counted as a vowel). A word in capitals is register shouting when its neighbour is also in capitals, or when it follows a given name as a surname does; alone inside a sentence it is an initialism.
