@@ -438,6 +438,6 @@ LIMITS = ("Placed by the date the judgment states (judgment_date), else the prov
           "no source link. Connections count confirmed links of the parties and of the names the text reader found.")
 
 DOMAIN = Domain(
-    key="courts", label="Courts", inspect=inspect, date_column="pub.court_judgments.judgment_date", stories=stories,
+    key="courts", label="Courts", inspect=inspect, group=False, date_column="pub.court_judgments.judgment_date", stories=stories,
     filters=(Filter("court", "Court", "choice", court_choices), Filter("kind", "Kind of case", "choice", kind_choices)),
     limits=LIMITS, sections=tuple(n for _, n in COURTS) + ("Māori Land Court",))

@@ -80,9 +80,99 @@ body:has(.paper.civic) main{background:#eef1f4;color-scheme:light}
 .paper.civic .po-limits{font-family:var(--body);color:var(--mute);border-top:1px solid var(--line)}
 /* sections and stories */
 .paper.civic .pp-sec{border-top:0;margin:2rem 0 .6rem;padding-top:0}
-.paper.civic .pp-sec h2{font:600 11.5px var(--body);letter-spacing:.09em;text-transform:uppercase;color:var(--mute);
-  display:flex;align-items:center;gap:.5rem;border-bottom:1px solid var(--line);padding-bottom:.45rem;margin-bottom:.9rem}
-.paper.civic .pp-sec h2::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--dom)}
+.paper.civic .pp-sec h2{font:600 21px/1.2 var(--head);letter-spacing:-.01em;text-transform:none;color:var(--ink);
+  display:flex;align-items:baseline;gap:.6rem;border-bottom:1px solid var(--line);padding-bottom:.5rem;margin:0 0 1rem}
+.paper.civic .pp-sec h2::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--dom);align-self:center}
+.paper.civic .pp-sec h2 .n,.paper.civic .pp-dom h2 .n{font:400 13px var(--body);color:var(--mute);letter-spacing:0}
+/* the lead and, beside it, the page's sections */
+.paper.civic .pp-top{display:grid;grid-template-columns:minmax(0,2fr) minmax(14rem,1fr);gap:1.5rem;margin:1.4rem 0 .4rem;align-items:start}
+.paper.civic .pp-top .pp-grid{display:block}
+.paper.civic .pp-contents h2{font:600 15px var(--head);margin:.2rem 0 .5rem;color:var(--ink)}
+.paper.civic .pp-contents ul{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.paper.civic .pp-contents li{display:flex;justify-content:space-between;gap:1rem;padding:.45rem 0;border-bottom:1px solid var(--line);font-size:14px}
+.paper.civic .pp-contents a{color:var(--ink);text-decoration:none}
+.paper.civic .pp-contents a:hover{color:var(--accent)}
+.paper.civic .pp-contents .n{color:var(--mute);font-variant-numeric:tabular-nums}
+/* featured stories, then one line each */
+.paper.civic .pp-grid.feat .pp-story{grid-column:span 4}
+.paper.civic .pp-lines{list-style:none;margin:1rem 0 0;padding:0;border-top:1px solid var(--line)}
+.paper.civic .pp-line{display:grid;grid-template-columns:4.2rem minmax(0,1fr);gap:.9rem;align-items:baseline;
+  padding:.5rem .2rem;border-bottom:1px solid var(--line);font-size:14.5px}
+.paper.civic .pp-line time{font:12px var(--data);color:var(--mute);font-variant-numeric:tabular-nums}
+.paper.civic .pp-line .h{color:var(--ink);text-decoration:none;font-weight:500;line-height:1.35}
+.paper.civic .pp-line a.h:hover{color:var(--accent)}
+.paper.civic .pp-line .src{font-size:12px;color:var(--mute);text-decoration:none;white-space:nowrap;max-width:16rem;overflow:hidden;text-overflow:ellipsis}
+.paper.civic .pp-line .src:hover{color:var(--accent)}
+.paper.civic .pp-line.grp{display:block;padding:0}
+.paper.civic .pp-line.grp summary{display:grid;grid-template-columns:4.2rem minmax(0,1fr) auto;gap:.9rem;align-items:baseline;
+  padding:.5rem .2rem;cursor:pointer;list-style:none}
+.paper.civic .pp-line.grp summary::-webkit-details-marker{display:none}
+.paper.civic .pp-line.grp summary .h{font-weight:600}
+.paper.civic .pp-line.grp summary .n{font-size:12px;color:var(--dom);font-weight:600;white-space:nowrap}
+.paper.civic .pp-line.grp summary .n::after{content:" ▸";color:var(--mute)}
+.paper.civic .pp-line.grp details[open] summary .n::after{content:" ▾"}
+.paper.civic .pp-line.grp .pp-lines{margin:0 0 .4rem 5.1rem;border-top:0}
+.paper.civic .pp-line.grp .pp-line{border-bottom:0;padding:.25rem 0;font-size:13.5px}
+/* the index: every domain's lead and its next stories */
+.paper.civic .pp-index{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,26rem),1fr));gap:2.2rem 2.4rem;margin-top:1.4rem}
+.paper.civic .pp-dom{border-left:3px solid var(--dom);padding:0 0 0 1.1rem}
+.paper.civic .pp-dom h2{display:flex;align-items:baseline;gap:.6rem;margin:0 0 .6rem;font:600 15px var(--body)}
+.paper.civic .pp-dom h2 a{color:var(--dom);text-decoration:none}
+.paper.civic .pp-dom .thin{font-size:13px;color:var(--mute);margin:-.2rem 0 .6rem}
+.paper.civic .pp-dom a.lead{display:block;text-decoration:none;color:var(--ink)}
+.paper.civic .pp-dom a.lead h3{font:600 24px/1.2 var(--head);letter-spacing:-.012em;margin:0 0 .35rem}
+.paper.civic .pp-dom a.lead h3,.paper.civic .pp-dom a.lead p{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
+.paper.civic .pp-dom a.lead h3{-webkit-line-clamp:3}
+.paper.civic .pp-dom a.lead p{-webkit-line-clamp:2}
+.paper.civic .pp-dom .pp-line .h{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.paper.civic .pp-dom a.lead:hover h3{color:var(--accent)}
+.paper.civic .pp-dom a.lead p{margin:0 0 .3rem;color:var(--mute);font-size:14.5px;line-height:1.5}
+.paper.civic .pp-dom .by{font:11.5px var(--data);color:var(--mute);display:flex;gap:.8rem}
+.paper.civic .pp-dom .pp-lines{margin-top:.8rem}
+.paper.civic .pp-dom .pp-line{grid-template-columns:3.6rem minmax(0,1fr)}
+.paper.civic .pp-dom .pp-line .src{display:none}
+.paper.civic .pp-dom a.all{display:inline-block;margin-top:.7rem;font-size:13px;font-weight:600;color:var(--dom);text-decoration:none}
+.paper.civic .pp-dom a.all:hover{text-decoration:underline}
+/* Ask on demand: the chat pane hidden until asked for */
+body:has(.paper.civic):not(.ask-open){padding-right:0}
+body:has(.paper.civic):not(.ask-open) aside.chat{display:none}
+.paper.civic .pp-ask{position:fixed;right:1.2rem;bottom:1.2rem;z-index:5;font:600 13.5px var(--body);color:#fff;background:var(--ink);
+  border:0;border-radius:999px;padding:.65rem 1.1rem;cursor:pointer;box-shadow:0 2px 8px rgba(21,32,43,.25)}
+body.ask-open .paper.civic .pp-ask{right:27.2rem}
+.paper.civic :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* the inspector: a panel over the page's right edge, so the stories keep their place */
+.paper.civic .pp-split.open{display:block}
+.paper.civic .pp-insp{position:fixed;top:2.4rem;right:0;bottom:0;width:min(38rem,94vw);max-height:none;z-index:6;
+  border-radius:12px 0 0 0;border-right:0;border-bottom:0;box-shadow:-10px 0 30px rgba(21,32,43,.16);padding:1.2rem 1.5rem 2rem;
+  animation:pp-in .18s ease-out}
+@keyframes pp-in{from{transform:translateX(24px);opacity:.4}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.paper.civic .pp-insp{animation:none}}
+.paper.civic .pp-insp .close{font-size:26px;line-height:1;text-decoration:none}
+.paper.civic .pp-insp button.cite{font:500 12.5px var(--body);color:var(--ink);background:var(--chip);border:1px solid var(--line);
+  border-radius:6px;padding:.3rem .7rem;cursor:pointer;margin:0 0 .4rem}
+.paper.civic .pp-insp button.cite:hover{border-color:var(--accent)}
+/* where the keys are */
+.paper.civic a.kb{outline:2px solid var(--dom);outline-offset:4px;border-radius:3px}
+.paper.civic .pp-line:has(a.kb),.paper.civic .pp-story:has(a.kb){background:color-mix(in srgb,var(--dom) 6%,transparent)}
+/* new since this browser last looked */
+.paper.civic .is-new > time::after,.paper.civic .pp-story.is-new .by::before{content:"new";font:600 10.5px var(--body);
+  color:#fff;background:var(--dom);border-radius:4px;padding:.05rem .3rem;margin-left:.35rem;vertical-align:1px}
+.paper.civic .pp-story.is-new .by::before{margin:0 .45rem 0 0}
+/* the tools line, and compact view */
+.paper.civic .pp-tools{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1.2rem;margin:.6rem 0 0;font-size:12.5px;color:var(--mute)}
+.paper.civic .pp-tools button{font:500 12.5px var(--body);color:var(--ink);background:var(--paper);border:1px solid var(--line);
+  border-radius:6px;padding:.3rem .7rem;cursor:pointer}
+.paper.civic .pp-tools button[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.paper.civic kbd{font:11px var(--data);background:var(--paper);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 .3rem}
+.paper.civic.dense .pp-story p,.paper.civic.dense .pp-names,.paper.civic.dense .pp-tags,.paper.civic.dense .pp-story .pic{display:none}
+.paper.civic.dense .pp-story h3{font-size:16px;margin-bottom:.15rem}
+.paper.civic.dense .pp-story.lead{padding:.8rem 1rem}
+.paper.civic.dense .pp-story.lead h3{font-size:22px}
+.paper.civic.dense .pp-sec{margin-top:1.3rem}
+.paper.civic.dense .pp-line,.paper.civic.dense .pp-line.grp summary{padding:.3rem .2rem;font-size:13.5px}
+@media (hover:none){.paper.civic .pp-tools .keys{display:none}}
+@media (max-width:900px){.paper.civic .pp-top{grid-template-columns:1fr}.paper.civic .pp-grid.feat .pp-story{grid-column:span 12}
+  .paper.civic .pp-line{grid-template-columns:3.6rem minmax(0,1fr)}.paper.civic .pp-line .src{display:none}}
 .paper.civic .pp-grid{gap:1rem 1.5rem}
 .paper.civic .pp-story{font-family:var(--body)}
 .paper.civic .pp-story h3{font:600 19px/1.28 var(--head);letter-spacing:-.005em;color:var(--ink);margin:0 0 .3rem}
@@ -100,18 +190,24 @@ body:has(.paper.civic) main{background:#eef1f4;color-scheme:light}
 .paper.civic .pp-names{font-family:var(--body);color:var(--mute);margin:.35rem 0 0;display:flex;flex-wrap:wrap;gap:.3rem}
 .paper.civic .pp-names a{color:var(--ink);background:var(--chip);border-radius:999px;padding:.1rem .55rem;text-decoration:none;font-size:12px}
 .paper.civic .pp-names .sep{display:none}
+.paper.civic .pp-names a.also{background:transparent;color:var(--accent);font-size:11.5px;padding:.1rem .2rem;margin-left:-.1rem;
+  border-radius:0;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--accent) 40%,transparent)}
 .paper.civic .pp-names .nm{color:var(--ink);background:var(--chip);border-radius:999px;padding:.1rem .55rem;font-size:12px}
 .paper.civic .pp-names a:hover{background:color-mix(in srgb,var(--dom) 14%,var(--chip))}
 .paper.civic .pp-tags a{font:500 11px var(--body);border:1px solid var(--line);color:var(--mute);background:var(--paper)}
 .paper.civic .pp-tags a:hover{background:var(--chip);color:var(--ink)}
 .paper.civic .pp-tags a.desk,.paper.civic .pp-tags a.subj{border-color:var(--line);color:var(--mute)}
 .paper.civic .pp-col .none{font-family:var(--body);color:var(--mute)}
+.paper.civic .pp-cols{gap:0 2.4rem}
+.paper.civic .pp-cols .pp-grid.feat .pp-story{grid-column:span 12}
+.paper.civic .pp-cols .none{font-size:13px;color:var(--mute)}
 /* the inspector: a white card beside the page */
 .paper.civic .pp-insp{background:var(--paper);border:1px solid var(--line);border-left:3px solid var(--dom);border-radius:10px;
   padding:1rem 1.2rem 1.2rem;font-family:var(--body)}
 .paper.civic .pp-insp .close{color:var(--mute)}
 .paper.civic .pp-insp h2{font:700 22px/1.2 var(--head);letter-spacing:-.01em;color:var(--ink)}
-.paper.civic .pp-insp h3{font:600 11px var(--body);letter-spacing:.09em;color:var(--mute);border-top:1px solid var(--line)}
+.paper.civic .pp-insp h3{font:600 15px/1.3 var(--head);letter-spacing:0;text-transform:none;color:var(--ink);
+  border-top:1px solid var(--line);padding-top:.7rem;margin:1.1rem 0 .4rem}
 .paper.civic .pp-insp h3 .n{color:var(--mute)}
 .paper.civic .pp-insp ul{color:var(--ink)}
 .paper.civic .pp-insp li a,.paper.civic .pp-insp .doc a{color:var(--accent)}

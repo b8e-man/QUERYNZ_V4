@@ -80,21 +80,25 @@ def mast(title: str, *line: str) -> str:
             + "".join(f"<span>{esc(x)}</span>" for x in line) + "</div></div>")
 
 
-def name_line(s, href_name: Callable, skip: set = frozenset()) -> str:
+def name_line(s, href_name: Callable, skip: set = frozenset(), also: Callable = None) -> str:
     """The people and organisations a story names: a link where the name has a ref, plain text where not; a name a
-    tag already carries (`skip`, lower case) is left to its tag."""
+    tag already carries (`skip`, lower case) is left to its tag. `also(Name)` → [(label, href)]: the other places the
+    same name is printed (Panoptic: another domain this week), each a small link after the name."""
     out = []
     for n in s.names[:8]:
         if n.text.lower() in skip:
             continue
         to = href_name(n) if n.ref else ""
-        out.append(f'<a href="{esc(to)}">{esc(n.text)}</a>' if to else f'<span class="nm">{esc(n.text)}</span>')
+        one = f'<a href="{esc(to)}">{esc(n.text)}</a>' if to else f'<span class="nm">{esc(n.text)}</span>'
+        for label, where in (also(n) if also is not None else []):
+            one += f'<a class="also" href="{esc(where)}" title="the same name, not necessarily the same one">also named in {esc(label)}</a>'
+        out.append(one)
     sep = '<span class="sep"> · </span>'
     return f'<div class="pp-names">{sep.join(out)}</div>' if out else ""
 
 
 def card(s, cls: str = "", *, href_tag: Callable, by: str = "", href_name: Callable = None, pic_site: str = "",
-         new_tab: bool = True, href_open: Callable = None) -> str:
+         new_tab: bool = True, href_open: Callable = None, also: Callable = None) -> str:
     """One story. `by` is the by-line already made safe (the caller escapes its parts); `href_tag(key, value)` is the
     address a tag filters by; `href_name(Name)` is where a name with a ref opens, None for no names line."""
     pic = ""
@@ -117,8 +121,8 @@ def card(s, cls: str = "", *, href_tag: Callable, by: str = "", href_name: Calla
         tags.append(f'<a{cattr} href="{esc(href_tag(k, v))}">{esc(v)}</a>')
     names = ""
     if href_name is not None:
-        names = name_line(s, href_name, {v.lower() for k, v in s.tags if k == "name"})
-    return (f'<article class="pp-story {cls}">{head}'
+        names = name_line(s, href_name, {v.lower() for k, v in s.tags if k == "name"}, also)
+    return (f'<article class="pp-story {cls}" data-key="{esc(s.key)}" data-on="{s.on.isoformat()}">{head}'
             f'<div class="by">{by}</div>{names}<div class="pp-tags">{"".join(tags)}</div></article>')
 
 

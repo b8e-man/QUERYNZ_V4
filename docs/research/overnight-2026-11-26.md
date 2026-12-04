@@ -258,3 +258,12 @@ Inter text, IBM Plex Mono dates and citations, all three vendored from Fontsourc
 macrons, hashes in static/README.md). The domain row is a slim bar of dots on a domain page, cards on the index; names
 are chips; the diaries grid in the domain colour. The board's header and chat stay dark for now. Speed tests slow on
 a loaded box (three sightings scans running), not this change. Lesson.
+
+5 December 2026, 11:xx. Panoptic, the design study's remaining items (Arthur: "all of them"). Each section: three
+stories, then one line each, repeats about one organisation folded into one line (not courts, never the Crown); the
+lead with the page's sections beside it; register capitals in ordinary case on stories and the inspector's title
+(case.py, by the run); the index shows every domain's lead and next three, a thin domain says what it holds; Ask opens
+on demand; the inspector a panel over the page's right edge; j/k between stories, Enter, Esc; Copy citation; Compact
+view; new-since-you-looked marks (this browser only); "also named in" another domain this week (a name, not an
+identity). static/panoptic.js. Column domains (councils) take the same sizes. test_canvas now leaves licences and fonts
+out of its address scan (the OFL text names its own address; it failed at the Civic commit too). Lesson.

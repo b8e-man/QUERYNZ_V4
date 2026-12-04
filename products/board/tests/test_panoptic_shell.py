@@ -52,26 +52,49 @@ def two(monkeypatch):
     monkeypatch.setattr(panoptic, "domains", lambda: ([COURTS, GAZETTE], {}))
 
 
-def test_the_domain_row_is_a_tile_per_domain_with_its_count_and_a_raising_domain_does_not_crash_it():
+def test_the_index_shows_each_domains_lead_and_its_next_stories_and_a_raising_domain_does_not_crash_it():
+    """Arthur, 5 December 2026 ("all of them"): the index shows stories, not counts."""
     html = panoptic.render(None, "/panoptic", {}, today=TODAY)
     assert 'data-tab="panoptic"' in html and 'class="on" data-tab="panoptic"' in html
-    assert '<nav class="po-row big">' in html
-    assert 'href="/panoptic/courts"><div class="t">Courts</div><div class="n">5 stories · newest 4 Dec</div>' in html
-    assert 'href="/panoptic/gazette"><div class="t">Gazette</div><div class="n" title="RuntimeError: relation' in html
-    assert html.index(">Courts<") < html.index(">Gazette<")
+    courts = html[html.index('<section class="pp-dom" data-d="courts">'):html.index('<section class="pp-dom" data-d="gazette">')]
+    assert '<h2><a href="/panoptic/courts">Courts</a><span class="n">5 stories</span></h2>' in courts
+    assert '<h3>Newest, connected too</h3>' in courts, "the lead: the most connections"
+    assert courts.count('class="pp-line"') == 3, "and the next three as lines"
+    assert '>Open Courts</a>' in courts
+    gazette = html[html.index('<section class="pp-dom" data-d="gazette">'):]
+    assert 'Could not be read: RuntimeError: relation' in gazette
+    assert html.index('data-d="courts"') < html.index('data-d="gazette"')
 
 
 def test_the_lead_is_the_most_connections_then_the_newest_and_sections_keep_the_domains_order():
     html = panoptic.render(None, "/panoptic/courts", {}, today=TODAY)
     assert '<nav class="po-row">' in html and 'class="on" data-d="courts" href="/panoptic/courts"' in html
-    lead = html.index("<h2>lead story</h2>")
-    assert html.index("Newest, connected too", lead) < html.index("<h2>District Court</h2>"), "5 connections, newer of two"
-    assert 'class="pp-story lead"><div class="go"><h3>Newest, connected too</h3>' in html
-    assert html.index("<h2>District Court</h2>") < html.index("<h2>High Court</h2>") < html.index("<h2>Tribunal</h2>")
-    high = html[html.index("<h2>High Court</h2>"):html.index("<h2>Tribunal</h2>")]
+    top = html.index('<section class="pp-top">')
+    h = lambda name: html.index(f"<h2><span>{name}</span>")  # noqa: E731
+    assert html.index("Newest, connected too", top) < h("District Court"), "5 connections, newer of two"
+    assert 'class="pp-story lead"' in html and "<h3>Newest, connected too</h3>" in html
+    assert 'href="#sec-district-court">District Court</a>' in html, "the sections beside the lead"
+    assert h("District Court") < h("High Court") < h("Tribunal")
+    high = html[h("High Court"):h("Tribunal")]
     assert high.index("Newest of all") < high.index("Old but connected"), "newest first within a section"
     assert html.count("Newest, connected too") == 1, "the lead is shown once"
     assert "Known limits: Judgments only. Stories are placed by pub.court_judgments.decided_on." in html
+
+
+def test_a_section_draws_three_stories_then_lines_and_folds_repeats_about_one_organisation():
+    from products.board.panoptic.domain import Name
+    xs = [Story(f"s{i}", TODAY - dt.timedelta(days=i), f"Story {i}", section="New directors",
+                names=(Name(f"Person {i}", "person"), Name("Ryman Healthcare Limited" if i in (4, 6) else f"Co {i}", "organisation")))
+          for i in range(8)]
+    d = dataclasses.replace(COURTS, group=True)
+    html = panoptic.section(d, "New directors", xs, {}, panoptic.linker(None))
+    assert html.count('class="pp-story ') == 3 and "Story 0" in html and "Story 2" in html
+    assert html.count('<li class="pp-line grp">') == 1 and "Ryman Healthcare Limited</span><span class=\"n\">2 stories" in html
+    assert html.count('<li class="pp-line" data-key=') == 3 + 2, "3, 5, 7 alone; 4 and 6 inside the fold"
+    off = panoptic.section(dataclasses.replace(COURTS, group=False), "x", xs, {}, panoptic.linker(None))
+    assert 'pp-line grp' not in off
+    crown = [dataclasses.replace(x, names=(Name("The King", "organisation"),)) for x in xs]
+    assert 'pp-line grp' not in panoptic.section(d, "x", crown, {}, panoptic.linker(None)), "the Crown never groups"
 
 
 def test_a_domain_without_a_lead_draws_its_sections_as_columns_and_keeps_an_empty_one(monkeypatch):
@@ -80,8 +103,9 @@ def test_a_domain_without_a_lead_draws_its_sections_as_columns_and_keeps_an_empt
     html = panoptic.render(None, "/panoptic/courts", {}, today=TODAY)
     assert "lead story" not in html and 'pp-story lead' not in html
     assert '<div class="pp-cols">' in html
-    assert html.index("<h2>Court of Record</h2>") < html.index("<h2>District Court</h2>") < html.index("<h2>High Court</h2>")
-    empty = html[html.index("<h2>Court of Record</h2>"):html.index("<h2>District Court</h2>")]
+    h = lambda name: html.index(f"<h2><span>{name}</span>")  # noqa: E731
+    assert h("Court of Record") < h("District Court") < h("High Court")
+    empty = html[h("Court of Record"):h("District Court")]
     assert "none in this window" in empty
     assert html.count("Newest, connected too") == 1
 

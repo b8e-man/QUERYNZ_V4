@@ -96,6 +96,8 @@ class Domain:
     #                          and inspector, on this domain's address with `tab=<key>`; the first tab, unnamed, is this
     #                          domain itself, labelled `tab_label` (Arthur, 5 December 2026: companies' Gazette tab)
     tab_label: str = ""
+    group: bool = True       # stories of a section about one organisation fold into one line (companies, councils);
+    #                          False where a shared party is not a subject (courts: the Crown is a party to every case)
     default_window: Callable | None = None   # (conn, today) -> (since, until): the window when none is asked (a
     #                          diary's newest released months, not the last week); None: the last DAYS to today
     page: Callable | None = None   # (conn, since, until, f, open_href) -> html: a page that is not stories (the
