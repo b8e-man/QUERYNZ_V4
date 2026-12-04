@@ -45,6 +45,29 @@ class Story:
 
 
 @dataclass(frozen=True)
+class Line:
+    """One line of an inspector section: `text`, a `note` beside it, an address it opens (`href`) or a board row its
+    text opens (`ref`, resolved as a Name's)."""
+    text: str
+    note: str = ""
+    href: str = ""
+    ref: str = ""
+
+
+@dataclass(frozen=True)
+class Inspection:
+    """What the inspector beside the page shows for one story: the document's own contents, not its dossier (Arthur,
+    4 December 2026: "court cases are both entities and documents ... subjects, mentions, quotes, and other things
+    contained in documents ... are what should show in the inspector"). `links` [(label, href)]; `sections`
+    [(heading, (Line, ...))], in order; `why` a refusal in one line (a row not found, a name suppressed)."""
+    title: str
+    when: str = ""
+    links: tuple = ()
+    sections: tuple = ()
+    why: str = ""
+
+
+@dataclass(frozen=True)
 class Filter:
     key: str                 # the query-string key
     label: str
@@ -64,6 +87,8 @@ class Domain:
     empty: Callable | None = None   # (conn, since, until, f) -> str: what an empty window says (e.g. "the newest
     #                                 release covers to 31 August 2026"); None: the shell's default line
     common: tuple = ("name", "place", "q")   # the COMMON filters this domain applies; the shell shows only these
+    inspect: Callable | None = None   # (conn, story.inspect) -> Inspection: the inspector's contents; None: the
+    #                                   board's dossier of the row
     lead: bool = True        # False: no lead story; every story sits in its section
     ordered: bool = False    # True: sections, and the stories in each, in the order `stories` returns them (Hansard's
     #                          sitting days, newest first, each day in the House's own order); `sections` then unused

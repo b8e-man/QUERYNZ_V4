@@ -21,7 +21,7 @@ import urllib.parse
 from products.board import panes
 from products.board.panes import esc
 from products.board.panoptic import page as front
-from products.board.panoptic.domain import COMMON, LIMIT, Domain, Story, window
+from products.board.panoptic.domain import COMMON, LIMIT, Domain, Name, Story, window
 
 TAB = "panoptic"
 PATH = "/panoptic"
@@ -263,17 +263,39 @@ def opened(qs: dict) -> str:
 
 
 def inspector(d: Domain, conn, ref: str, f: dict) -> str:
-    """The pane beside the page for one story's row: the board's dossier of it (its fields, its document, its group's
-    rows and links; a suppressed row is refused there, hard limit 16), a close, and the row opened on the board."""
+    """The pane beside the page for one story: the domain's Inspection of it (the document's own contents), else the
+    board's dossier of the row; a close, and the row opened on the board with its graph, always."""
     from products.board import dossier
     close = f'<a class="close" href="{esc(href(d.key, f))}" title="close">×</a>'
-    board = f'<p class="doc"><a href="{esc(panes.dossier_href(ref))}">open on the board, with its graph</a></p>'
+    board = f'<a href="{esc(panes.dossier_href(ref))}">open on the board, with its graph</a>'
     try:
-        from products.board import server             # loaded by now: the board serves this page
-        body = dossier.pane(dossier.gather(conn, ref, server.report_url()))
-    except Exception as e:                      # a dossier that cannot be read is said, never a blank pane
+        if d.inspect is not None:
+            body = inspection(conn, d.inspect(conn, ref), board)
+        else:
+            from products.board import server         # loaded by now: the board serves this page
+            body = f'<p class="doc">{board}</p>' + dossier.pane(dossier.gather(conn, ref, server.report_url()))
+    except Exception as e:                      # an inspector that cannot be read is said, never a blank pane
         body = f'<p class="po-why">the inspector could not be read: {esc(error_line(e))}</p>'
-    return f'<aside class="pp-insp">{close}{board}{body}</aside>'
+    return f'<aside class="pp-insp">{close}{body}</aside>'
+
+
+def inspection(conn, x, board: str) -> str:
+    """An Inspection as the pane: title, date, links, then each section's lines; a line's ref opens its row."""
+    to = linker(conn)
+    links = " · ".join([f'<a href="{esc(h)}" target="_blank" rel="noopener noreferrer">{esc(t)}</a>' for t, h in x.links
+                        if h] + [board])
+    out = [f'<h2>{esc(x.title)}</h2>', f'<p class="meta">{esc(x.when)}</p>' if x.when else "", f'<p class="doc">{links}</p>']
+    if x.why:
+        out.append(f'<p class="po-why">{esc(x.why)}</p>')
+    for heading, lines in x.sections:
+        items = []
+        for ln in lines:
+            where = ln.href or (to(Name(ln.text, "", ln.ref)) if ln.ref else "")
+            text = f'<a href="{esc(where)}">{esc(ln.text)}</a>' if where else esc(ln.text)
+            items.append(f'<li>{text}' + (f' <span class="note">{esc(ln.note)}</span>' if ln.note else "") + "</li>")
+        out.append(f'<h3>{esc(heading)} <span class="n">{len(lines)}</span></h3><ul>{"".join(items)}</ul>' if items
+                   else f'<h3>{esc(heading)}</h3><p class="note">none</p>')
+    return "".join(out)
 
 
 def domain_page(d: Domain, conn, f: dict, today: dt.date = None, open_ref: str = "") -> str:

@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 
 from products.board import db
-from products.board.panoptic.domain import Domain, Filter, Name, Story
+from products.board.panoptic.domain import Domain, Filter, Inspection, Line, Name, Story
 
 #: the court codes the neutral citations use, and the heading each takes on the front page; a code missing here
 #: shows the view's own court name, else the code
@@ -254,6 +254,108 @@ def stories(conn, since, until, f: dict, limit: int) -> list:
     return out
 
 
+#: the text reader's roles, in the inspector's order, each with its heading
+ROLES = (("judge", "Judges"), ("party", "Parties named"), ("counsel", "Counsel"), ("witness", "Witnesses"),
+         ("company", "Companies"), ("agency", "Agencies and public bodies"), ("other", "Others named"))
+#: what the courts profiles list for a judgment that no reader extracts yet (docs/research/what-each-profile-extracts.md)
+NOT_READ = ("Subjects, quotes, charges and the statutes they fall under, sentences, damages, costs and orders with "
+            "their amounts, each party's result and the cases cited are listed in the courts profiles but are not "
+            "extracted from court documents yet: the text reader reads the people and bodies named, their roles "
+            "and a summary.")
+
+
+def _when(d) -> str:
+    return f"{d.day} {d:%B %Y}" if d else ""
+
+
+def inspect(conn, ref: str) -> Inspection:
+    """The judgment as a document: what it decided, who it names and in what role (the text reader's people, each
+    opening its row), the parties as captioned, the case page, what is not read yet and how it was read. A withheld
+    name is "[name suppressed]" and opens nothing (hard limit 16); no identifier is shown (they stay private)."""
+    key = ref.split(":", 1)[1] if ":" in ref else ref
+    got = db.rows(conn, "select key, citation, court, court_name, case_numbers, judgment_date, judges, heading, outcome, "
+                        "paragraphs, suppression, suppression_kinds, names_withheld, case_slug, document, page, source_url, "
+                        "read_from, reader, profile, profile_version from pub.court_judgments where key = %s", (key,))
+    if not got:
+        return Inspection(title=ref, why="no judgment with this key in pub.court_judgments: it has moved or been withdrawn")
+    j = got[0]
+    parties = db.rows(conn, "select key, position, role, name, withheld, anonymised, crown, capacity "
+                            "from pub.court_judgment_parties where judgment = %s order by position", (key,))
+    title = headline(j, parties)
+    sha = j.get("document") or ""
+    doc = (db.rows(conn, "select kind, summary, pages, text_chars, model, model_reader, profile, profile_version, read_from "
+                         "from pub.court_documents where document = %s order by loaded_at desc limit 1", (sha,)) or [{}])[0] if sha else {}
+    people = db.rows(conn, "select key, name, kind, role, role_text, for_party, page, suppressed from pub.court_people "
+                           "where document = %s order by page, key", (sha,)) if sha else []
+    case = (db.rows(conn, "select key, url, case_name, summary, result, date_of_hearing, suppression from pub.court_cases "
+                          "where case_slug = %s limit 1", (j["case_slug"],)) or [None])[0] if j.get("case_slug") else None
+    counts = connections(conn, [f"courts:{p['key']}" for p in people if not p.get("suppressed")]
+                         + [f"courts:{p['key']}" for p in parties if not p.get("withheld")])
+
+    def linked(n: int) -> str:
+        return f" · {n} confirmed link{'s' if n != 1 else ''}" if n else ""
+
+    decided = []
+    if doc.get("summary") and not j.get("names_withheld"):
+        decided.append(Line(doc["summary"], "the text reader's summary"))
+    elif doc.get("summary"):                    # a model's sentence may carry a name the judgment withholds (limit 16)
+        decided.append(Line("summary not shown: the judgment withholds names"))
+    decided += [Line(o, "outcome") for o in (j.get("outcome") or []) if o]
+    if j.get("judges"):
+        decided.append(Line(", ".join(j["judges"]) if isinstance(j["judges"], list) else str(j["judges"]), "judges"))
+    if j.get("case_numbers"):
+        decided.append(Line(", ".join(j["case_numbers"]), "case numbers"))
+    sup = j.get("suppression")
+    kinds = [k for k in (j.get("suppression_kinds") or []) if k]
+    decided.append(Line(("suppression: " + (", ".join(kinds) if kinds else "yes")) if sup else "no suppression stated",
+                        "names withheld in this view" if j.get("names_withheld") else ""))
+    size = [x for x in (f"{j['paragraphs']} paragraphs" if j.get("paragraphs") else "",
+                        f"{doc['pages']} pages" if doc.get("pages") else "") if x]
+    if size:
+        decided.append(Line(", ".join(size)))
+
+    capt = []
+    for p in parties:
+        name = SUPPRESSED_NAME if p.get("withheld") else (p.get("name") or "")
+        note = (p.get("role") or "") + (f", {p['capacity']}" if p.get("capacity") else "")
+        note += linked(counts.get(f"courts:{p['key']}", 0))
+        capt.append(Line(name, note, ref="" if p.get("withheld") or p.get("anonymised") else f"court_judgment_parties:{p['key']}"))
+
+    sections = [("What it decided", tuple(decided)), ("Parties as captioned", tuple(capt))]
+    by_role: dict = {}
+    for p in people:
+        role = p.get("role") if p.get("role") in dict(ROLES) else "other"
+        name = SUPPRESSED_NAME if p.get("suppressed") else (p.get("name") or "")
+        note = (p.get("role_text") or "") + (f" (for {p['for_party']})" if p.get("for_party") else "")
+        note += (" · " if note else "") + f"p. {p['page']}" + linked(counts.get(f"courts:{p['key']}", 0))
+        by_role.setdefault(role, []).append(Line(name, note, ref="" if p.get("suppressed") else f"court_people:{p['key']}"))
+    if people:
+        sections += [(f"Named in the judgment: {label.lower()}", tuple(by_role[r])) for r, label in ROLES if r in by_role]
+    else:
+        sections.append(("Named in the judgment", (Line("not read yet: the text reader has no reading of this document"),)))
+
+    if case:
+        lines = [Line(x, what) for x, what in ((case.get("case_name"), "case name"), (case.get("result"), "result"),
+                                               (case.get("summary"), "the case page's summary"),
+                                               (_when(case.get("date_of_hearing")), "hearing")) if x]
+        lines += [Line(l["label"] or l["href"], l.get("section") or "", href=l["href"] or "")
+                  for l in db.rows(conn, "select label, section, href from pub.court_case_links where \"case\" = %s "
+                                         "order by position", (case["key"],))]
+        sections.append(("The case page", tuple(lines)))
+    sections.append(("Not extracted yet", (Line(NOT_READ),)))
+    how = [x for x in (doc.get("kind"), f"read from {doc['read_from']}" if doc.get("read_from") else "",
+                       f"text reader {doc['model_reader']}, model {doc['model']}" if doc.get("model") else "",
+                       f"profile {doc['profile']} v{doc['profile_version']}" if doc.get("profile") else "",
+                       f"caption: {j['reader']}" if j.get("reader") else "") if x]
+    sections.append(("How it was read", tuple(Line(x) for x in how)))
+
+    link, label = source(j, _documents(conn, [sha] if sha else []))
+    links = ((label, link),) + ((("the case page (the court's site)", case["url"]),) if case and case.get("url") else ())
+    return Inspection(title=title, when=" · ".join(x for x in (_when(j.get("judgment_date")), j.get("citation") or "",
+                                                               court_label(j.get("court"), j.get("court_name"), j.get("citation"))) if x),
+                      links=links, sections=tuple(sections))
+
+
 def court_choices(conn=None) -> list:
     return list(COURTS)
 
@@ -272,6 +374,6 @@ LIMITS = ("Placed by the date the judgment states (judgment_date), else the prov
           "no source link. Connections count confirmed links of the parties and of the names the text reader found.")
 
 DOMAIN = Domain(
-    key="courts", label="Courts", date_column="pub.court_judgments.judgment_date", stories=stories,
+    key="courts", label="Courts", inspect=inspect, date_column="pub.court_judgments.judgment_date", stories=stories,
     filters=(Filter("court", "Court", "choice", court_choices), Filter("kind", "Kind of case", "choice", kind_choices)),
     limits=LIMITS, sections=tuple(n for _, n in COURTS) + ("Māori Land Court",))

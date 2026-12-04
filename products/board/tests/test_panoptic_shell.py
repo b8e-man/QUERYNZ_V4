@@ -292,3 +292,23 @@ def test_a_story_with_a_row_opens_the_inspector_beside_the_page_and_keeps_its_do
     assert '<a class="close" href="/panoptic/courts" title="close">' in opened
     bad = panoptic.render(None, "/panoptic/courts", {"open": ["nosuchview:1"]}, today=TODAY)
     assert '<aside class="pp-insp">' not in bad, "an address that is not a catalogued row opens nothing"
+
+
+def test_a_domain_inspection_is_drawn_as_the_document_not_the_dossier(monkeypatch):
+    from products.board.panoptic.domain import Inspection, Line
+    seen = []
+
+    def look(conn, ref):
+        seen.append(ref)
+        return Inspection(title="A v <B>", when="1 December 2026", links=(("judgment", "/doc/" + "c" * 64),),
+                          sections=(("Named in the judgment: counsel", (Line("Cara", "for <A>", ref="court_people:x"),)),
+                                    ("Not extracted yet", ())))
+    inspected = dataclasses.replace(COURTS, inspect=look)
+    monkeypatch.setattr(panoptic, "domains", lambda: ([inspected, GAZETTE], {}))
+    html = panoptic.render(None, "/panoptic/courts", {"open": ["court_judgments:c-key"]}, today=TODAY)
+    pane = html[html.index('<aside class="pp-insp">'):]
+    assert seen == ["court_judgments:c-key"]
+    assert "<h2>A v &lt;B&gt;</h2>" in pane and '<h3>Named in the judgment: counsel <span class="n">1</span></h3>' in pane
+    assert 'href="/?q=Cara&amp;d=court_people%3Ax">Cara</a>' in pane and "for &lt;A&gt;" in pane
+    assert "<h3>Not extracted yet</h3><p class=\"note\">none</p>" in pane
+    assert "open on the board, with its graph" in pane

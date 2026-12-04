@@ -59,6 +59,13 @@ CSS = """
 .pp-insp .close{float:right;font-size:22px;color:#d9c9a3;text-decoration:none;margin-left:.5rem}
 .pp-insp .doc{font-size:13px;margin:.3rem 0 .6rem}
 .pp-insp .doc a{color:#d9c9a3}
+.pp-insp h2{font-size:20px;margin:.2rem 0 .2rem;font-family:Georgia,serif}
+.pp-insp h3{font-size:12px;text-transform:uppercase;letter-spacing:.1em;color:#d9c9a3;margin:1rem 0 .3rem;
+  border-top:1px solid #5d594f;padding-top:.35rem}
+.pp-insp h3 .n{color:#8a8578;margin-left:.3rem}
+.pp-insp ul{margin:0;padding-left:1.1rem;font-size:13px;line-height:1.45}
+.pp-insp li a{color:#e8d9b3}
+.pp-insp .note,.pp-insp .meta{color:#9c968a;font-size:12px}
 @media (max-width:900px){.pp-split.open{grid-template-columns:1fr}.pp-insp{position:static;max-height:none;border-left:0}}
 @media (max-width:900px){.pp-story,.pp-story.lead,.pp-story.wide{grid-column:span 12}}
 """
