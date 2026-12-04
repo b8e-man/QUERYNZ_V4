@@ -267,3 +267,10 @@ on demand; the inspector a panel over the page's right edge; j/k between stories
 view; new-since-you-looked marks (this browser only); "also named in" another domain this week (a name, not an
 identity). static/panoptic.js. Column domains (councils) take the same sizes. test_canvas now leaves licences and fonts
 out of its address scan (the OFL text names its own address; it failed at the Civic commit too). Lesson.
+- 2026-12-05: provider retention (Arthur: confirm on stored and backed up, all corpora, list all we hold, refetch only
+if changed). Answered the provider (estate-retention-answer@2026-12-05): option 2, the receipt shape, the do-not-collect
+list, deletion 14 days after our receipt. Built support/mcpsource/receipts.py + receipts_main.py, ledgers
+mcpsource.receipts and holdings_sent, job qv4-mcp-receipts (node2, 23:30). Dry run: 1,398,885 records due across 42
+corpora, 755,232 held addresses, 17 s, 2.4 GB. Ships --dry-run: the provider's cursor counts positions, so deletion
+would move it under our pull; asked for a seq resume point (estate-retention-cursor@2026-12-05). shapes.json takes the
+Hansard index's new `enumerated_at`. Lesson.

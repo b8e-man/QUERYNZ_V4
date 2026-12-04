@@ -1532,6 +1532,20 @@ command = ["python", "-m", "support.mcpsource", "--rewalk", "--budget-s", "12600
 every_s = 604800
 nice = 10
 
+[jobs.qv4-mcp-receipts]
+description = "Receipts and the do-not-collect list for the ingest MCP (Arthur, 5 December 2026: the provider deletes a record's stored bytes 14 days after our receipt). Each record whose document, and file where it points at one, is in the store and in the last finished off-site copy is receipted once a version; every store address on a host the provider's records name is listed once, so it fetches a held address again only when the publisher's copy changed. Sent on the channel (asks_put) as gzip JSON-lines parts, at most 60 a night; a part goes in the ledger (mcpsource.receipts, holdings_sent) only after the channel took it. Runs --dry-run until the provider confirms a resume point a withdrawal cannot move (estate-retention-cursor@2026-12-05): a receipt before then would let deletion shift our pull's cursor. Nightly 23:30 NZDT, after the 21:00 off-site copy."
+needs = "processor"
+requires = ["qv4-mcp-tunnel"]   # the channel is the MCP, reached through node2's tunnel unit
+memory_gb = 3.0   # the dry run peaked at 2.4 GB on 5 December 2026 (3.73 million backed-up hashes, 1.40 million records)
+deadline_s = 7200
+query_timeout_s = 1800
+class = "due"
+priority = 138
+command = ["python", "-m", "support.mcpsource.receipts_main", "--dry-run"]   # drop --dry-run once the provider confirms the cursor
+boxes = ["node2"]   # the off-site manifest is on node2's disk
+at_local = "23:30"
+nice = 10
+
 # ── the Beehive's text reader (beehive-2; Arthur, 31 October 2026 08:40) ──
 [jobs.qv4-beehive-read]
 description = "Beehive: the text reader's reading of one release (piece key sha256, the MCP record's hash) through the text-reader profile: every person and body named with kind, role, the role as the text says it, the organisation a person is of, and a one-line summary; stored by hash, replayed by the next qv4-beehive-load. Keys from python -m registers.beehive.model_read --pieces (every release waiting, newest first)."
