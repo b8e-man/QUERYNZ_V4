@@ -134,3 +134,46 @@ CREATE TABLE IF NOT EXISTS ministers_diaries_private.entries (
     key        text PRIMARY KEY,
     text       text
 );
+
+-- what each entry is and who from outside it was with, by rules (parties.py; Arthur, 5 December 2026): the
+-- engagement's activity from the title's label, the title's subject, and how many outside parties it names. An entry
+-- whose meeting or attendees name an address gives its activity only (no subject, no party).
+CREATE TABLE IF NOT EXISTS ministers_diaries.meetings (
+    entry            text PRIMARY KEY,                      -- entries.key
+    activity         text NOT NULL CHECK (activity IN ('meeting', 'media', 'event', 'visit', 'speech', 'call', 'cabinet',
+                                                          'officials', 'travel', 'house', 'other')),
+    subject          text NOT NULL DEFAULT '',              -- what follows the title's label, as released
+    parties          integer NOT NULL DEFAULT 0,
+    document         text NOT NULL CHECK (document ~ '^[0-9a-f]{64}$'),
+    page             integer NOT NULL DEFAULT 1,
+    place            text NOT NULL,
+    read_from        text NOT NULL,
+    reader           text NOT NULL,
+    profile          text NOT NULL,
+    profile_version  integer NOT NULL,
+    loaded_at        timestamptz NOT NULL
+);
+
+-- one outside party of an entry: a body, or a person the release names, never the Crown's or the House's own; its
+-- sector a reading by words (parties.SECTORS), for ranking and grouping, never a fact about the body
+CREATE TABLE IF NOT EXISTS ministers_diaries.parties (
+    key              text PRIMARY KEY,                      -- <entry>/party/<n>
+    entry            text NOT NULL,
+    position         integer NOT NULL CHECK (position >= 1),
+    name             text NOT NULL,                         -- as released
+    folded           text NOT NULL,                         -- titles off, folded as the scans fold a name
+    kind             text NOT NULL CHECK (kind IN ('organisation', 'person')),
+    sector           text NOT NULL,
+    via              text NOT NULL CHECK (via IN ('meeting', 'attendees')),
+    person           text,                                  -- the person a body was met through, as released
+    document         text NOT NULL CHECK (document ~ '^[0-9a-f]{64}$'),
+    page             integer NOT NULL DEFAULT 1,
+    place            text NOT NULL,
+    read_from        text NOT NULL,
+    reader           text NOT NULL,
+    profile          text NOT NULL,
+    profile_version  integer NOT NULL,
+    loaded_at        timestamptz NOT NULL,
+    UNIQUE (entry, position)
+);
+CREATE INDEX IF NOT EXISTS ministers_diaries_parties_folded ON ministers_diaries.parties (folded);

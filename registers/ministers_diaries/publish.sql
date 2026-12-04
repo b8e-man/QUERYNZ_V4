@@ -41,3 +41,25 @@ JOIN ministers_diaries.releases r ON r.key = e.release;
 
 COMMENT ON VIEW pub.minister_diary_attendees IS
   'One attendee of a minister''s diary meeting, split from the entry''s attendees text by rules: as written, folded, its kind (person, organisation, crown, group, role, withheld), the organisation part where the text gives one, and the entry''s four address flags carried down (hard limit 15 applied by them at a product''s surface, ruling 102).';
+
+-- What each meeting is, and who from outside it was with (parties.py, rules; Arthur, 5 December 2026): the activity
+-- from the title's label; each party with its sector (a reading for ranking, never a fact about the body), the entry's
+-- minister, portfolio and day carried down. Names as released and linked to nobody.
+CREATE OR REPLACE VIEW pub.minister_diary_meetings AS
+SELECT m.entry AS key, m.activity, m.subject, m.parties, e.minister, e.portfolio, e.entry_on, e.time, e.release,
+       r.pdf_url AS citation_url, r.file_name,
+       e.location_names_home, e.location_street_only, e.meeting_names_address, e.attendees_names_address,
+       m.document, m.page, m.place, m.read_from, m.reader, m.profile, m.profile_version, m.loaded_at
+FROM ministers_diaries.meetings m
+JOIN ministers_diaries.entries e ON e.key = m.entry
+JOIN ministers_diaries.releases r ON r.key = e.release;
+
+CREATE OR REPLACE VIEW pub.minister_diary_parties AS
+SELECT p.key, p.entry, p.position, p.name, p.folded, p.kind, p.sector, p.via, p.person, m.activity,
+       e.minister, e.portfolio, e.entry_on, e.time, e.release, r.pdf_url AS citation_url, r.file_name,
+       e.location_names_home, e.location_street_only, e.meeting_names_address, e.attendees_names_address,
+       p.document, p.page, p.place, p.read_from, p.reader, p.profile, p.profile_version, p.loaded_at
+FROM ministers_diaries.parties p
+JOIN ministers_diaries.meetings m ON m.entry = p.entry
+JOIN ministers_diaries.entries e ON e.key = p.entry
+JOIN ministers_diaries.releases r ON r.key = e.release;

@@ -18,13 +18,13 @@ import sys
 
 from support import jobrun
 from support.docstore.landing import read_bytes
-from registers.ministers_diaries import capture, read
+from registers.ministers_diaries import capture, parties, read
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCHEMA = "ministers_diaries"
 PRIVATE = "ministers_diaries_private"
 JOB = "qv4-ministers-diaries-load"
-TABLES = ("releases", "entries", "files", "set_aside", "attendees", "attendees_set_aside")
+TABLES = ("releases", "entries", "files", "set_aside", "attendees", "attendees_set_aside", "meetings", "parties")
 PRIVATE_TABLES = ("entries",)
 STAMP = ("document", "page", "place", "read_from", "reader", "profile", "profile_version", "loaded_at")
 COLUMNS = {
@@ -86,7 +86,35 @@ def build(conn, schema: str, items: list, caught: list = (), shared: bool = Fals
           [(f"{capture.CORPUS} seq {s}", "pull", f"{st}: {why}") for s, st, why in caught] + list(res.set_aside))
     _copy(conn, table(schema, "attendees_set_aside", shared), ("entry", "reason"), res.attendees_set_aside)
     _copy(conn, table(private_of(schema), "entries", shared), ("key", "text"), res.private)
-    return {**res.counts, "pull caught": len(caught)}
+    meetings, party_rows = read_parties(conn, res)
+    _copy(conn, table(schema, "meetings", shared), parties.MEETING_COLUMNS, meetings)
+    _copy(conn, table(schema, "parties", shared), parties.PARTY_COLUMNS, party_rows)
+    return {**res.counts, "pull caught": len(caught), "meetings read": len(meetings), "outside parties": len(party_rows)}
+
+
+def members(conn) -> list:
+    """The House's members as pub.members names them, for parties.house_of; none where the view is not held (a
+    scratch or sample database)."""
+    try:
+        if conn.execute("SELECT to_regclass('pub.members')").fetchone()[0] is None:
+            return []
+        return [r[0] for r in conn.execute("SELECT DISTINCT display_name FROM pub.members WHERE display_name IS NOT NULL")]
+    except Exception:                           # noqa: BLE001 — a database without the House: the ministers alone
+        return []
+
+
+def read_parties(conn, res) -> tuple:
+    """Each entry's activity and outside parties (parties.rows), the House's own people left out."""
+    house = parties.house_of(members(conn), sorted({e["minister"] for e in res.entries if e.get("minister")}))
+    by = {}
+    for a in res.attendees:
+        by.setdefault(a["entry"], []).append(a)
+    meetings, party_rows = [], []
+    for e in res.entries:
+        m, ps = parties.rows(e, by.get(e["key"], []), house)
+        meetings.append(m)
+        party_rows += ps
+    return meetings, party_rows
 
 
 def load(conn, schema: str, log=print, mcp_schema: str = capture.MCP_SCHEMA) -> int:

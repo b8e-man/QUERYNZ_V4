@@ -144,14 +144,14 @@ def test_a_record_with_no_release_is_set_aside_and_an_unknown_field_listed():
 def test_the_published_views_never_carry_the_text_the_private_table_or_an_address_column_and_carry_the_flags():
     sql = open(os.path.join(LANE, "publish.sql"), encoding="utf-8").read().lower()
     views = sql.split("create or replace view")[1:]
-    assert len(views) == 3
+    assert len(views) == 5                     # releases, entries, attendees; meetings and parties (parties.py)
     for v in views:
         assert "_private" not in v and " text," not in v and "e.text" not in v
         assert "citation_url" in v and "document" in v and "file_name" in v
         for col in rowcontract.FORBIDDEN_COLUMNS:
             assert f" {col}," not in v and f".{col}," not in v
     assert all(f"e.{f}" in views[1] for f in read.FLAGS) and "r.locations_flagged" in views[0]
-    assert all(f"e.{f}" in views[2] for f in read.FLAGS)                    # the attendees carry the entry's flags down
+    assert all(f"e.{f}" in v for f in read.FLAGS for v in views[2:])         # the attendees, meetings, parties carry them
     assert "e.attendees," not in views[2] and "e.meeting," not in views[2] and "sep_" not in views[2]
 
 
