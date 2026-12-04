@@ -305,6 +305,14 @@
   "reader": "registers.ministers_diaries.attendees 4",
   "sha256": "44450c944d8225f3565465f4cd023056b49048ea5d6d3fe15675b306dcca44ed"
  },
+ "registers/ministers_diaries/parties.py": {
+  "files": [
+   "registers/ministers_diaries/attendees.py",
+   "registers/ministers_diaries/parties.py"
+  ],
+  "reader": "registers.ministers_diaries.parties 2",
+  "sha256": "cc2928ec079f102ec54f7802800dc1658135ccf6edc65d04806fab35f9a7bb56"
+ },
  "registers/ministers_diaries/read.py": {
   "files": [
    "registers/ministers_diaries/attendees.py",
