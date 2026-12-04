@@ -31,7 +31,7 @@ import re
 
 from registers.ministers_diaries import attendees as A
 
-READER = "registers.ministers_diaries.parties 1"
+READER = "registers.ministers_diaries.parties 2"
 
 ACTIVITIES = ("meeting", "media", "event", "visit", "speech", "call", "cabinet", "officials", "travel", "house", "other")
 #: a title's label → its activity; a label not here is read by its words (LABEL_WORDS)
@@ -180,7 +180,13 @@ def _same(a: str, b: str) -> bool:
 
 #: a media engagement's own words, never a party ("MEDIA: Stand-up", "Media stand up", "Press conference")
 NOT_A_PARTY = re.compile(r"^(?:media\s+)?(?:stand[- ]?ups?|press\s+conference|press\s+conf|doorstop|presser|"
-                         r"post[- ]cab(?:inet)?(?:\s+press\s+conference)?|media|interview|pre[- ]?record|announcement)$", re.I)
+                         r"post[- ]cab(?:inet)?(?:\s+press\s+conference)?|media|interview|pre[- ]?record|announcement|"
+                         r"organisers?|organizers?|hosts?|staff|guests|invited guests|attendees|others|various|tbc|tba|"
+                         r".*\bministerial\b.*)$", re.I)
+#: a count, never a party, except as a media engagement's own (Three is a broadcaster)
+NUMBER = re.compile(r"^(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)$", re.I)
+#: a word that leads a name in a title and is no part of it ("with Glenn McConnell")
+LEADING = re.compile(r"^(?:with|w/|and|&)\s+", re.I)
 
 
 def house_of(members: list, ministers: list = ()) -> frozenset:
@@ -207,9 +213,9 @@ def read(meeting: str, attendee_rows: list, house: frozenset = frozenset()) -> t
     out, seen = [], set()
 
     def add(name, kind, via, person=""):
-        name = " ".join((name or "").split()).strip(" ,;:.-–—")
+        name = LEADING.sub("", " ".join((name or "").split()).strip(" ,;:.-–—")).strip()
         f = A.fold(A.core(name))
-        if not name or len(f) < 2 or f in seen or NOT_A_PARTY.match(name):
+        if not name or len(f) < 2 or f in seen or NOT_A_PARTY.match(name) or (act != "media" and NUMBER.match(name)):
             return
         if A.is_crown(name) or A.is_group(name) or A.is_role(name):
             return

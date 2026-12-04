@@ -96,6 +96,10 @@ class Domain:
     #                          and inspector, on this domain's address with `tab=<key>`; the first tab, unnamed, is this
     #                          domain itself, labelled `tab_label` (Arthur, 5 December 2026: companies' Gazette tab)
     tab_label: str = ""
+    default_window: Callable | None = None   # (conn, today) -> (since, until): the window when none is asked (a
+    #                          diary's newest released months, not the last week); None: the last DAYS to today
+    page: Callable | None = None   # (conn, since, until, f, open_href) -> html: a page that is not stories (the
+    #                          diaries' grid of ministers by week); None: the stories, arranged
     columns: bool = False    # True: the sections side by side, one column each, every one of `sections` drawn (Arthur,
     #                          4 December 2026: councils as a column of agendas and a column of minutes)
 

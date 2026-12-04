@@ -68,3 +68,12 @@ def test_the_sectors():
                     ("University of Otago", "education"), ("Unite Union", "union"), ("ANZ", "business"),
                     ("Something Else", "other")):
         assert P.sector(name) == s, name
+
+
+def test_a_role_word_a_number_and_a_leading_with_are_no_party():
+    for meeting, att in (("MEET: Organiser", "Organiser"), ("MEET: Three", "Three"),
+                         ("MEET: Social Investment Fund Ministerial Group", "")):
+        assert names(meeting, att)[1] == [], meeting
+    assert names("MEDIA: Three")[1] == [("Three", "organisation", "media")], "Three, the broadcaster"
+    assert names("MEDIA: with Glenn McConnell")[1] == [("Glenn McConnell", "person", "media")] or \
+        [n for n, _, _ in names("MEDIA: with Glenn McConnell")[1]] == ["Glenn McConnell"]

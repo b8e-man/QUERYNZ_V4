@@ -202,6 +202,13 @@ def edition(d: Domain, conn, f: dict, today: dt.date = None) -> tuple[list, str,
     """(stories, error, since, until, note): the window asked for; or, when no dates were asked and the last DAYS
     hold fewer than FULL, the newest stories within LOOKBACK days, `since` and `until` their first and last day and
     `note` saying how many the last DAYS held."""
+    if d.default_window is not None and not (f.get("since") or f.get("until")):
+        try:
+            since, until = d.default_window(conn, today or dt.date.today())
+            stories, error = fetch(d, conn, {**f, "since": since.isoformat(), "until": until.isoformat()}, today)
+            return stories, error, since, until, ""
+        except Exception as e:                  # the domain's own window failed: its line, the default window after
+            return [], error_line(e), *window(f, today), ""
     since, until = window(f, today)
     stories, error = fetch(d, conn, f, today)
     if error or len(stories) >= FULL or f.get("since") or f.get("until"):
@@ -284,7 +291,7 @@ def card(d: Domain, s: Story, f: dict, cls: str = "", name_href=None) -> str:
 
 
 #: refs a domain's own inspector reads that are not a catalogued view's row (news: an article by its url key)
-OWN_REFS = ("news_read",)
+OWN_REFS = ("news_read", "diary_party")
 
 
 def opened(qs: dict) -> str:
@@ -342,7 +349,31 @@ def inspection(conn, x, board: str, open_href: Callable = None) -> str:
     return "".join(out)
 
 
+def drawn_page(d: Domain, conn, f: dict, today: dt.date = None, open_ref: str = "") -> str:
+    """A domain whose page is not stories (`d.page`): its window, its own body, the bar and limits as any other."""
+    if d.default_window is not None and not (f.get("since") or f.get("until")):
+        try:
+            since, until = d.default_window(conn, today or dt.date.today())
+        except Exception:                       # noqa: BLE001 — the default window stands
+            since, until = window(f, today)
+    else:
+        since, until = window(f, today)
+    try:
+        body = d.page(conn, since, until, dict(f), lambda **more: href(d.key, {**f, **more}))
+    except Exception as e:
+        body = f'<p class="po-why">{esc(d.label)} could not be drawn: {esc(error_line(e))}</p>'
+    limits = (f'<p class="po-limits">Known limits: {esc(d.limits or "none recorded")} '
+              f'Placed by {esc(d.date_column)}.</p>')
+    if open_ref:
+        body = f'<div class="pp-split open"><div>{body}{limits}</div>{inspector(d, conn, open_ref, f)}</div>'
+        limits = ""
+    return (front.mast(f"Panoptic · {d.label}", f"{since:%-d %b} to {until:%-d %b %Y}", "QueryNZ")
+            + bar(d, conn, f, today, (since, until)) + body + limits)
+
+
 def domain_page(d: Domain, conn, f: dict, today: dt.date = None, open_ref: str = "") -> str:
+    if d.page is not None:
+        return drawn_page(d, conn, f, today, open_ref)
     stories, error, since, until, note = edition(d, conn, f, today)
     if error:
         body = f'<p class="po-why">{esc(d.label)} could not be read: {esc(error)}</p>'
@@ -380,6 +411,12 @@ def index_page(ds: list, conn, f: dict, today: dt.date = None) -> str:
     since, until = window(f, today)
     counts, newest = {}, {}
     for d in ds:
+        if d.default_window is not None and not (f.get("since") or f.get("until")):
+            got, error, _, _, _ = edition(d, conn, f, today)     # its own window (the diaries' released months)
+            counts[d.key] = error or len(got)
+            if not error and got:
+                newest[d.key] = max(s.on for s in got)
+            continue
         got, error = fetch(d, conn, f, today)
         counts[d.key] = error or len(got)
         if not error and len(got) < FULL and not (f.get("since") or f.get("until")):

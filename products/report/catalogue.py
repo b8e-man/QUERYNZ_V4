@@ -493,6 +493,8 @@ def kind_of(v: "View", r: dict) -> str:
 
 
 NOT_READ = {
+    "minister_diary_meetings": "each diary entry's activity and subject read by rules: the entry itself is read as minister_diary_entries",
+    "minister_diary_parties": "each diary entry's outside parties read by rules: the attendees are read as minister_diary_attendees",
     "council_meeting_documents": "the documents a council meeting's listing links (agenda, attachments, minutes), listed not read: a document list, no party",
     "company_files": "the companies lane's list of the monthly files it read and their counts: the lane's audit, no party",
     "company_history_coverage": "one row of counts, how far the register's past-roles answers reach: the board's light reads it",

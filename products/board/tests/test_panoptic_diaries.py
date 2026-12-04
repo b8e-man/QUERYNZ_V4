@@ -73,9 +73,9 @@ def text(s: Story) -> str:
 
 
 def test_domain_is_a_domain():
-    assert isinstance(M.DOMAIN, Domain) and M.DOMAIN.key == "diaries"
-    assert [f.key for f in M.DOMAIN.filters] == ["minister", "portfolio"]
-    assert "arrears" in M.DOMAIN.limits
+    assert isinstance(M.DIARY, Domain) and M.DIARY.key == "diaries"      # the Diary tab (5 December 2026)
+    assert [f.key for f in M.DIARY.filters] == ["minister", "portfolio"]
+    assert "arrears" in M.DIARY.limits and "arrears" in M.DOMAIN.limits
 
 
 def test_a_meeting_with_who_attended_from_the_release():

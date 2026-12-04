@@ -1,0 +1,6 @@
+A confirmed link from a diary attendee does not make it an outside party: filter a connection through the lane's own reading of who the party is ('Organiser' was linked to a company).
+area: ministers_diaries, panoptic, links, attendees, parties
+
+Why: the diaries' Connections tab (products/board/panoptic/diary_views.py, 5 December 2026) first took every attendee with a confirmed pub.links row to another register. The attendee split keeps 'Organiser' as an organisation (it has no person's shape), and a name rule confirmed it against a company of that name. The parties pass (registers/ministers_diaries/parties.py) had the same hole, with 'Three' (a count outside a media engagement) and 'with Glenn McConnell' (a leading word), all three seen only when the tab was rendered against the live tables.
+
+How to apply: a product that joins a register's rows to links reads the register's own filter of what is a real party first (here: the attendee must be one of the entry's pub.minister_diary_parties), and a rules pass is checked by its most frequent names on the live build before it ships, not only by its tests. A word that is a party in one activity and noise in another ('Three' the broadcaster in a media engagement) is decided by the activity, not dropped everywhere.

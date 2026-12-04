@@ -15,6 +15,7 @@ only the texts a story could show, so no filter can be used to probe a withheld 
 """
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 
 from products.board.panoptic.domain import Domain, Filter, Name, Story
@@ -171,6 +172,24 @@ def ministers(conn) -> list[tuple[str, str]]:
                         "ORDER BY minister", [])]
 
 
-DOMAIN = Domain(key="diaries", label="Ministers' diaries", date_column=DATE_COLUMN, stories=stories,
-                filters=(Filter("minister", "Minister", "choice", ministers), Filter("portfolio", "Portfolio", "text")),
-                limits=LIMITS, empty=empty, common=("name", "q"))
+#: the diary itself, one story per meeting: the Diary tab (Arthur, 5 December 2026)
+DIARY = Domain(key="diaries", label="Ministers' diaries · Diary", date_column=DATE_COLUMN, stories=stories,
+               filters=(Filter("minister", "Minister", "choice", ministers), Filter("portfolio", "Portfolio", "text")),
+               limits=LIMITS, empty=empty, common=("name", "q"))
+
+
+def _inspect(conn, ref: str):
+    from products.board.panoptic import diary_views
+    return diary_views.inspect(conn, ref)
+
+
+def _domain() -> Domain:
+    """The page: who gets access first; rounds, the grid across the ministers, connections and the diary as tabs."""
+    from products.board.panoptic import diary_views as V
+    tabs = (("rounds", "Rounds", V.ROUNDS), ("grid", "Across the ministers", V.GRID),
+            ("connections", "Connections", V.CONNECTIONS), ("diary", "Diary", DIARY))
+    tabs = tuple((k, label, dataclasses.replace(d, inspect=_inspect)) for k, label, d in tabs)
+    return Domain(**V.ACCESS, inspect=_inspect, tab_label="Who gets access", tabs=tabs)
+
+
+DOMAIN = _domain()

@@ -241,3 +241,12 @@ Five agents, one per item, each in its own worktree; the integrator merged, test
   hand through courts load.create_tables emptied the published courts tables (it drops them); refilled from
   staging_courts_load the same hour (94,545 judgments), outside check green; lesson written. qv4-courts-load queued
   (row 11175) to fill courts.text_items for every held document.
+
+5 December 2026, 06:4x. Ministers' diaries, "do the whole lot". The lane reads each meeting's activity and outside
+parties by rules (parties.py, READER 2): ministers_diaries.meetings and .parties, published as
+pub.minister_diary_meetings and pub.minister_diary_parties (208,816 meetings, 139,832 parties at the first build).
+Panoptic's diaries page is now five tabs: Who gets access (default: each party by ministers met, by sector), Rounds
+(one party, 3+ ministers within 14 days), Across the ministers (a minister-by-week grid, unreleased weeks grey),
+Connections (attendees with confirmed links to another register, filtered through the parties reading), Diary (the
+old page). The default window is the 13 weeks to the newest released day. Each party opens an inspector listing all
+its meetings by minister. 'Organiser', a count word and a leading 'with' found on the live render and dropped; lesson.
