@@ -25,7 +25,7 @@ from products.board.panoptic.domain import COMMON, LIMIT, Domain, Story, window
 
 TAB = "panoptic"
 PATH = "/panoptic"
-ORDER = ("courts", "parliament", "councils", "diaries", "gazette", "companies", "news")
+ORDER = ("courts", "hansard", "councils", "diaries", "gazette", "companies", "news")
 
 CSS = """
 .po-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr));gap:.6rem;margin:.8rem 0 1rem;
@@ -161,24 +161,60 @@ def fetch(d: Domain, conn, f: dict, today: dt.date = None) -> tuple[list, str]:
         return [], error_line(e)
 
 
-def row(ds: list, on: str = "", counts: dict = None) -> str:
-    """The domain row: a tile per domain; with `counts` (key → number or error) each tile says how many."""
+#: a front page opened without dates that finds fewer than FULL stories in the last DAYS shows the domain's newest
+#: stories instead, looking back at most LOOKBACK days (Arthur, 4 December 2026: no empty or thin front pages; the
+#: House not sitting, a diary release months behind, judgments published weeks after they are given)
+FULL, LOOKBACK = 20, 400
+
+
+def edition(d: Domain, conn, f: dict, today: dt.date = None) -> tuple[list, str, dt.date, dt.date, str]:
+    """(stories, error, since, until, note): the window asked for; or, when no dates were asked and the last DAYS
+    hold fewer than FULL, the newest stories within LOOKBACK days, `since` and `until` their first and last day and
+    `note` saying how many the last DAYS held."""
+    since, until = window(f, today)
+    stories, error = fetch(d, conn, f, today)
+    if error or len(stories) >= FULL or f.get("since") or f.get("until"):
+        return stories, error, since, until, ""
+    wide, error2 = fetch(d, conn, {**f, "since": (until - dt.timedelta(days=LOOKBACK)).isoformat(),
+                                   "until": until.isoformat()}, today)
+    if error2 or len(wide) <= len(stories):
+        return stories, error, since, until, ""
+    first, last = min(s.on for s in wide), max(s.on for s in wide)
+    held = f"{len(stories)} {'story' if len(stories) == 1 else 'stories'}" if stories else "nothing"
+    note = f"The last {(until - since).days} days hold {held}"
+    if not stories and d.empty is not None:
+        try:
+            why = str(d.empty(conn, since, until, dict(f)) or "")
+            note += f" ({why})" if why else ""
+        except Exception:                       # the domain's own line failed: the note stands without it
+            pass
+    note += (f". This page shows the newest {len(wide)}{'+' if len(wide) >= LIMIT else ''}, "
+             f"from {first:%-d %b %Y} to {last:%-d %b %Y}.")
+    return wide, "", first, last, note
+
+
+def row(ds: list, on: str = "", counts: dict = None, newest: dict = None) -> str:
+    """The domain row: a tile per domain; with `counts` (key → number or error) each tile says how many, and with
+    `newest` (key → date) when a thin domain's newest story is."""
     tiles = []
     for d in ds:
         n = ""
         if counts is not None:
             c = counts.get(d.key)
             if isinstance(c, int):
-                n = f'<div class="n">{c}{"+" if c >= LIMIT else ""} {"story" if c == 1 else "stories"}</div>'
+                last = (newest or {}).get(d.key)
+                more = f' · newest {last:%-d %b}' if last else ""
+                n = f'<div class="n">{c}{"+" if c >= LIMIT else ""} {"story" if c == 1 else "stories"}{more}</div>'
             else:
                 n = f'<div class="n" title="{esc(c)}">could not be read</div>'
         tiles.append(f'<a class="{"on" if d.key == on else ""}" href="{esc(href(d.key))}"><div class="t">{esc(d.label)}</div>{n}</a>')
     return f'<nav class="po-row{"" if on else " big"}">{"".join(tiles)}</nav>'
 
 
-def bar(d: Domain, conn, f: dict, today: dt.date = None) -> str:
-    """The filter bar: the window, the COMMON filters, the domain's own; a choice filter's choices from its function."""
-    since, until = window(f, today)
+def bar(d: Domain, conn, f: dict, today: dt.date = None, shown: tuple = None) -> str:
+    """The filter bar: the window (`shown`, the edition's, when given), the COMMON filters, the domain's own; a choice
+    filter's choices from its function."""
+    since, until = shown or window(f, today)
     out = [f'<form class="po-bar" method="get" action="{esc(PATH + "/" + d.key)}">',
            f'<label>since<input type="date" name="since" value="{since.isoformat()}"></label>',
            f'<label>until<input type="date" name="until" value="{until.isoformat()}"></label>']
@@ -212,8 +248,7 @@ def card(d: Domain, s: Story, f: dict, cls: str = "", name_href=None) -> str:
 
 
 def domain_page(d: Domain, conn, f: dict, today: dt.date = None) -> str:
-    since, until = window(f, today)
-    stories, error = fetch(d, conn, f, today)
+    stories, error, since, until, note = edition(d, conn, f, today)
     if error:
         body = f'<p class="po-why">{esc(d.label)} could not be read: {esc(error)}</p>'
     elif not stories:
@@ -230,7 +265,7 @@ def domain_page(d: Domain, conn, f: dict, today: dt.date = None) -> str:
             for name, items in arrange(d, stories):
                 cls = (lambda i: "lead") if name == "lead story" else (lambda i: "wide" if i < 2 else "")
                 groups.append((name, [card(d, s, f, cls(i), link) for i, s in enumerate(items)]))
-            body = front.sections(groups)
+            body = (f'<p class="pp-filter">{esc(note)}</p>' if note else "") + front.sections(groups)
         except Exception as e:                  # a story off the contract (no date, say) is the domain's line too
             body = f'<p class="po-why">{esc(d.label)} could not be set: {esc(error_line(e))}</p>'
     say = [f"{k} {v}" for k, v in f.items() if k not in ("since", "until")]
@@ -238,18 +273,23 @@ def domain_page(d: Domain, conn, f: dict, today: dt.date = None) -> str:
             f"{'story' if len(stories) == 1 else 'stories'}" + (f" · {'; '.join(say)}" if say else ""), "QueryNZ")
     limits = (f'<p class="po-limits">Known limits: {esc(d.limits or "none recorded")} '
               f'Stories are placed by {esc(d.date_column)}.</p>')
-    return front.mast(f"Panoptic · {d.label}", *line) + bar(d, conn, f, today) + body + limits
+    return front.mast(f"Panoptic · {d.label}", *line) + bar(d, conn, f, today, (since, until)) + body + limits
 
 
 def index_page(ds: list, conn, f: dict, today: dt.date = None) -> str:
     since, until = window(f, today)
-    counts = {}
+    counts, newest = {}, {}
     for d in ds:
         got, error = fetch(d, conn, f, today)
         counts[d.key] = error or len(got)
+        if not error and len(got) < FULL and not (f.get("since") or f.get("until")):
+            wide, e2 = fetch(d, conn, {**f, "since": (until - dt.timedelta(days=LOOKBACK)).isoformat(),
+                                       "until": until.isoformat()}, today)
+            if not e2 and wide:
+                newest[d.key] = max(s.on for s in wide)
     intro = (f'<p class="pp-filter">What has happened from {since:%-d %b} to {until:%-d %b %Y}, by domain: '
              f'click one for its front page.</p>')
-    return front.mast("Panoptic", f"{since:%-d %b} to {until:%-d %b %Y}", f"{len(ds)} domains", "QueryNZ") + intro + row(ds, "", counts)
+    return front.mast("Panoptic", f"{since:%-d %b} to {until:%-d %b %Y}", f"{len(ds)} domains", "QueryNZ") + intro + row(ds, "", counts, newest)
 
 
 def render(conn, path: str, qs: dict, today: dt.date = None) -> str:

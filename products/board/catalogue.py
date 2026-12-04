@@ -128,6 +128,7 @@ RULE_WORDS = {
     "candidate-same-party": "one candidate name standing for one party in two elections",                            # ruling 106 (3)
     "organisation-one-live-company": "a row's organisation name and the one of several bodies of the name live on the row's own date",   # rulings 107, 114, 125
     "refiled-name": "a company removed and another of its name registered within twelve months, a person on both",   # ruling 109, related
+    "office-holder-on-the-date": "a dated row naming a minister's office and the one minister whose own diary release for that month lists the portfolio",   # ruling 196
     "member-on-the-day": "a member's printed name, titles off, and the one member of that name sitting in the House on the row's day",   # ruling 116
     "judgment-number": "a court document prints the NZBN or company number of the company named as its party",         # ruling 1 (3 Nov)
     "shared-contact": "one email or phone number printed in two court documents, beside the same name",               # ruling 2 (4 Nov)
@@ -1415,6 +1416,14 @@ VIEWS: tuple[View, ...] = (
          parent=("Meeting", "council_meetings", "meeting_key"),
          default_order="meeting_date",
          note="a name as the council's own minutes print it under present, in attendance, apology or absent; a link to nobody"),
+    View("council_meeting_documents", "council_minutes", "document", ("kind", "file"),
+         search=("file", "kind", "url"),
+         fields=(("kind", "kind"), ("format", "format"), ("file", "file"), ("size as printed", "size_as_printed"),
+                 ("held", "held"), ("sha256", "sha256"), ("source", "source")),
+         urls=("url",),
+         parent=("Meeting", "council_meetings", "meeting_key"),
+         note="a document the council's meeting listing links (agenda, agenda attachments, minutes, minutes attachments); "
+              "listed, and held where it has a sha256; an agenda is not read"),
     View("council_meeting_declarations", "council_minutes", "person", ("member", "item"),
          search=("member", "council", "body", "text"),
          fields=(("council", "council"), ("body", "body"), ("role", "role"), ("item", "item"),
@@ -1812,6 +1821,9 @@ LINKS_PUBLISHED = LINKS_PUBLISHED | {"links_different"}
 LINKS_PUBLISHED = LINKS_PUBLISHED | {"office_holder_conflicts"}
 #: 26 November 2026: the news read's finished articles, read by the news tab (news.py), not a search pane
 LINKS_PUBLISHED = LINKS_PUBLISHED | {"news_read", "news_read_items", "news_read_text", "news_entities", "news_ties", "news_subjects", "news_articles"}
+#: 3 December 2026: the companies lane's audit and coverage views (read 5): the monthly files read, the share allocations
+#: counted per company, the past-roles coverage the board's light reads; figures, not panes (report catalogue NOT_READ)
+LINKS_PUBLISHED = LINKS_PUBLISHED | {"company_files", "company_share_allocations", "company_history_coverage"}
 
 
 #: ruling 92 (2): shown columns holding another view's key that no parent tuple or Relation names, as data:

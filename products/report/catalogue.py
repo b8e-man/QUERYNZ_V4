@@ -493,6 +493,7 @@ def kind_of(v: "View", r: dict) -> str:
 
 
 NOT_READ = {
+    "council_meeting_documents": "the documents a council meeting's listing links (agenda, attachments, minutes), listed not read: a document list, no party",
     "company_files": "the companies lane's list of the monthly files it read and their counts: the lane's audit, no party",
     "company_history_coverage": "one row of counts, how far the register's past-roles answers reach: the board's light reads it",
     "company_share_allocations": "a company's share allocations counted by entity_key: figures on a company already read, names nobody",

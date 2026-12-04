@@ -193,10 +193,21 @@ def subject_keys(conn, subjects: list[dict]) -> set:
     return out
 
 
+def current(conn, eid: str) -> str:
+    """The entity id that holds `eid` now: itself while pub.entities has it; else the group the row `eid` now sits in
+    (an entity id is a group id or a lone row's ref, and a group's id is one of its rows' refs, so a rebuild that
+    regroups the rows changes the id: 4 December 2026, the saved Fonterra feed's company row moved into a group);
+    else `eid` unchanged."""
+    if conn.execute("SELECT 1 FROM pub.entities WHERE entity_id = %s", (eid,)).fetchone():
+        return eid
+    row = conn.execute("SELECT group_id::text FROM pub.groups WHERE row_key = %s LIMIT 1", (eid,)).fetchone()
+    return row[0] if row else eid
+
+
 def items(conn, f: dict) -> tuple[list[dict], dict]:
     """(stories newest first, facts): the read articles the feed's settings let in, each with why."""
     rel = set(f.get("relations") or [x for x, _ in RELATIONS])
-    eid = f["entity_id"]
+    eid = current(conn, f["entity_id"])
     why: dict[str, list] = {}
     if rel & {"named", "central", "role"}:
         for url_key, central, role in conn.execute(
@@ -357,7 +368,7 @@ def take(form: dict, path: str = None) -> str:
 
 
 def create(conn, form: dict, path: str = None) -> str:
-    eid = ((form.get("entity_id") or [""])[0]).strip()
+    eid = current(conn, ((form.get("entity_id") or [""])[0]).strip())
     row = conn.execute("SELECT entity_id, display_name, kind FROM pub.entities WHERE entity_id = %s", (eid,)).fetchone()
     if not row:
         raise ValueError("no such entity")
@@ -399,7 +410,7 @@ def render(conn, qs: dict, path: str = None) -> str:
         f = have[fid]
         try:
             rows, facts = items(conn, f)
-            n_poss, poss = possible(conn, f["entity_id"])
+            n_poss, poss = possible(conn, current(conn, f["entity_id"]))
             from products.board import paper
             with paper._LOCK:                     # the picture route answers only for a story a page showed
                 for r in rows:

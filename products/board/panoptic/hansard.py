@@ -354,7 +354,7 @@ LIMITS = ("Hansard is placed by the sitting day, a written question by the day P
           "Connections count a member's confirmed links outside Hansard, Parliament and the House rolls.")
 
 DOMAIN = Domain(
-    key="parliament", label="Parliament", date_column="hansard_sections.sitting_on; parliament_written_questions.question_released_on",
+    key="hansard", label="Hansard", date_column="hansard_sections.sitting_on; parliament_written_questions.question_released_on",
     stories=stories,
     filters=(Filter("member", "Member", "choice", members_choice), Filter("party", "Party", "choice", parties_choice),
              Filter("kind", "Kind of business", "choice", kinds_choice)),

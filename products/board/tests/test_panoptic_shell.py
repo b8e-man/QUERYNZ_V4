@@ -54,7 +54,7 @@ def test_the_domain_row_is_a_tile_per_domain_with_its_count_and_a_raising_domain
     html = panoptic.render(None, "/panoptic", {}, today=TODAY)
     assert 'data-tab="panoptic"' in html and 'class="on" data-tab="panoptic"' in html
     assert '<nav class="po-row big">' in html
-    assert 'href="/panoptic/courts"><div class="t">Courts</div><div class="n">5 stories</div>' in html
+    assert 'href="/panoptic/courts"><div class="t">Courts</div><div class="n">5 stories · newest 4 Dec</div>' in html
     assert 'href="/panoptic/gazette"><div class="t">Gazette</div><div class="n" title="RuntimeError: relation' in html
     assert html.index(">Courts<") < html.index(">Gazette<")
 
@@ -105,7 +105,26 @@ def test_the_window_defaults_to_the_last_seven_days_and_reads_since_and_until():
     assert dm.window({"since": "2026-12-03", "until": "2026-12-01"}, TODAY) == (dt.date(2026, 12, 1), dt.date(2026, 12, 3))
     assert dm.window({"since": "not a date"}, TODAY) == (TODAY - dt.timedelta(days=7), TODAY)
     panoptic.render(None, "/panoptic/courts", {}, today=TODAY)
-    assert SEEN[-1][:2] == (TODAY - dt.timedelta(days=7), TODAY) and SEEN[-1][3] == dm.LIMIT
+    assert SEEN[0][:2] == (TODAY - dt.timedelta(days=7), TODAY) and SEEN[0][3] == dm.LIMIT
+
+
+def test_a_thin_week_shows_the_newest_stories_and_says_so(monkeypatch):
+    """Fewer than FULL stories in the last DAYS and no dates asked: the newest within LOOKBACK, with a note."""
+    def thin(conn, since, until, f, limit):
+        SEEN.append((since, until, dict(f), limit))
+        old = [Story(f"o{i}", dt.date(2026, 9, 23) - dt.timedelta(days=i), f"Sitting {i}") for i in range(30)]
+        return [s for s in old if since <= s.on <= until]
+    d = Domain(key="hansard", label="Hansard", date_column="sitting_on", stories=thin,
+               empty=lambda conn, since, until, f: "the newest sitting held is 23 September")
+    monkeypatch.setattr(panoptic, "domains", lambda: ([d], {}))
+    html = panoptic.render(None, "/panoptic/hansard", {}, today=TODAY)
+    assert SEEN[1][0] == TODAY - dt.timedelta(days=panoptic.LOOKBACK)
+    assert ("The last 7 days hold nothing (the newest sitting held is 23 September). This page shows the newest 30, "
+            "from 25 Aug 2026 to 23 Sep 2026.") in html
+    assert 'value="2026-08-25"' in html and 'value="2026-09-23"' in html
+    SEEN.clear()
+    html = panoptic.render(None, "/panoptic/hansard", {"until": ["2026-12-04"]}, today=TODAY)
+    assert len(SEEN) == 1 and "This page shows the newest" not in html     # dates asked: the window as asked
 
 
 def test_filters_are_passed_through_and_drawn_in_the_bar():

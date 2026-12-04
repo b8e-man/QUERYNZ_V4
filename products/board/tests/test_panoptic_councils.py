@@ -20,6 +20,15 @@ MEETINGS = [
          minutes_sha256="1" * 64, minutes_url="", listing_url="", document=""),
     dict(key="m5", council="Brook City Council", body="Hearing Panel", meeting_date=LATER, kind="hearing",
          minutes_held="no minutes listed", minutes_sha256="", minutes_url="", listing_url="", document=""),
+    dict(key="m6", council="Brook City Council", body="Bare Listing", meeting_date=D1, kind="meeting",
+         minutes_held="no minutes listed", minutes_sha256="", minutes_url="", listing_url="https://brook.example/",
+         document="9" * 64),
+]
+DOCUMENTS = [   # m3 has an agenda and an attachment, listed not held; m6 has nothing: it is not a story
+    dict(meeting_key="m3", kind="agenda", format="pdf", file="PW_20261120_AGN.PDF", url="https://avon.example/PW_AGN.PDF",
+         sha256=None),
+    dict(meeting_key="m3", kind="agenda attachments", format="pdf", file="PW_20261120_ATT.PDF",
+         url="https://avon.example/PW_ATT.PDF", sha256=None),
 ]
 ATTENDANCE = [
     dict(key="h1/a1", meeting_key="m1", seq=1, name="Mayor Ash", role="Mayor", attendance="present"),
@@ -72,7 +81,13 @@ class Fake:
             for col in re.findall(r"and (council|kind) (?:=|ilike) %s", sql):
                 v = rest.pop(0)
                 rows = [m for m in rows if (v.strip("%").lower() in m[col].lower() if "%" in v else m[col] == v)]
+            if "and minutes_held = 'landed'" in sql:
+                rows = [m for m in rows if m["minutes_held"] == "landed"]
+            if "and minutes_held is distinct from 'landed'" in sql:
+                rows = [m for m in rows if m["minutes_held"] != "landed"]
             return Cur(rows, cols_of(sql))
+        if "from pub.council_meeting_documents" in sql:
+            return Cur([d for d in DOCUMENTS if d["meeting_key"] in params[0]], cols_of(sql))
         if "from pub.council_meeting_attendance" in sql:
             return Cur([a for a in ATTENDANCE if a["meeting_key"] in params[0]], cols_of(sql))
         if "from pub.council_meeting_declarations" in sql:
@@ -112,15 +127,16 @@ def run(f=None, since=SINCE, until=UNTIL, limit=domain.LIMIT, conn=None):
 
 def test_contract():
     assert isinstance(C.DOMAIN, domain.Domain) and C.DOMAIN.key == "councils"
-    assert {x.key for x in C.DOMAIN.filters} == {"council", "kind"}
+    assert {x.key for x in C.DOMAIN.filters} == {"council", "paper", "kind"}
     assert "meeting_date" in C.DOMAIN.date_column and "25 November 2026" in C.DOMAIN.limits
 
 
 def test_window_and_meeting_story():
     got = run()
-    assert [s.key for s in got] == ["council_minutes:m1", "council_minutes:m2", "council_minutes:m3"]   # m4, m5 outside
+    # m4, m5 outside; m6 has neither agenda nor minutes, so it is not a story
+    assert [s.key for s in got] == ["council_minutes:m1", "council_minutes:m2", "council_minutes:m3"]
     m1 = got[0]
-    assert m1.section == "Avon District Council" and m1.headline == "Avon District Council: Council"
+    assert m1.section == "Minutes" and m1.headline == "Avon District Council: Council"
     assert m1.source == "/doc/" + "c" * 64 and m1.source_label == "minutes PDF"
     first, second = m1.blurb.split("\n")
     assert first.startswith("Declared an interest: Councillor Birch (item 8.4), Mayor Ash (item 9)")
@@ -148,8 +164,10 @@ def test_meeting_without_minutes_and_without_declarations():
     assert m2.headline == "Brook City Council: Finance Committee — Rates Review"
     assert m2.blurb == "1 resolution; 1 present; no declaration of interest."
     assert m3.headline == "Avon District Council: Planning Workshop (workshop)"
-    assert m3.blurb == "Minutes not yet listed on the council's site."
-    assert m3.source == "/doc/" + "f" * 64 and "minutes not listed" in m3.source_label
+    assert m3.section == "Agendas" and m2.section == "Minutes"
+    assert m3.blurb == "Agenda published with 1 attachment; minutes not yet listed."
+    assert m3.source == "https://avon.example/PW_AGN.PDF" and m3.source_label == "agenda (the council's site)"
+    assert ("paper", "agenda") in m3.tags and ("paper", "minutes") in m2.tags
 
 
 def test_filters():
@@ -159,6 +177,8 @@ def test_filters():
     assert [s.key for s in run({"name": "elm"})] == ["council_minutes:m2"]
     assert [s.key for s in run({"q": "heritage"})] == ["council_minutes:m1"]
     assert run({"council": "Nowhere Council"}) == []
+    assert [s.key for s in run({"paper": "agenda"})] == ["council_minutes:m3"]
+    assert [s.key for s in run({"paper": "minutes"})] == ["council_minutes:m1", "council_minutes:m2"]
 
 
 def test_empty_window_and_limit():
@@ -171,8 +191,8 @@ def test_empty_window_and_limit():
 
 def test_section_order():
     got = run()
-    assert C.DOMAIN.sections == ()                  # councils fall in the shell's alphabetical order
-    assert all(s.section in {"Avon District Council", "Brook City Council"} for s in got)
+    assert C.DOMAIN.sections == ("Minutes", "Agendas")
+    assert all(s.section in C.DOMAIN.sections for s in got)
     assert [s.on for s in got] == sorted((s.on for s in got), reverse=True)
 
 

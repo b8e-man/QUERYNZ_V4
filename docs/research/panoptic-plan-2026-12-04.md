@@ -74,3 +74,27 @@ Each tranche: a test of its story query, a screenshot of its front page, a commi
 
 The board only (`products/board`: a new `panoptic.py`, a route in server.py, the paper renderer split out). No lane,
 no job, no table written. It reads published views only.
+
+## Arthur's first look (4 December 2026)
+
+"why are there no parliment stories? this should be hansard. Why are there no minister diaries? why are there only 12
+courts stories? councils should be divided between agendas and minutes so we dont have empty stories".
+
+What was found, measured 4 December:
+- Hansard: the newest sitting held is 23 September 2026 and the newest written question 1 October; the House rose
+  for the 7 November election. Whether the new Parliament has sat is asked of the provider
+  (estate-parliament-since-election@2026-12-04); its debates corpus ends 23 September.
+- Diaries: the newest release covers to 31 August 2026 (releases come months after the month they cover).
+- Courts: about 500 judgments a month reach us, but each week fills over the following weeks as the courts publish:
+  the week of 16 November holds 92, the week of 30 November 13. November's High Court count (99) is below
+  the earlier months' (about 180) for the same reason.
+- Councils: of 184 meetings since 1 November, 149 have no minutes listed yet; their agendas are listed.
+
+What changed:
+- Parliament is now Hansard (`/panoptic/hansard`, module `hansard.py`).
+- A front page opened without dates whose last 7 days hold fewer than 20 stories shows the domain's newest stories
+  (up to 120, looking back at most 400 days) and says so in one line; the tile says the newest date. Dates set in
+  the bar are always shown as asked.
+- Councils has two sections, Minutes and Agendas, and a "Minutes or agenda" filter. A meeting with only an agenda
+  links its agenda (`pub.council_meeting_documents`, new, from the lane's listed documents); a meeting with neither
+  is not a story. Agendas are listed, not downloaded or read, so an agenda story says only that it was published.

@@ -32,3 +32,11 @@ SELECT d.key, d.meeting_key, d.council, d.body, d.meeting_date, d.seq, d.member,
        d.text_names_address, d.part, 'the council''s own minutes of the meeting'::text AS source,
        d.document, d.page, d.place, d.read_from, d.reader, d.profile, d.profile_version, d.model, d.loaded_at
 FROM council_minutes.declarations d;
+
+-- Every document a meeting row links (agenda, agenda attachments, minutes, minutes attachments), as the council's
+-- listing links it: listed, and held where `sha256` is set (4 December 2026, for Panoptic's agendas). No venue.
+CREATE OR REPLACE VIEW pub.council_meeting_documents AS
+SELECT d.key, d.meeting_key, d.kind, d.format, d.file, d.url, d.size_as_printed, d.sha256, d.held,
+       'the council''s own meeting listing on its InfoCouncil site'::text AS source,
+       d.document, d.page, d.place, d.loaded_at
+FROM council_minutes.documents d;

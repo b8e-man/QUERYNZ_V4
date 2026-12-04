@@ -3,7 +3,10 @@
 A story is a council meeting (pub.council_meetings), placed by its meeting date, under its council's heading, with what
 its minutes say: the declarations of interest first (they are the news), then how many resolutions it made (and lost) and
 who attended (pub.council_resolutions, council_meeting_attendance, council_meeting_declarations). A meeting whose
-minutes are not yet listed is a story that says so. A declaration's text the lane flags as naming an address is never
+minutes are not yet listed is an agenda story (Arthur, 4 December 2026: "councils should be divided between agendas and
+minutes so we dont have empty stories"): two sections, Minutes (what the minutes say) and Agendas (a meeting whose agenda
+is listed and whose minutes are not yet), the agenda linked (pub.council_meeting_documents). A meeting with neither an
+agenda nor minutes is not a story. A declaration's text the lane flags as naming an address is never
 printed (hard limit 15), and a declaration in a public-excluded part is not shown.
 
 Names are the elected members as the minutes print them (present, apology, absent; never the staff "in attendance"),
@@ -102,6 +105,11 @@ def stories(conn, since: dt.date, until: dt.date, f: dict, limit: int) -> list:
         if v:
             sql += f" and {col} = %s"
             params.append(v)
+    paper = (f.get("paper") or "").strip()
+    if paper == "minutes":
+        sql += " and minutes_held = 'landed'"
+    elif paper == "agenda":
+        sql += " and minutes_held is distinct from 'landed'"
     place = (f.get("place") or "").strip()
     if place:
         sql += " and council ilike %s"
@@ -124,6 +132,11 @@ def stories(conn, since: dt.date, until: dt.date, f: dict, limit: int) -> list:
                            "(array_agg(item_title order by seq) filter (where item_title <> ''))[1:3] as items "
                            "from pub.council_resolutions where meeting_key = any(%s) group by meeting_key", (keys,)):
         res[r["meeting_key"]] = r
+    agenda = {}
+    for g in db.rows(conn, "select meeting_key, kind, format, file, url, sha256 from pub.council_meeting_documents "
+                           "where meeting_key = any(%s) and kind in ('agenda', 'agenda attachments') "
+                           "order by meeting_key, kind, (format = 'pdf') desc, key", (keys,)):
+        agenda.setdefault(g["meeting_key"], []).append(g)
     refs = {f"{REGISTER}:{x['key']}" for rows in (att, dec) for xs in rows.values() for x in xs}
     counts = connections(conn, refs)
     name, q = (f.get("name") or "").strip(), (f.get("q") or "").strip()
@@ -142,15 +155,31 @@ def stories(conn, since: dt.date, until: dt.date, f: dict, limit: int) -> list:
             if w and w.lower() not in seen:
                 seen.add(w.lower())
                 people.append(w)
-        blurb = blurb_of(d, int(r.get("n") or 0), int(r.get("lost") or 0), a, m["minutes_held"] or "")
+        minutes = (m["minutes_held"] or "") == "landed"
+        ag = agenda.get(m["key"], [])
+        if not minutes and not ag:
+            continue                            # neither agenda nor minutes: nothing to say, not a story
+        if minutes:
+            blurb = blurb_of(d, int(r.get("n") or 0), int(r.get("lost") or 0), a, "landed")
+            if not (a or d or r):
+                blurb = "Minutes held; not yet read."
+        else:
+            att_n = sum(1 for x in ag if x["kind"] == "agenda attachments")
+            blurb = ("Agenda published" + (f" with {_plural(att_n, 'attachment')}" if att_n else "")
+                     + "; minutes not yet listed.")
         if name and not any(_has_words(p, name) for p in people):
             continue
         if q and not _has_words(f"{headline} {blurb} {' '.join(items)}", q):
             continue
-        if m.get("minutes_sha256"):
+        first = next((x for x in ag if x["kind"] == "agenda"), ag[0] if ag else None)
+        if minutes and m.get("minutes_sha256"):
             source, label = f"/doc/{m['minutes_sha256']}", "minutes PDF"
-        elif m.get("minutes_url"):
+        elif minutes and m.get("minutes_url"):
             source, label = m["minutes_url"], "minutes (the council's site)"
+        elif first is not None and first.get("sha256"):
+            source, label = f"/doc/{first['sha256']}", "agenda"
+        elif first is not None and first.get("url"):
+            source, label = first["url"], "agenda (the council's site)"
         elif m.get("document"):
             source, label = f"/doc/{m['document']}", "the council's meeting listing (minutes not listed)"
         elif m.get("listing_url"):
@@ -158,9 +187,9 @@ def stories(conn, since: dt.date, until: dt.date, f: dict, limit: int) -> list:
         else:
             source, label = "", "not held"
         n = sum(counts.get(f"{REGISTER}:{x['key']}", 0) for x in a + d)
-        tags = (("council", m["council"]),) + ((("kind", kind),) if kind else ()) + ((("declarations", "1"),) if d else ())
+        tags = (("council", m["council"]), ("paper", "minutes" if minutes else "agenda")) + ((("kind", kind),) if kind else ()) + ((("declarations", "1"),) if d else ())
         out.append(Story(key=f"{REGISTER}:{m['key']}", on=m["meeting_date"], headline=headline, blurb=blurb,
-                         section=m["council"], names=tuple(Name(p, "person") for p in people[:8]),
+                         section="Minutes" if minutes else "Agendas", names=tuple(Name(p, "person") for p in people[:8]),
                          source=source, source_label=label, connections=n, tags=tags))
     out.sort(key=lambda s: (s.on, s.connections, bool(dict(s.tags).get("declarations"))), reverse=True)
     return out[:limit]
@@ -184,6 +213,10 @@ def councils_choice(conn) -> list:
             db.rows(conn, "select distinct council from pub.council_meetings where council <> '' order by council")]
 
 
+def papers_choice(conn) -> list:
+    return [("minutes", "Minutes"), ("agenda", "Agendas")]
+
+
 def kinds_choice(conn) -> list:
     return [(r["kind"], r["kind"]) for r in
             db.rows(conn, "select distinct kind from pub.council_meetings where kind <> '' order by kind")]
@@ -192,13 +225,14 @@ def kinds_choice(conn) -> list:
 LIMITS = ("A meeting is placed by its meeting date. Twenty-one councils whose meetings are listed on InfoCouncil "
           "sites are held, not every council in the country. A meeting is listed before it is held and its minutes "
           "follow a week or more later: measured 4 December 2026, the last 7 days held 39 meetings and no minutes yet, "
-          "the newest minutes read being of 25 November 2026, so a recent week reads as meetings with \"minutes not yet "
-          "listed\". Declarations, resolutions and attendance are a model's reading of the minutes PDF; a public-excluded "
+          "the newest minutes read being of 25 November 2026, so a recent week is mostly agendas. A meeting "
+          "with neither an agenda nor minutes listed is not shown. Declarations, resolutions and attendance are a model's reading of the minutes PDF; a public-excluded "
           "part is never read. Names are as the minutes print them and link to nobody, so connections are 0 until the "
           "links lane confirms a council row.")
 
 DOMAIN = Domain(
     key="councils", label="Councils", date_column="council_meetings.meeting_date",
     stories=stories,
-    filters=(Filter("council", "Council", "choice", councils_choice), Filter("kind", "Kind of meeting", "choice", kinds_choice)),
-    limits=LIMITS, sections=(), empty=empty)
+    filters=(Filter("council", "Council", "choice", councils_choice), Filter("paper", "Minutes or agenda", "choice", papers_choice),
+             Filter("kind", "Kind of meeting", "choice", kinds_choice)),
+    limits=LIMITS, sections=("Minutes", "Agendas"), empty=empty)

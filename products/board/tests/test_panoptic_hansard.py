@@ -3,7 +3,7 @@ names. The fake answers each query the domain sends from fixture rows, applying 
 import datetime as dt
 import re
 
-from products.board.panoptic import domain, parliament as P
+from products.board.panoptic import domain, hansard as P
 
 D1, D2, OLD = dt.date(2026, 9, 22), dt.date(2026, 9, 23), dt.date(2026, 8, 1)
 SINCE, UNTIL = dt.date(2026, 9, 16), dt.date(2026, 9, 23)
@@ -119,7 +119,7 @@ def run(f=None, since=SINCE, until=UNTIL, limit=domain.LIMIT, conn=None):
 
 
 def test_contract():
-    assert isinstance(P.DOMAIN, domain.Domain) and P.DOMAIN.key == "parliament"
+    assert isinstance(P.DOMAIN, domain.Domain) and P.DOMAIN.key == "hansard"
     assert {x.key for x in P.DOMAIN.filters} == {"member", "party", "kind"}
     assert P.DOMAIN.sections == ("Bills", "Questions for oral answer", "Debates", "The House", "Written questions")
     assert "23 September 2026" in P.DOMAIN.limits
