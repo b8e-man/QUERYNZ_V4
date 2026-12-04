@@ -893,7 +893,7 @@ then = ["qv4-names-party-boards"]   # its names into pub.names (1 November)
 [jobs.qv4-courts-load]
 description = "Courts: rebuild the lane's tables from the MCP's courts corpus (every record a documents row: read, waiting on a reader, set aside or caught), replay the stored text-reader readings, publish pub.court_people and the rest on a green check. Nightly at 04:40 NZDT, after the pull."
 needs = "processor"
-memory_gb = 13.0   # 14 Nov 2026: row 3419 peaked at 12,264 MB (113,629 records, the tribunals recognised on 13 Nov). Was 7.5: 8 Nov 2026: row 2308 peaked at 6,734 MB with 49,575 records (5 Nov: 3,658 MB with 26,285; was 4.0)
+memory_gb = 14.5   # 4 Dec 2026: + courts.text_items (textitems.py), about 30 tuples a document held to the COPY; measure at the first load. 14 Nov 2026: row 3419 peaked at 12,264 MB (113,629 records, the tribunals recognised on 13 Nov). Was 7.5: 8 Nov 2026: row 2308 peaked at 6,734 MB with 49,575 records (5 Nov: 3,658 MB with 26,285; was 4.0)
 deadline_s = 16200   # 8 Nov 2026: stopped at 10,800 s (row 2308, beside the JDO capture landing 4,854 files); 7,779 s alone on 7 November (row 2203). Before: 71 min on 4 November (22,402 records, 15:56 and 18:14); stopped at 5400 s on 5 November (row 1606, 26,285 records after the 01:00 pull); 29 min alone (3 November 07:57); a 50 min scratch build on 4 November (18,448 records, pdftotext the cost, load average 7-11); 30 min was overrun at 10:02 beside the Papers Past index
 query_timeout_s = 600
 class = "due"

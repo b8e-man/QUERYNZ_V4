@@ -44,6 +44,13 @@ SELECT key, record, seq, kind, case_slug, url, content_type, fetched_at, documen
        outcome, pages, read_from, text_chars, citation, case_numbers, dated, summary, model, model_reader, loaded_at
   FROM courts.documents;
 
+-- what each document's text cites and states by its shape (textitems.py; Arthur, 4 December 2026): cases and law
+-- reports cited, Acts and sections named, dollar amounts with their sense, dates; no name, so the view is whole
+CREATE OR REPLACE VIEW pub.court_text_items AS
+SELECT key, document, kind, value, normal, detail, ordered, times, page, place, read_from, reader, profile,
+       profile_version, loaded_at
+  FROM courts.text_items;
+
 -- Arthur, 3 November 2026 (ruling 1): a company's NZBN or company number a court document prints is not personal
 -- information, so the links lane may confirm a party to the company it names. Published for the links lane alone and
 -- narrow: the document, the kind, the value and the page, those two kinds only, nothing else of the private table.

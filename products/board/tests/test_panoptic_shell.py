@@ -280,9 +280,9 @@ def test_an_ordered_domain_keeps_its_own_section_and_story_order():
 
 
 def test_a_story_with_a_row_opens_the_inspector_beside_the_page_and_keeps_its_document_in_the_by_line(monkeypatch):
-    from products.board import dossier
-    monkeypatch.setattr(dossier, "gather", lambda conn, d, *a, **k: {"asked": d})
-    monkeypatch.setattr(dossier, "pane", lambda x, *a, **k: f'<section class="dossier">held data of {x["asked"]}</section>')
+    from products.board.panoptic import record
+    from products.board.panoptic.domain import Inspection
+    monkeypatch.setattr(record, "inspect", lambda conn, ref, open_href: Inspection(title=f"held data of {ref}"))
     html = panoptic.render(None, "/panoptic/courts", {}, today=TODAY)
     assert '<a class="go" href="/panoptic/courts?open=court_judgments%3Ac-key"><h3>Newest of all</h3>' in html
     assert 'href="/doc/' + "c" * 64 + '"' in html, "the document stays in the by-line"
@@ -309,6 +309,7 @@ def test_a_domain_inspection_is_drawn_as_the_document_not_the_dossier(monkeypatc
     pane = html[html.index('<aside class="pp-insp">'):]
     assert seen == ["court_judgments:c-key"]
     assert "<h2>A v &lt;B&gt;</h2>" in pane and '<h3>Named in the judgment: counsel <span class="n">1</span></h3>' in pane
-    assert 'href="/?q=Cara&amp;d=court_people%3Ax">Cara</a>' in pane and "for &lt;A&gt;" in pane
+    assert 'href="/panoptic/courts?open=court_people%3Ax">Cara</a>' in pane and "for &lt;A&gt;" in pane, \
+        "a named row opens in the inspector, not on the board"
     assert "<h3>Not extracted yet</h3><p class=\"note\">none</p>" in pane
     assert "open on the board, with its graph" in pane

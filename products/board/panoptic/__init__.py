@@ -17,6 +17,7 @@ from __future__ import annotations
 import datetime as dt
 import importlib
 import urllib.parse
+from typing import Callable
 
 from products.board import panes
 from products.board.panes import esc
@@ -255,42 +256,58 @@ def card(d: Domain, s: Story, f: dict, cls: str = "", name_href=None) -> str:
                       pic_site=s.source_label)
 
 
+#: refs a domain's own inspector reads that are not a catalogued view's row (news: an article by its url key)
+OWN_REFS = ("news_read",)
+
+
 def opened(qs: dict) -> str:
-    """The row the inspector opens (`open=view:key`), or "" for none or an address that is not a catalogued row."""
+    """The row the inspector opens (`open=view:key`), or "" for none or an address that is not a catalogued row (or
+    one of OWN_REFS)."""
     from products.board import dossier
-    got = dossier.parse(((qs.get("open") or [""])[0] or "").strip()[:300])
+    raw = ((qs.get("open") or [""])[0] or "").strip()[:300]
+    view, _, key = raw.partition(":")
+    if view in OWN_REFS and key:
+        return raw
+    got = dossier.parse(raw)
     return got if got and not got.startswith(dossier.ENTITY) else ""
 
 
 def inspector(d: Domain, conn, ref: str, f: dict) -> str:
-    """The pane beside the page for one story: the domain's Inspection of it (the document's own contents), else the
-    board's dossier of the row; a close, and the row opened on the board with its graph, always."""
-    from products.board import dossier
+    """The pane beside the page for one record or document (Arthur, 4 December 2026: "an inspector ... that has all
+    the data we have about the record/document"): the domain's own Inspection where it reads that row (a court
+    judgment's contents by role), else the row whole (record.inspect); every row it names opens here too. A close,
+    and the row opened on the board with its graph, always."""
+    from products.board.panoptic import record
     close = f'<a class="close" href="{esc(href(d.key, f))}" title="close">×</a>'
-    board = f'<a href="{esc(panes.dossier_href(ref))}">open on the board, with its graph</a>'
+    board = ("" if ref.partition(":")[0] in OWN_REFS
+             else f'<a href="{esc(panes.dossier_href(ref))}">open on the board, with its graph</a>')
     try:
-        if d.inspect is not None:
-            body = inspection(conn, d.inspect(conn, ref), board)
-        else:
-            from products.board import server         # loaded by now: the board serves this page
-            body = f'<p class="doc">{board}</p>' + dossier.pane(dossier.gather(conn, ref, server.report_url()))
+        x = d.inspect(conn, ref) if d.inspect is not None else None
+        if x is None:
+            x = record.inspect(conn, ref, lambda r: href(d.key, f, open=r))
+        body = inspection(conn, x, board, lambda r: href(d.key, f, open=r))
     except Exception as e:                      # an inspector that cannot be read is said, never a blank pane
         body = f'<p class="po-why">the inspector could not be read: {esc(error_line(e))}</p>'
     return f'<aside class="pp-insp">{close}{body}</aside>'
 
 
-def inspection(conn, x, board: str) -> str:
-    """An Inspection as the pane: title, date, links, then each section's lines; a line's ref opens its row."""
+def inspection(conn, x, board: str, open_href: Callable = None) -> str:
+    """An Inspection as the pane: title, date, links, then each section's lines; a line's ref opens its row in this
+    inspector (`open_href(view:key)`) where the board can place it, else on the board."""
     to = linker(conn)
+
+    def opens(ln) -> str:
+        c = centre_of(conn, ln.ref) if open_href is not None else ""
+        return open_href(c) if c and ":" in c and not c.startswith("entity:") else to(Name(ln.text, "", ln.ref))
     links = " · ".join([f'<a href="{esc(h)}" target="_blank" rel="noopener noreferrer">{esc(t)}</a>' for t, h in x.links
-                        if h] + [board])
+                        if h] + ([board] if board else []))
     out = [f'<h2>{esc(x.title)}</h2>', f'<p class="meta">{esc(x.when)}</p>' if x.when else "", f'<p class="doc">{links}</p>']
     if x.why:
         out.append(f'<p class="po-why">{esc(x.why)}</p>')
     for heading, lines in x.sections:
         items = []
         for ln in lines:
-            where = ln.href or (to(Name(ln.text, "", ln.ref)) if ln.ref else "")
+            where = ln.href or (opens(ln) if ln.ref else "")
             text = f'<a href="{esc(where)}">{esc(ln.text)}</a>' if where else esc(ln.text)
             items.append(f'<li>{text}' + (f' <span class="note">{esc(ln.note)}</span>' if ln.note else "") + "</li>")
         out.append(f'<h3>{esc(heading)} <span class="n">{len(lines)}</span></h3><ul>{"".join(items)}</ul>' if items

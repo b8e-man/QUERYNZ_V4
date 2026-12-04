@@ -16,13 +16,13 @@ column lists (`load.COLUMNS` and the rest). `support/profiles/align.py` holds th
 """
 from support import profiles as pr
 from support.profiles import align
-from registers.courts import caption, identifiers, model_read
+from registers.courts import caption, identifiers, model_read, textitems
 from registers.courts import load as L
 from registers.courts import read as R
 
 #: every profile the lane reads: the text reader's and the page reader's
 SLUGS = tuple(sorted(R.TEXT_READ_SLUGS | {R.SCANNED}))
-TABLES = {**dict(L.COLUMNS), "paragraphs": L.PARAGRAPH_COLUMNS, "set_aside": L.SET_ASIDE_COLUMNS,
+TABLES = {**dict(L.COLUMNS), "paragraphs": L.PARAGRAPH_COLUMNS, "set_aside": L.SET_ASIDE_COLUMNS, "text_items": textitems.COLUMNS,
           f"{L.PRIVATE}.withheld_names": L.WITHHELD_COLUMNS, f"{L.PRIVATE}.identifiers": identifiers.COLUMNS}
 #: the lane's own housekeeping: what a row says about the record, the reading or its place, never a field of the document
 HOUSEKEEPING = frozenset({
@@ -35,6 +35,7 @@ HOUSEKEEPING = frozenset({
     "set_aside.item", "set_aside.stage", "set_aside.reason", f"{L.PRIVATE}.identifiers.person",
     f"{L.PRIVATE}.withheld_names.held_in", f"{L.PRIVATE}.withheld_names.citation"})
 PAGE_TEXT = "page_text"
+TEXT_ITEMS = "text_items"
 
 
 def produces(slug: str) -> dict:
@@ -52,6 +53,7 @@ def produces(slug: str) -> dict:
     out.update({f: ("model", None) for f in model_read.FIELDS})
     out["details"] = ("model", tuple(model_read.DETAIL_KINDS))      # ruling 142: each person's details, private
     out["identifiers"] = ("pattern", tuple(identifiers.SHAPE_KINDS))
+    out[TEXT_ITEMS] = ("pattern", tuple(textitems.KINDS))    # Arthur, 4 December 2026: what the text cites and states
     return out
 
 
@@ -97,7 +99,7 @@ def extracted(documents: list, profiles: dict = None) -> list:
         for f, (by, _) in produces(slug).items():
             if f not in items or (by == "model" and not doc.get("model")):
                 continue
-            reader, model = readers[by]
+            reader, model = (textitems.READER, None) if f == TEXT_ITEMS else readers[by]
             out.append((sha, slug, f, items[f]["iteration"], reader, model))
         if doc.get("read_from") in ("pixels", "mixed"):
             page = pr.latest((profiles.get(R.SCANNED) or {}).get("extract")).get(PAGE_TEXT)

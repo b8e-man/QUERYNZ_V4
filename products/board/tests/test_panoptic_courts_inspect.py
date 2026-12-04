@@ -44,6 +44,22 @@ CASE = {"key": "case1", "url": "https://courtsofnz.example/acme", "case_name": "
         "date_of_hearing": dt.date(2026, 10, 1), "suppression": None}
 
 
+ITEMS = [
+    {"kind": "amount", "value": "$4,500", "normal": "4500", "detail": "costs", "ordered": True, "times": 2, "page": 9},
+    {"kind": "amount", "value": "$20,000", "normal": "20000", "detail": "damages", "ordered": True, "times": 1, "page": 9},
+    {"kind": "amount", "value": "$100", "normal": "100", "detail": None, "ordered": False, "times": 1, "page": 3},
+    {"kind": "statute", "value": "Holidays Act 2003", "normal": "Holidays Act 2003", "detail": None, "ordered": False, "times": 4, "page": 2},
+    {"kind": "section", "value": "s 4", "normal": "4", "detail": "Holidays Act 2003", "ordered": False, "times": 1, "page": 2},
+    {"kind": "section", "value": "s 9", "normal": "9", "detail": None, "ordered": False, "times": 1, "page": 3},
+    {"kind": "case_cited", "value": "[2026] NZHC 1", "normal": "[2026] NZHC 1", "detail": None, "ordered": False, "times": 12, "page": 1},
+    {"kind": "case_cited", "value": "[2019] NZSC 61", "normal": "[2019] NZSC 61", "detail": None, "ordered": False, "times": 3, "page": 4},
+    {"kind": "case_cited", "value": "[2001] NZCA 9", "normal": "[2001] NZCA 9", "detail": None, "ordered": False, "times": 1, "page": 5},
+    {"kind": "report_cited", "value": "[2005] 3 NZLR 721", "normal": "[2005] 3 NZLR 721", "detail": None, "ordered": False, "times": 1, "page": 5},
+    {"kind": "date", "value": "1 March 2026", "normal": "2026-03-01", "detail": None, "ordered": False, "times": 1, "page": 2},
+    {"kind": "date", "value": "9 May 2025", "normal": "2025-05-09", "detail": None, "ordered": False, "times": 1, "page": 2},
+]
+
+
 class Cur:
     def __init__(self, rows):
         self.rows = rows
@@ -52,12 +68,17 @@ class Cur:
     def __iter__(self):
         return iter([tuple(r.values()) for r in self.rows])
 
+    def fetchone(self):
+        return tuple(self.rows[0].values()) if self.rows else None
+
 
 class Conn:
     def __init__(self, j=None, doc=DOC, people=PEOPLE, links=()):
         self.j, self.doc, self.people, self.links = j or judgment(), doc, people, list(links)
 
     def execute(self, sql, params=()):
+        if "from information_schema.tables" in sql:
+            return Cur([{"x": 1}])
         if "from pub.court_judgments where key" in sql:
             return Cur([self.j] if params[0] == self.j["key"] else [])
         if "from pub.court_judgment_parties" in sql:
@@ -70,6 +91,10 @@ class Conn:
             return Cur([CASE])
         if "from pub.court_case_links" in sql:
             return Cur([{"label": "Judgment", "section": "Judgments", "href": "https://courtsofnz.example/j.pdf"}])
+        if "from pub.court_text_items" in sql:
+            return Cur(ITEMS)
+        if "from pub.court_judgments where citation = any" in sql:
+            return Cur([{"citation": "[2019] NZSC 61", "key": "sc61"}])
         if "from pub.links" in sql:
             want = set(params[0])
             return Cur([{"r": r, "n": 2} for r in self.links if r in want])
@@ -123,3 +148,20 @@ def test_an_unknown_key_says_so_and_an_unread_document_says_not_read(monkeypatch
     assert "no judgment with this key" in courts.inspect(Conn(), "court_judgments:nope").why
     s = sections(courts.inspect(Conn(people=[]), "court_judgments:j1"))
     assert "not read yet" in s["Named in the judgment"][0].text
+
+
+def test_what_the_judgment_cites_and_states_shows_money_first_and_opens_a_cited_judgment_held(monkeypatch):
+    monkeypatch.setattr(courts, "_documents", lambda conn, shas: {})
+    s = sections(courts.inspect(Conn(), "court_judgments:j1"))
+    money = [(l.text, l.note) for l in s["Amounts"]]
+    assert money[0] == ("$20,000", "ordered or awarded · damages · p. 9") and money[1][0] == "$4,500"
+    assert money[2] == ("$100", "sense not stated · p. 3")
+    acts = [(l.text, l.note) for l in s["Acts and sections"]]
+    assert acts[0] == ("Holidays Act 2003", "s 4 · 4 mentions")
+    assert acts[1] == ("sections, the Act not named in the sentence", "s 9")
+    cases = {l.text: (l.note, l.ref) for l in s["Cases cited"]}
+    assert "[2026] NZHC 1" not in cases, "the judgment's own citation is left out"
+    assert cases["[2019] NZSC 61"] == ("3 times", "court_judgments:sc61")
+    assert cases["[2001] NZCA 9"] == ("not held", "")
+    assert [l.text for l in s["Law reports cited"]] == ["[2005] 3 NZLR 721"]
+    assert s["Dates stated"][0].text == "2 dates, 2025-05-09 to 2026-03-01"

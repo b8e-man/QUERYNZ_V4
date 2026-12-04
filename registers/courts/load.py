@@ -21,14 +21,14 @@ import sys
 import time
 
 from support import jobrun
-from registers.courts import capture, identifiers, read
+from registers.courts import capture, identifiers, read, textitems
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCHEMA = "courts"
 PRIVATE = "courts_private"
 JOB = "qv4-courts-load"
 #: the reading's tables, rebuilt at every load
-TABLES = ("documents", "cases", "case_links", "judgments", "judgment_parties", "paragraphs", "people", "set_aside")
+TABLES = ("documents", "cases", "case_links", "judgments", "judgment_parties", "paragraphs", "people", "set_aside", "text_items")
 PRIVATE_TABLES = ("withheld_names", "identifiers")
 #: the lane's record, never wiped
 RECORDS = ("suppression_orders",)
@@ -130,6 +130,8 @@ def build(conn, schema: str, entries: list, caught: list, ledger: list, shared: 
     _copy(conn, table(schema, "paragraphs", shared), PARAGRAPH_COLUMNS, res.paragraphs)
     _copy(conn, table(private_of(schema), "withheld_names", shared), WITHHELD_COLUMNS,
           (tuple(w.get(c) for c in WITHHELD_COLUMNS) for w in res.withheld))
+    _copy(conn, table(schema, "text_items", shared), textitems.COLUMNS,
+          res.text_items)                                  # tuples in COLUMNS' order (textitems.rows)
     _copy(conn, table(private_of(schema), "identifiers", shared), identifiers.COLUMNS,
           (tuple(r.get(c) for c in identifiers.COLUMNS) for r in res.identifiers))
     # what each document has had extracted, by profile and field (docs.extractions, a ledger: never wiped), in the

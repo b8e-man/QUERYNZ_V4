@@ -291,7 +291,7 @@ def stories(conn, since, until, f: dict, limit: int) -> list:
         else:
             link, label = "", "no Gazette address held"
         out.append(Story(
-            key=n["notice"], on=n["published_on"], headline=clean(head, 200), blurb=first + ("\n" + line if line else ""),
+            key=n["notice"], on=n["published_on"], inspect=f"gazette_notices:{n['key']}", headline=clean(head, 200), blurb=first + ("\n" + line if line else ""),
             section=heading(n.get("family")), names=tuple(names[:8]), source=link, source_label=label,
             connections=sum(counts.get(r, 0) for r in refs_of[n["notice"]]),
             tags=(("kind", n.get("family") or ""),) if n.get("family") else ()))

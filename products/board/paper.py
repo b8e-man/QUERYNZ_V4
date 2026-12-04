@@ -268,7 +268,8 @@ def to_story(r: dict) -> Story:
     return Story(key=r["url_key"], on=when.date() if when else dt.date.min, headline=r["title"],
                  blurb=blurb(r.get("opening") or "", r["title"]), section=d,
                  names=tuple(Name(n) for n in (r.get("names") or [])[:8]), source=r["url"], source_label=r["host"],
-                 picture=PICTURE + "?" + urllib.parse.urlencode({"k": r["url_key"]}), tags=tags)
+                 picture=PICTURE + "?" + urllib.parse.urlencode({"k": r["url_key"]}), tags=tags,
+                 inspect=f"news_read:{r['url_key']}")
 
 
 def by_line(r: dict) -> str:

@@ -511,6 +511,7 @@ NOT_READ = {
     "court_case_statutes": "the OpenLaw lane's, dropped on 3 November 2026 (ruling 137): defined, never loaded",
     "court_company_numbers": "a company number a judgment prints: read by the links lane, which joins the company",
     "court_documents": "the judgment documents themselves; their parties are in court_judgment_parties",
+    "court_text_items": "what a judgment's text cites and states (cases, Acts, sections, amounts, dates): no person or body",
     "elections": "an election: an event with no party to it",
     "electorates": "an electorate: a place",
     "entities": "the links lane's entities, read through the walk's groups",

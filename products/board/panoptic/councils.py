@@ -190,7 +190,7 @@ def stories(conn, since: dt.date, until: dt.date, f: dict, limit: int) -> list:
             source, label = "", "not held"
         n = sum(counts.get(f"{REGISTER}:{x['key']}", 0) for x in a + d)
         tags = (("council", m["council"]), ("paper", "minutes" if minutes else "agenda")) + ((("kind", kind),) if kind else ()) + ((("declarations", "1"),) if d else ())
-        out.append(Story(key=f"{REGISTER}:{m['key']}", on=m["meeting_date"], headline=headline, blurb=blurb,
+        out.append(Story(key=f"{REGISTER}:{m['key']}", on=m["meeting_date"], inspect=f"council_meetings:{m['key']}", headline=headline, blurb=blurb,
                          section="Minutes" if minutes else "Agendas", names=tuple(Name(p, "person") for p in people[:8]),
                          source=source, source_label=label, connections=n, tags=tags))
     out.sort(key=lambda s: (s.on, s.connections, bool(dict(s.tags).get("declarations"))), reverse=True)

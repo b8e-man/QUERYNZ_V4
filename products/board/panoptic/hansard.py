@@ -208,7 +208,7 @@ def debates(conn, since: dt.date, until: dt.date, f: dict) -> list:
         else:
             source, label = "", "not held"
         story = Story(
-            key=f"hansard:{s['key']}", on=s["sitting_on"],
+            key=f"hansard:{s['key']}", on=s["sitting_on"], inspect=f"hansard_sections:{s['key']}",
             headline=headline_of(k, s["proceeding"], s["subject"], s["bill_title"],
                                  speaker_name(people[0]["as_read"]) if people else ""),
             blurb=blurb, section=day_heading(s["sitting_on"]),
@@ -282,7 +282,7 @@ def written(conn, since: dt.date, until: dt.date, f: dict) -> list:
         else:
             source, label = "", "not held"
         parties = sorted({p["party"] for p in people if p["party"]})
-        story = Story(key=f"parliament:{r['key']}", on=r["question_released_on"], headline=head, blurb=blurb,
+        story = Story(key=f"parliament:{r['key']}", on=r["question_released_on"], inspect=f"parliament_written_questions:{r['key']}", headline=head, blurb=blurb,
                       section=SECTION["written"], names=tuple(names), source=source, source_label=label,
                       tags=(("kind", "written"),) + tuple(("party", p) for p in parties))
         out.append((story, people, 0))

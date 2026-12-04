@@ -6,7 +6,7 @@ import pytest
 
 import support.profiles as pr
 from support.profiles import align
-from registers.courts import caption, check, extracts, identifiers, model_read
+from registers.courts import caption, check, extracts, identifiers, model_read, textitems
 from registers.courts import load as L
 from registers.courts import read as R
 
@@ -85,9 +85,15 @@ def test_every_courts_profile_lists_what_it_extracts_and_keeps_its_reading_versi
         if slug == R.WAI_REPORT:
             assert items["inquiry"]["lands"] == ["documents.inquiry"] and "20 pages" in items["case_numbers"]["ask"]
         assert all(it["iteration"] == 1 and not it["private"] for f, it in items.items()
-                   if f not in mcp | case | kept | later | {"identifiers"}), slug
+                   if f not in mcp | case | kept | later | {"identifiers", "text_items"}), slug
         assert all(items[f]["by"] == "rules" and not items[f]["private"] for f in mcp)
-        assert not any(it["iteration"] > keep + (2 if later else 1) for it in prof["extract"]), slug
+        assert not any(it["iteration"] > keep + (2 if later else 1) for it in prof["extract"] if it["field"] != "text_items"), slug
+        # the text items (Arthur, 4 December 2026): one iteration after everything before, by pattern, published
+        if slug != R.SCANNED:
+            ti = items["text_items"]
+            assert ti["iteration"] == max(it["iteration"] for it in prof["extract"] if it["field"] != "text_items") + 1, slug
+            assert (ti["by"], ti["private"], ti["kinds"]) == ("pattern", False, list(textitems.KINDS)), slug
+            assert all(c.startswith("text_items.") for c in ti["lands"]), slug
 
 
 def test_the_lane_and_its_profiles_are_aligned():
@@ -164,14 +170,16 @@ def test_a_document_records_the_fields_it_had_at_their_iterations():
     got = {(s[:1], p, f, n, m) for s, p, f, n, _, m in rows}
     assert len(rows) == len(got)
     a_fields = {f for s, p, f, n, m in got if s == "a"}
-    assert a_fields == set(caption.FIELDS) | set(model_read.FIELDS) | {"identifiers"}
+    assert a_fields == set(caption.FIELDS) | set(model_read.FIELDS) | {"identifiers", "text_items"}
+    assert any(s[:1] == "a" and f == "text_items" and r == textitems.READER for s, p, f, n, r, m in rows)
     assert ("a", "courts-nzsc-judgment", "identifiers", 4, None) in got and ("a", "courts-nzsc-judgment", "people", 5, "served-model") in got
     assert ("a", "courts-nzsc-judgment", "details", 6, "served-model") in got
     b_fields = {(p, f) for s, p, f, n, m in got if s == "b"}
     assert b_fields == {("courts-media-release", f) for f in R.sheet_fields()} | {("courts-media-release", "identifiers"),
+                                                                                   ("courts-media-release", "text_items"),
                                                                                    (R.SCANNED, "page_text")}
     assert not any(s in ("c", "d") for s, *_ in got)
-    assert extracts.expected("courts-media-release", R.WAIT_TEXT) == set(R.sheet_fields()) | {"identifiers"}
+    assert extracts.expected("courts-media-release", R.WAIT_TEXT) == set(R.sheet_fields()) | {"identifiers", "text_items"}
     assert extracts.expected("courts-media-release", "read") == {f for _, f in b_fields if f != "page_text"} | set(model_read.FIELDS)
 
 

@@ -142,7 +142,7 @@ def director_story(r: dict) -> Story | None:
     if r.get("seen_on") and r["on_"] > r["seen_on"]:
         return None
     company = r.get("company") or "a company the register names"
-    return Story(key=f"director:{r['key']}", on=r["on_"], section=SECTIONS[DIRECTOR],
+    return Story(key=f"director:{r['key']}", on=r["on_"], section=SECTIONS[DIRECTOR],  inspect=f"company_changes:{r['key']}",
                  headline=f"{r['subject']} appointed director of {company}",
                  blurb=f"Appointed {_day(r['on_'])}, as the register states; seen {_day(r.get('seen_on'))}.",
                  names=(Name(r["subject"], "person", f"company_changes:{r['key']}"), _company(company, r.get("entity_key"))),
@@ -155,7 +155,7 @@ def gazette_story(r: dict) -> Story:
           "creditors": "by the creditors"}.get(r.get("appointed_by") or "", "")
     blurb = " ".join(x for x in (f"Liquidators appointed {by}".strip() + (f" on {_day(r['appointed_on'])}" if r.get("appointed_on") else "") + ".",
                                  "A correction of an earlier notice." if r.get("corrigendum") else "") if x)
-    return Story(key=f"gazette:{r['key']}", on=r["on_"], section=SECTIONS[LIQUIDATION],
+    return Story(key=f"gazette:{r['key']}", on=r["on_"], section=SECTIONS[LIQUIDATION], inspect=f"gazette_liquidations:{r['key']}",
                  headline=f"{r['company']} placed in liquidation" + (" (correction)" if r.get("corrigendum") else ""),
                  blurb=blurb, names=(_company(r["company"], r.get("entity_key")),),
                  source=_doc(r.get("document")), source_label=f"Gazette notice {r.get('notice') or ''}".strip(),
@@ -166,7 +166,7 @@ def status_story(r: dict) -> Story:
     company = r.get("company") or "A company the register names"
     after = r.get("after") or ""
     section = LIQUIDATION if "liquidation" in after.lower() else INSOLVENCY
-    return Story(key=f"status:{r['key']}", on=r["on_"], section=SECTIONS[section],
+    return Story(key=f"status:{r['key']}", on=r["on_"], section=SECTIONS[section], inspect=f"company_changes:{r['key']}",
                  headline=f"{company}: {r.get('before') or 'a status'} to {after}",
                  blurb=f"The register's status changed; seen {_day(r['on_'])} (the register states no day for a status).",
                  names=(_company(company, r.get("entity_key")),),
@@ -177,7 +177,7 @@ def status_story(r: dict) -> Story:
 def its_story(r: dict) -> Story | None:
     if r.get("suppressed"):
         return None
-    return Story(key=f"its:{r['key']}", on=r["on_"], section=SECTIONS[INSOLVENCY],
+    return Story(key=f"its:{r['key']}", on=r["on_"], section=SECTIONS[INSOLVENCY], inspect=f"insolvency_companies:{r['key']}",
                  headline=f"{r['company']}: {(r.get('insolvency_type') or 'liquidation').lower()}",
                  blurb=f"On the insolvency register from {_day(r['on_'])}" + (f"; {r['status'].lower()}" if r.get("status") else "") + ".",
                  names=(_company(r["company"], r.get("entity_key")),),
@@ -188,7 +188,7 @@ def its_story(r: dict) -> Story | None:
 def file_story(r: dict) -> Story:
     kind = r.get("insolvency_type") or "an insolvency"
     how = r.get("appointment_type") or ""
-    return Story(key=f"file:{r['key']}", on=r["on_"], section=SECTIONS[INSOLVENCY],
+    return Story(key=f"file:{r['key']}", on=r["on_"], section=SECTIONS[INSOLVENCY], inspect=f"company_insolvencies:{r['key']}",
                  headline=f"{r['company']}: {kind.lower()} from {_day(r['on_'])}",
                  blurb="; ".join(x for x in (how, f"appointed: {r['organisation']}" if r.get("organisation") else "") if x),
                  names=(_company(r["company"], r.get("entity_key")),),

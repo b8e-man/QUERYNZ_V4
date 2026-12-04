@@ -131,7 +131,7 @@ def story(e: dict, att: list[dict]) -> Story:
     withheld = [w for w in (e.get("withheld") or []) if w]
     blurb = " · ".join(x for x in (e.get("portfolio") or "", (e.get("time") or "").strip(), _day(e.get("entry_on")),
                                    ("the release withholds: " + ", ".join(withheld)) if withheld else "") if x)
-    return Story(key=e["key"], on=e["entry_on"], headline=headline, blurb=blurb, section=minister,
+    return Story(key=e["key"], on=e["entry_on"], inspect=f"minister_diary_entries:{e['key']}", headline=headline, blurb=blurb, section=minister,
                  names=(Name(minister, "person"),) + names[:7],
                  source=_doc(e.get("document") or e.get("entry_document"), e.get("page")),
                  source_label=("diary release" + (f", {e['month']}" if e.get("month") else "")

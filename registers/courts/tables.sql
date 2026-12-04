@@ -215,6 +215,29 @@ CREATE TABLE IF NOT EXISTS courts_private.withheld_names (
 -- document, kind and value, at the first page printing it: never published, never exported, never joined by a view.
 -- Gathered whether or not the document is under a suppression (the lever withholds names from the published tables; it
 -- has nothing to withhold here). `person` is the people row's key where a reader tied the detail to a person, else NULL
+-- what a document's text cites and states by its shape, no model (textitems.py; Arthur, 4 December 2026): the cases
+-- and law reports it cites, the Acts and sections it names, its dollar amounts with their sense, the dates it states;
+-- one row per document, kind and value, at the first page printing it, with how many times it prints it. No name.
+CREATE TABLE IF NOT EXISTS courts.text_items (
+    key               text PRIMARY KEY,                -- <document sha256>/item/<n>
+    document          text NOT NULL CHECK (document ~ '^[0-9a-f]{64}$'),
+    kind              text NOT NULL CHECK (kind IN ('case_cited', 'report_cited', 'statute', 'section', 'amount', 'date')),
+    value             text NOT NULL,                   -- as printed, at its first page
+    normal            text NOT NULL,                   -- the citation spaced once, the Act's title, the section, dollars, an ISO date
+    detail            text,                            -- a section's Act where the sentence names it; an amount's sense
+    ordered           boolean NOT NULL DEFAULT false,  -- an amount the words before it order or award
+    times             integer NOT NULL,                -- how many times the document prints it
+    page              integer NOT NULL,
+    place             text NOT NULL,
+    read_from         text NOT NULL,
+    reader            text NOT NULL,
+    profile           text NOT NULL,
+    profile_version   integer NOT NULL,
+    loaded_at         timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS courts_text_items_document ON courts.text_items (document);
+CREATE INDEX IF NOT EXISTS courts_text_items_normal ON courts.text_items (kind, normal);
+
 CREATE TABLE IF NOT EXISTS courts_private.identifiers (
     key               text PRIMARY KEY,                -- <document sha256>/identifier/<n>
     person            text,                            -- people.key, or NULL (a detail found by its shape)

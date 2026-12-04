@@ -258,21 +258,84 @@ def stories(conn, since, until, f: dict, limit: int) -> list:
 ROLES = (("judge", "Judges"), ("party", "Parties named"), ("counsel", "Counsel"), ("witness", "Witnesses"),
          ("company", "Companies"), ("agency", "Agencies and public bodies"), ("other", "Others named"))
 #: what the courts profiles list for a judgment that no reader extracts yet (docs/research/what-each-profile-extracts.md)
-NOT_READ = ("Subjects, quotes, charges and the statutes they fall under, sentences, damages, costs and orders with "
-            "their amounts, each party's result and the cases cited are listed in the courts profiles but are not "
-            "extracted from court documents yet: the text reader reads the people and bodies named, their roles "
-            "and a summary.")
+NOT_READ = ("Subjects, quotes, charges, sentences, and who was awarded what are not extracted from court documents yet: "
+            "the amounts above are found by their shape with the words beside them, not tied to a party. The text "
+            "reader reads the people and bodies named, their roles and a summary.")
+
+
+SENSE_ORDER = ("damages", "compensation", "reparation", "fine", "penalty", "remuneration", "costs", "disbursements",
+               "interest", "debt", "price", "security")
+
+
+def _dollars(normal: str) -> str:
+    n = float(normal)
+    return f"${n:,.2f}".replace(".00", "") if n != int(n) else f"${int(n):,}"
+
+
+def cited_and_stated(conn, sha: str, own: str) -> list:
+    """The text items by shape (pub.court_text_items, textitems.py): the money first (ordered or awarded, then the
+    rest, by sense), the Acts with the sections the text ties to each, the cases cited (each opening the judgment
+    where the lane holds it; the judgment's own citation left out) and the law reports. No model, no name."""
+    if not sha:
+        return []
+    if not db.has_relation(conn, "pub", "court_text_items"):     # published at the courts load after the release
+        return [("What it cites and states", (Line("not read yet: the next load of the courts lane reads it"),))]
+    rows = db.rows(conn, "select kind, value, normal, detail, ordered, times, page from pub.court_text_items "
+                         "where document = %s order by key", (sha,))
+    if not rows:
+        return [("What it cites and states", (Line("not read yet: the next load of the courts lane reads it"),))]
+    by: dict = {}
+    for r in rows:
+        by.setdefault(r["kind"], []).append(r)
+    out = []
+    money = sorted(by.get("amount", []), key=lambda r: (not r["ordered"], SENSE_ORDER.index(r["detail"])
+                                                       if r["detail"] in SENSE_ORDER else len(SENSE_ORDER), -float(r["normal"])))
+    if money:
+        out.append(("Amounts", tuple(Line(_dollars(r["normal"]), " · ".join(x for x in (
+            ("ordered or awarded" if r["ordered"] else ""), r["detail"] or "sense not stated",
+            f"p. {r['page']}" + (f", {r['times']} times" if r["times"] > 1 else "")) if x)) for r in money)))
+    acts = by.get("statute", [])
+    sections: dict = {}
+    for r in by.get("section", []):
+        sections.setdefault(r["detail"], []).append(r["normal"])
+    if acts or sections:
+        lines = [Line(r["normal"], (f"s {', '.join(sections.pop(r['normal']))} · " if r["normal"] in sections else "")
+                      + f"{r['times']} mention{'s' if r['times'] != 1 else ''}") for r in sorted(acts, key=lambda r: -r["times"])]
+        for act, secs in sections.items():
+            lines.append(Line(act or "sections, the Act not named in the sentence", "s " + ", ".join(secs[:30])
+                              + (f" and {len(secs) - 30} more" if len(secs) > 30 else "")))
+        out.append(("Acts and sections", tuple(lines)))
+    cases = [r for r in by.get("case_cited", []) if r["normal"] != own]
+    if cases:
+        held = {r["citation"]: r["key"] for r in db.rows(
+            conn, "select distinct on (citation) citation, key from pub.court_judgments where citation = any(%s) "
+                  "and not names_withheld order by citation, key", ([r["normal"] for r in cases],))}
+        out.append(("Cases cited", tuple(Line(r["normal"], (f"{r['times']} times" if r["times"] > 1 else "")
+                                              + ("" if r["normal"] in held else (" · " if r["times"] > 1 else "") + "not held"),
+                                              ref=f"court_judgments:{held[r['normal']]}" if r["normal"] in held else "")
+                                         for r in sorted(cases, key=lambda r: -r["times"]))))
+    reports = by.get("report_cited", [])
+    if reports:
+        out.append(("Law reports cited", tuple(Line(r["normal"], f"{r['times']} times" if r["times"] > 1 else "")
+                                               for r in sorted(reports, key=lambda r: -r["times"]))))
+    dates = by.get("date", [])
+    if dates:
+        span = sorted(r["normal"] for r in dates)
+        out.append(("Dates stated", (Line(f"{len(dates)} dates, {span[0]} to {span[-1]}"),)))
+    return out
 
 
 def _when(d) -> str:
     return f"{d.day} {d:%B %Y}" if d else ""
 
 
-def inspect(conn, ref: str) -> Inspection:
+def inspect(conn, ref: str) -> Inspection | None:
     """The judgment as a document: what it decided, who it names and in what role (the text reader's people, each
     opening its row), the parties as captioned, the case page, what is not read yet and how it was read. A withheld
     name is "[name suppressed]" and opens nothing (hard limit 16); no identifier is shown (they stay private)."""
-    key = ref.split(":", 1)[1] if ":" in ref else ref
+    view, _, key = ref.partition(":")
+    if view != "court_judgments":
+        return None                             # any other row (a party, a case page) opens whole: record.inspect
     got = db.rows(conn, "select key, citation, court, court_name, case_numbers, judgment_date, judges, heading, outcome, "
                         "paragraphs, suppression, suppression_kinds, names_withheld, case_slug, document, page, source_url, "
                         "read_from, reader, profile, profile_version from pub.court_judgments where key = %s", (key,))
@@ -342,6 +405,7 @@ def inspect(conn, ref: str) -> Inspection:
                   for l in db.rows(conn, "select label, section, href from pub.court_case_links where \"case\" = %s "
                                          "order by position", (case["key"],))]
         sections.append(("The case page", tuple(lines)))
+    sections += cited_and_stated(conn, sha, j.get("citation") or "")
     sections.append(("Not extracted yet", (Line(NOT_READ),)))
     how = [x for x in (doc.get("kind"), f"read from {doc['read_from']}" if doc.get("read_from") else "",
                        f"text reader {doc['model_reader']}, model {doc['model']}" if doc.get("model") else "",
