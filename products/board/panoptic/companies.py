@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import datetime as dt
 
+from products.board.panoptic import gazette as gazette_tab
 from products.board.panoptic.domain import Domain, Filter, Name, Story
 
 DIRECTOR, LIQUIDATION, INSOLVENCY = "director", "liquidation", "insolvency"
@@ -261,4 +262,5 @@ EVENTS = ((DIRECTOR, "New directors"), (LIQUIDATION, "Liquidations"), (INSOLVENC
 
 DOMAIN = Domain(key="companies", label="Companies", date_column=DATE_COLUMN, stories=stories,
                 filters=(Filter("event", "Event", "choice", lambda conn: list(EVENTS)),),
-                limits=LIMITS, sections=tuple(SECTIONS.values()), common=("name", "q"))
+                limits=LIMITS, sections=tuple(SECTIONS.values()), common=("name", "q"),
+                tab_label="Register", tabs=(("gazette", "Gazette", gazette_tab.COMPANY_TAB),))

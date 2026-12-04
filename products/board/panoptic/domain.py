@@ -92,6 +92,10 @@ class Domain:
     lead: bool = True        # False: no lead story; every story sits in its section
     ordered: bool = False    # True: sections, and the stories in each, in the order `stories` returns them (Hansard's
     #                          sitting days, newest first, each day in the House's own order); `sections` then unused
+    tabs: tuple = ()         # (key, label, Domain): tabs under this domain's tile, each its own stories, sections, filters
+    #                          and inspector, on this domain's address with `tab=<key>`; the first tab, unnamed, is this
+    #                          domain itself, labelled `tab_label` (Arthur, 5 December 2026: companies' Gazette tab)
+    tab_label: str = ""
     columns: bool = False    # True: the sections side by side, one column each, every one of `sections` drawn (Arthur,
     #                          4 December 2026: councils as a column of agendas and a column of minutes)
 

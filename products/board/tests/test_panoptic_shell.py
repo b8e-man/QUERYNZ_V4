@@ -313,3 +313,28 @@ def test_a_domain_inspection_is_drawn_as_the_document_not_the_dossier(monkeypatc
         "a named row opens in the inspector, not on the board"
     assert "<h3>Not extracted yet</h3><p class=\"note\">none</p>" in pane
     assert "open on the board, with its graph" in pane
+
+
+def test_a_domain_with_tabs_draws_them_and_a_tab_is_its_own_page_on_the_parents_address(monkeypatch):
+    """Arthur, 5 December 2026: the company notices move to Companies, under a Gazette tab."""
+    def notices(conn, since, until, f, limit):
+        SEEN.append(("tab", dict(f)))
+        return [Story("n1", TODAY, "Liquidator appointed: Acme Limited", section="Insolvency: liquidator appointed",
+                      inspect="gazette_notices:gazette/2026-ln1")]
+    tab = Domain(key="courts", label="Courts · Gazette", date_column="pub.gazette_notices.published_on", stories=notices,
+                 filters=(Filter("kind", "Notice kind", "text"),), limits="Notices only.")
+    parent = dataclasses.replace(COURTS, tab_label="Register", tabs=(("gazette", "Gazette", tab),))
+    monkeypatch.setattr(panoptic, "domains", lambda: ([parent, GAZETTE], {}))
+    plain = panoptic.render(None, "/panoptic/courts", {"since": ["2026-11-01"]}, today=TODAY)
+    assert '<nav class="pp-tabs"><a class="on" href="/panoptic/courts?since=2026-11-01">Register</a>' in plain
+    assert '<a class="" href="/panoptic/courts?since=2026-11-01&amp;tab=gazette">Gazette</a>' in plain
+    assert "Newest of all" in plain and "Liquidator appointed" not in plain
+    html = panoptic.render(None, "/panoptic/courts", {"tab": ["gazette"], "kind": ["receivership"], "court": ["high"]},
+                           today=TODAY)
+    assert '<a class="on" href="/panoptic/courts?tab=gazette">Gazette</a>' in html
+    assert "Liquidator appointed: Acme Limited" in html and "Newest of all" not in html
+    assert ("tab", {"kind": "receivership", "tab": "gazette"}) in SEEN, "the tab's own filters, not the parent's"
+    assert '<input type="hidden" name="tab" value="gazette">' in html and "Known limits: Notices only." in html
+    assert 'href="/panoptic/courts?kind=receivership&amp;tab=gazette&amp;open=gazette_notices%3Agazette%2F2026-ln1"' in html
+    unknown = panoptic.render(None, "/panoptic/courts", {"tab": ["nope"]}, today=TODAY)
+    assert "Newest of all" in unknown, "an unknown tab is the domain itself"

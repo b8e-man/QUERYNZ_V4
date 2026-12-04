@@ -47,6 +47,9 @@ CSS = """
 .po-bar label{display:flex;flex-direction:column;gap:.15rem}
 .po-bar input,.po-bar select{font-size:13px;background:#1c1b18;color:#e8e4da;border:1px solid #5d594f;padding:.2rem .3rem}
 .po-bar a{color:#d9c9a3}
+.pp-tabs{display:flex;gap:.2rem;margin:.4rem 0 .6rem;border-bottom:1px solid #5d594f;font-family:system-ui,sans-serif;font-size:13px}
+.pp-tabs a{padding:.3rem .8rem;color:#d9c9a3;text-decoration:none;border:1px solid transparent;border-bottom:none}
+.pp-tabs a.on{color:#e8e4da;border-color:#5d594f;background:#1c1b18}
 .po-why{font-family:system-ui,sans-serif;color:#e6b3a3}
 .po-limits{font-family:system-ui,sans-serif;font-size:12px;color:#9c968a;border-top:1px solid #5d594f;margin-top:2rem;padding-top:.5rem}
 """
@@ -85,11 +88,33 @@ def commons(d: Domain = None) -> tuple:
     return tuple(x for x in COMMON if d is None or x.key in d.common)
 
 
-def asked(qs: dict, d: Domain = None) -> dict:
+def asked(qs: dict, d: Domain = None, tab: str = "") -> dict:
     """The query string as the filters' values: since, until, the COMMON filters the domain applies and its own;
-    one value each; a key it does not declare is dropped."""
+    one value each; a key it does not declare is dropped. A tab (`tab`, already checked against the parent's tabs)
+    is kept, so every address on its page stays on it."""
     keys = ["since", "until"] + [x.key for x in commons(d)] + ([x.key for x in d.filters] if d else [])
-    return {k: v for k in keys if (v := ((qs.get(k) or [""])[0] or "").strip()[:200])}
+    out = {k: v for k in keys if (v := ((qs.get(k) or [""])[0] or "").strip()[:200])}
+    return {**out, "tab": tab} if tab else out
+
+
+def tab_of(d: Domain, qs: dict) -> tuple:
+    """(the tab's key or "", the Domain that tab draws): an unknown tab is the domain itself."""
+    want = ((qs.get("tab") or [""])[0] or "").strip()
+    for key, _, sub in d.tabs:
+        if key == want:
+            return key, sub
+    return "", d
+
+
+def tabs_nav(d: Domain, on: str, f: dict) -> str:
+    """The tabs under a domain's tile, the window and the shared filters kept; none for a domain without tabs."""
+    if not d.tabs:
+        return ""
+    keep = {k: v for k, v in f.items() if k in ("since", "until", "name", "q", "place")}
+    items = [("", d.tab_label or d.label)] + [(k, label) for k, label, _ in d.tabs]
+    return '<nav class="pp-tabs">' + "".join(
+        f'<a class="{"on" if k == on else ""}" href="{esc(href(d.key, {**keep, **({"tab": k} if k else {})}))}">{esc(label)}</a>'
+        for k, label in items) + "</nav>"
 
 
 def href(key: str, f: dict = None, **more) -> str:
@@ -241,7 +266,9 @@ def bar(d: Domain, conn, f: dict, today: dt.date = None, shown: tuple = None) ->
         else:
             typ = "date" if x.kind == "date" else "text"
             out.append(f'<label>{esc(x.label)}<input type="{typ}" name="{esc(x.key)}" value="{esc(v)}" size="16"></label>')
-    out.append(f'<button>show</button> <a href="{esc(href(d.key))}">clear</a></form>')
+    if f.get("tab"):
+        out.append(f'<input type="hidden" name="tab" value="{esc(f["tab"])}">')
+    out.append(f'<button>show</button> <a href="{esc(href(d.key, {"tab": f["tab"]} if f.get("tab") else None))}">clear</a></form>')
     return "".join(out)
 
 
@@ -338,7 +365,7 @@ def domain_page(d: Domain, conn, f: dict, today: dt.date = None, open_ref: str =
                 front.columns(groups) if d.columns else front.sections(groups))
         except Exception as e:                  # a story off the contract (no date, say) is the domain's line too
             body = f'<p class="po-why">{esc(d.label)} could not be set: {esc(error_line(e))}</p>'
-    say = [f"{k} {v}" for k, v in f.items() if k not in ("since", "until")]
+    say = [f"{k} {v}" for k, v in f.items() if k not in ("since", "until", "tab")]
     line = (f"{since:%-d %b} to {until:%-d %b %Y}", f"{len(stories)}{'+' if len(stories) >= LIMIT else ''} "
             f"{'story' if len(stories) == 1 else 'stories'}" + (f" · {'; '.join(say)}" if say else ""), "QueryNZ")
     limits = (f'<p class="po-limits">Known limits: {esc(d.limits or "none recorded")} '
@@ -377,7 +404,9 @@ def render(conn, path: str, qs: dict, today: dt.date = None) -> str:
     elif d is None:
         inner = row(ds) + f'<p class="po-why">no domain called {esc(key)} yet</p>'
     else:
-        inner = row(ds, d.key) + domain_page(d, conn, asked(qs, d), today, opened(qs))
+        tab, shown = tab_of(d, qs)
+        f = asked(qs, shown, tab)
+        inner = row(ds, d.key) + tabs_nav(d, tab, f) + domain_page(shown, conn, f, today, opened(qs))
     if broken:
         inner += "".join(f'<p class="po-why">the {esc(k)} domain could not be loaded: {esc(v)}</p>' for k, v in broken.items())
     script = f'<script src="{esc(assets.url("paper.js"))}" defer></script>'

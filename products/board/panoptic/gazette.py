@@ -84,8 +84,20 @@ NAME_TESTS = (
 )
 
 
-def query(since, until, f: dict, limit: int) -> tuple[str, list]:
+#: the notices about companies (Arthur, 5 December 2026: "move company relevant notices out of 'gazette' and put them
+#: in 'companies' but lets give them a gazette tab"): every insolvency notice, the companies' other notices, an overseas
+#: company ceasing, and a prohibition from managing companies, whatever family the Gazette filed it under
+COMPANY_FAMILIES = ("companies: other", "overseas company")
+COMPANY = ("(coalesce(n.family, '') like 'insolvency:%%' or coalesce(n.family, '') = any(%s)"
+           " or coalesce(n.format, '') = 'gazette-director-prohibition')")
+#: the scopes a query takes: the Gazette page (every notice but the companies'), the Companies page's Gazette tab
+REST, COMPANIES = "rest", "companies"
+
+
+def query(since, until, f: dict, limit: int, scope: str = REST) -> tuple[str, list]:
     where, params = ["n.published_on between %s and %s"], [since, until]
+    where.append(COMPANY if scope == COMPANIES else f"not {COMPANY}")
+    params.append(list(COMPANY_FAMILIES))
     kind = (f.get("kind") or "").strip()
     if kind:
         where.append("n.family = %s")
@@ -269,9 +281,9 @@ def shown_rows(view: str, rows: list) -> list:
     return rows
 
 
-def stories(conn, since, until, f: dict, limit: int) -> list:
+def stories(conn, since, until, f: dict, limit: int, scope: str = REST) -> list:
     f = f or {}
-    sql, params = query(since, until, f, limit)
+    sql, params = query(since, until, f, limit, scope)
     notices = db.rows(conn, sql, params)
     if not notices:
         return []
@@ -298,14 +310,16 @@ def stories(conn, since, until, f: dict, limit: int) -> list:
     return out
 
 
-def kind_choices(conn) -> list:
-    """The notice kinds the Gazette has used in the last two years, most used first."""
+def kind_choices(conn, scope: str = REST) -> list:
+    """The notice kinds the Gazette has used in the last two years in this scope, most used first."""
+    test = COMPANY if scope == COMPANIES else f"not {COMPANY}"
     try:
-        got = db.rows(conn, "select family, count(*) as n from pub.gazette_notices"
-                            " where published_on >= current_date - 730 and family is not null group by 1 order by 2 desc, 1")
+        got = db.rows(conn, "select n.family, count(*) as n from pub.gazette_notices n"
+                            " where n.published_on >= current_date - 730 and n.family is not null and " + test
+                            + " group by 1 order by 2 desc, 1", (list(COMPANY_FAMILIES),))
         return [(g["family"], heading(g["family"])) for g in got]
     except Exception:  # noqa: BLE001 — the filter falls back to the measured kinds
-        return [(s, heading(s)) for s in SECTIONS]
+        return [(x, heading(x)) for x in SECTIONS if (x.startswith("insolvency:") or x in COMPANY_FAMILIES) == (scope == COMPANIES)]
 
 
 LIMITS = ("Placed by the Gazette's publication date (published_on). The estate copies the Gazette through DigitalNZ, "
@@ -320,4 +334,17 @@ LIMITS = ("Placed by the Gazette's publication date (published_on). The estate c
 DOMAIN = Domain(
     key="gazette", label="Gazette", date_column="pub.gazette_notices.published_on", stories=stories,
     filters=(Filter("kind", "Notice kind", "choice", kind_choices),),
-    limits=LIMITS, sections=tuple(heading(s) for s in SECTIONS))
+    limits=LIMITS + " The notices about companies (insolvency, the companies' other notices, overseas companies, "
+                    "prohibitions from managing companies) are on the Companies page, under its Gazette tab.",
+    sections=tuple(heading(s) for s in SECTIONS if not (s.startswith("insolvency:") or s in COMPANY_FAMILIES)))
+
+#: the Companies page's Gazette tab: the same notices, stories and inspector, the company notices only
+COMPANY_TAB = Domain(
+    key="companies", label="Companies · Gazette", date_column="pub.gazette_notices.published_on",
+    stories=lambda conn, since, until, f, limit: stories(conn, since, until, f, limit, COMPANIES),
+    filters=(Filter("kind", "Notice kind", "choice", lambda conn: kind_choices(conn, COMPANIES)),),
+    limits=("Every Gazette notice about a company: liquidator appointments, winding-up applications, receiverships, "
+            "administrations, notices to creditors, removals, restorations, amalgamations, register rectifications, "
+            "overseas companies ceasing, and prohibitions from managing companies. ") + LIMITS,
+    sections=tuple(heading(s) for s in SECTIONS if s.startswith("insolvency:") or s in COMPANY_FAMILIES)
+    + (heading("general"), heading("government")))
