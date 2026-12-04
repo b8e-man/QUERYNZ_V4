@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panoptic design study</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=Inter:wght@400;500;600&family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Public+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* ── the study page's own chrome (neutral) ── */
+:root { --s-bg:#f4f3ef; --s-ink:#1d1d1b; --s-mute:#6b6a66; --s-line:#d9d7d0; --s-card:#fff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --s-bg:#141413; --s-ink:#ecebe6; --s-mute:#9a9891; --s-line:#2e2d2a; --s-card:#1c1c1a; } }
+:root[data-theme="dark"] { --s-bg:#141413; --s-ink:#ecebe6; --s-mute:#9a9891; --s-line:#2e2d2a; --s-card:#1c1c1a; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--s-bg); color:var(--s-ink); font:15px/1.55 Inter, system-ui, sans-serif; }
+.study { max-width:1180px; margin:0 auto; padding:32px 16px 80px; }
+.study h1 { font:600 28px/1.2 Inter, sans-serif; margin:0 0 4px; letter-spacing:-.01em; }
+.study h2 { font:600 19px/1.3 Inter, sans-serif; margin:56px 0 6px; letter-spacing:-.005em; }
+.study > p, .study li { color:var(--s-mute); max-width:760px; }
+.study ol, .study ul { padding-left:20px; }
+.study li { margin:4px 0; }
+.study li b { color:var(--s-ink); font-weight:600; }
+.controls { display:flex; flex-wrap:wrap; gap:18px; margin:16px 0 14px; align-items:center; }
+.controls .grp { display:flex; gap:4px; align-items:center; flex-wrap:wrap; }
+.controls .lbl { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--s-mute); margin-right:6px; }
+.controls button { font:500 13px Inter, sans-serif; padding:6px 11px; border:1px solid var(--s-line); background:var(--s-card); color:var(--s-ink); border-radius:6px; cursor:pointer; }
+.controls button[aria-pressed="true"] { background:var(--s-ink); color:var(--s-bg); border-color:var(--s-ink); }
+.note { font-size:13px; color:var(--s-mute); }
+
+/* ── the sample: every colour and font is a token the switches set ── */
+.pp { --bg:#f6f2ea; --paper:#fffdf8; --ink:#1a1814; --mute:#6d665b; --line:#e3dccd; --accent:#8c2f1c; --chip:#efe8da;
+      --d-courts:#5b4a8a; --d-hansard:#2f6b4f; --d-councils:#a05a12; --d-diaries:#8c2f1c; --d-gazette:#55606e; --d-companies:#1f5f8b; --d-news:#7a3d6b;
+      --head:"Source Serif 4", Georgia, serif; --body:Inter, system-ui, sans-serif; --data:"IBM Plex Mono", ui-monospace, monospace;
+      background:var(--bg); color:var(--ink); font-family:var(--body); border:1px solid var(--s-line); border-radius:10px; overflow:hidden; }
+.pp[data-pal="night"] { --bg:#11151b; --paper:#171c24; --ink:#e7e9ee; --mute:#8d96a5; --line:#262d39; --accent:#e0a84a; --chip:#1f2631;
+      --d-courts:#a594e0; --d-hansard:#6cc49a; --d-councils:#e7a15a; --d-diaries:#e0a84a; --d-gazette:#9aa6b6; --d-companies:#6fb2e6; --d-news:#d98ac2; }
+.pp[data-pal="civic"] { --bg:#eef1f4; --paper:#ffffff; --ink:#15202b; --mute:#5b6876; --line:#d8dee5; --accent:#0f6e6e; --chip:#e6ecf1;
+      --d-courts:#6246a8; --d-hansard:#1d7a52; --d-councils:#b4570b; --d-diaries:#b3261e; --d-gazette:#4a5868; --d-companies:#1565c0; --d-news:#8e3b86; }
+.pp[data-type="fraunces"] { --head:Fraunces, Georgia, serif; --body:"Public Sans", system-ui, sans-serif; }
+.pp[data-type="newsreader"] { --head:Newsreader, Georgia, serif; --body:"IBM Plex Sans", system-ui, sans-serif; }
+
+.pp-top { display:flex; align-items:center; gap:22px; padding:12px 22px; border-bottom:1px solid var(--line); background:var(--paper); flex-wrap:wrap; }
+.pp-top .mark { font:700 20px var(--head); letter-spacing:-.01em; }
+.pp-top nav { display:flex; gap:2px; flex-wrap:wrap; }
+.pp-top nav a { font:500 13px var(--body); color:var(--mute); text-decoration:none; padding:6px 10px; border-radius:6px; display:flex; gap:6px; align-items:center; }
+.pp-top nav a .dot { width:7px; height:7px; border-radius:50%; }
+.pp-top nav a.on { color:var(--ink); background:var(--chip); }
+.pp-top .when { margin-left:auto; font:500 12px var(--data); color:var(--mute); }
+.pp-top .ask { font:500 13px var(--body); border:1px solid var(--line); border-radius:6px; padding:5px 10px; color:var(--ink); }
+
+.pp-body { padding:22px; display:grid; grid-template-columns: 1.55fr 1fr; gap:22px; }
+@media (max-width:860px) { .pp-body { grid-template-columns:1fr; } }
+.lead { background:var(--paper); border:1px solid var(--line); border-radius:10px; padding:20px 22px; border-top:3px solid var(--d-companies); }
+.kicker { font:600 11px var(--body); text-transform:uppercase; letter-spacing:.08em; display:flex; gap:8px; align-items:center; }
+.kicker .dot { width:8px; height:8px; border-radius:50%; }
+.lead h3 { font:700 30px/1.15 var(--head); margin:10px 0 8px; letter-spacing:-.015em; }
+.lead p { margin:0 0 12px; color:var(--mute); font-size:15px; }
+.meta { font:12px var(--data); color:var(--mute); display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+.meta a { color:var(--accent); text-decoration:none; border-bottom:1px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+.chips { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
+.chip { font:500 12px var(--body); background:var(--chip); padding:3px 9px; border-radius:999px; color:var(--ink); }
+.chip.org::before { content:"◆ "; color:var(--mute); font-size:9px; }
+.chip.per::before { content:"● "; color:var(--mute); font-size:9px; }
+
+.col h4 { font:600 11px var(--body); text-transform:uppercase; letter-spacing:.08em; margin:0 0 8px; color:var(--mute); display:flex; gap:8px; align-items:center; }
+.col h4 .dot { width:8px; height:8px; border-radius:50%; }
+.col h4 .more { margin-left:auto; color:var(--accent); text-transform:none; letter-spacing:0; font-weight:500; font-size:12px; }
+.item { padding:10px 0; border-top:1px solid var(--line); }
+.item .t { font:600 17px/1.3 var(--head); }
+.item .s { font-size:13px; color:var(--mute); margin-top:2px; }
+.item .meta { margin-top:4px; font-size:11px; }
+.grouped { font-size:13px; color:var(--mute); padding:8px 0; border-top:1px solid var(--line); }
+.grouped b { color:var(--ink); font-weight:600; }
+
+.domains { grid-column:1 / -1; display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:16px; }
+.dcard { background:var(--paper); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+.spark { display:flex; gap:2px; align-items:flex-end; height:22px; margin:6px 0 2px; }
+.spark i { display:block; width:9px; border-radius:2px 2px 0 0; opacity:.85; }
+
+/* ── wireframes ── */
+.wires { display:grid; grid-template-columns:repeat(auto-fill, minmax(340px, 1fr)); gap:18px; margin-top:14px; }
+.wf { background:var(--s-card); border:1px solid var(--s-line); border-radius:10px; padding:14px; }
+.wf h3 { font:600 14px Inter, sans-serif; margin:0 0 4px; }
+.wf p { font-size:12.5px; color:var(--s-mute); margin:0 0 10px; }
+.wf .frame { border:1.5px solid var(--s-mute); border-radius:6px; padding:8px; display:grid; gap:6px; font:11px "IBM Plex Mono", monospace; color:var(--s-mute); min-height:260px; align-content:start; }
+.wf .b { border:1px dashed var(--s-mute); border-radius:4px; padding:6px 7px; }
+.wf .b.solid { border-style:solid; }
+.wf .b.fill { background:color-mix(in srgb, var(--s-mute) 14%, transparent); }
+.wf .row { display:grid; gap:6px; }
+</style>
+</head>
+<body>
+<div class="study">
+  <h1>Panoptic design study</h1>
+  <p>5 December 2026. Three palettes and three type pairings, shown on the same sample front page using real stories from the boxes. Wireframes of the four main screens follow, then functionality changes. Pick one palette and one type pairing, or mix them. Nothing here is built yet.</p>
+
+  <h2>What is wrong now</h2>
+  <ul>
+    <li><b>No hierarchy.</b> Every story is the same bold serif headline, so a page of 120 company changes reads as one block.</li>
+    <li><b>Register capitals shout.</b> "CWBR LIMITED", "PETER ALLAN WORK and others v IAG NEW ZEALAND LIMITED": the source's casing becomes the design.</li>
+    <li><b>Repeated noise.</b> Each card repeats its source in small capitals ("THE NZBN REGISTER'S ENTITY DETAIL, AS IT ANSWERED") and repeats its names as underlined links under the headline.</li>
+    <li><b>The front page shows nothing.</b> Seven grey boxes with counts; you click before you learn anything.</li>
+    <li><b>Domain buttons take the top of every page,</b> and the chat panel takes 30% of the width on every page.</li>
+    <li><b>One colour.</b> Nothing tells courts from companies at a glance.</li>
+  </ul>
+
+  <h2>Palette and type</h2>
+  <div class="controls">
+    <div class="grp"><span class="lbl">Palette</span>
+      <button data-pal="paper" aria-pressed="true">Newsprint</button>
+      <button data-pal="night" aria-pressed="false">Night desk</button>
+      <button data-pal="civic" aria-pressed="false">Civic</button></div>
+    <div class="grp"><span class="lbl">Type</span>
+      <button data-type="source" aria-pressed="true">Source Serif + Inter</button>
+      <button data-type="fraunces" aria-pressed="false">Fraunces + Public Sans</button>
+      <button data-type="newsreader" aria-pressed="false">Newsreader + Plex Sans</button></div>
+  </div>
+  <p class="note"><b>Newsprint:</b> warm paper, ink, an oxblood accent; reads like a broadsheet. <b>Night desk:</b> the board's current dark theme, cooled and given an amber accent and real contrast. <b>Civic:</b> cool white and slate, closest to a government data portal. Each domain has its own colour in all three, used only for the dot, the kicker and the lead's top rule. Data (dates, citations, counts) is set in IBM Plex Mono in every option.</p>
+
+  <div class="pp" id="pp" data-pal="paper" data-type="source">
+    <div class="pp-top">
+      <span class="mark">Panoptic</span>
+      <nav>
+        <a class="on" href="#">All</a>
+        <a href="#"><span class="dot" style="background:var(--d-courts)"></span>Courts</a>
+        <a href="#"><span class="dot" style="background:var(--d-hansard)"></span>Hansard</a>
+        <a href="#"><span class="dot" style="background:var(--d-councils)"></span>Councils</a>
+        <a href="#"><span class="dot" style="background:var(--d-diaries)"></span>Diaries</a>
+        <a href="#"><span class="dot" style="background:var(--d-gazette)"></span>Gazette</a>
+        <a href="#"><span class="dot" style="background:var(--d-companies)"></span>Companies</a>
+        <a href="#"><span class="dot" style="background:var(--d-news)"></span>News</a>
+      </nav>
+      <span class="when">28 Nov – 5 Dec 2026</span>
+      <span class="ask">Ask ⌘K</span>
+    </div>
+    <div class="pp-body">
+      <div>
+        <div class="lead">
+          <div class="kicker" style="color:var(--d-companies)"><span class="dot" style="background:var(--d-companies)"></span>Companies · Liquidations</div>
+          <h3>Shampoo Plus Limited goes into liquidation</h3>
+          <p>The register's status changed from Registered to In Liquidation. The register gives no date for the change; it was first seen on 3 December.</p>
+          <div class="meta"><span>3 Dec 2026</span><a href="#">NZBN entity detail</a><span>opens in the inspector</span></div>
+          <div class="chips"><span class="chip org">Shampoo Plus Limited</span></div>
+        </div>
+        <div style="height:18px"></div>
+        <div class="col">
+          <h4><span class="dot" style="background:var(--d-courts)"></span>Courts <a class="more" href="#">16 this week →</a></h4>
+          <div class="item"><div class="t">Work and others v IAG New Zealand: appeal dismissed</div>
+            <div class="s">Court of Appeal · Whata, Edwards and Collins JJ</div>
+            <div class="meta"><span>20 Nov</span><a href="#">[2026] NZCA 568</a></div></div>
+          <div class="item"><div class="t">100 Investments Ltd and others v Walker and others</div>
+            <div class="s">High Court · civil · outcome not yet read</div>
+            <div class="meta"><span>16 Nov</span><a href="#">[2026] NZHC 3548</a></div></div>
+        </div>
+      </div>
+      <div>
+        <div class="col">
+          <h4><span class="dot" style="background:var(--d-diaries)"></span>Who gets access <a class="more" href="#">Diaries →</a></h4>
+          <div class="item"><div class="t">Newstalk ZB met 16 ministers</div>
+            <div class="s">49 meetings, June to August</div>
+            <div class="meta"><span>to 31 Aug</span><span>media</span></div></div>
+          <div class="item"><div class="t">Federated Farmers met 4 ministers in 8 days</div>
+            <div class="s">A round: one party working through several ministers</div>
+            <div class="meta"><span>Aug</span><span>industry body</span></div></div>
+        </div>
+        <div style="height:18px"></div>
+        <div class="col">
+          <h4><span class="dot" style="background:var(--d-companies)"></span>Companies <a class="more" href="#">120+ →</a></h4>
+          <div class="grouped"><b>Ryman Healthcare Limited</b>: 2 directors appointed · 1 Dec</div>
+          <div class="grouped"><b>Frankel Consultants Limited</b>: 2 directors appointed · 2 Dec</div>
+          <div class="grouped"><b>More companies</b> appointed directors this week</div>
+        </div>
+        <div style="height:18px"></div>
+        <div class="col">
+          <h4><span class="dot" style="background:var(--d-councils)"></span>Councils <a class="more" href="#">31 →</a></h4>
+          <div class="item"><div class="t">Napier City Council: Risk and Assurance Committee</div>
+            <div class="s">Agenda published; minutes not yet listed</div>
+            <div class="meta"><span>4 Dec</span><a href="#">agenda</a></div></div>
+        </div>
+      </div>
+      <div class="domains">
+        <div class="dcard"><div class="kicker" style="color:var(--d-gazette)"><span class="dot" style="background:var(--d-gazette)"></span>Gazette · 56</div>
+          <div class="spark"><i style="height:30%;background:var(--d-gazette)"></i><i style="height:55%;background:var(--d-gazette)"></i><i style="height:40%;background:var(--d-gazette)"></i><i style="height:90%;background:var(--d-gazette)"></i><i style="height:70%;background:var(--d-gazette)"></i><i style="height:20%;background:var(--d-gazette)"></i><i style="height:10%;background:var(--d-gazette)"></i></div>
+          <div class="item" style="border:0;padding-top:4px"><div class="t" style="font-size:15px">Land declared road: Brougham Street, Addington</div></div></div>
+        <div class="dcard"><div class="kicker" style="color:var(--d-hansard)"><span class="dot" style="background:var(--d-hansard)"></span>Hansard · newest 23 Sep</div>
+          <div class="spark"><i style="height:0%;background:var(--d-hansard)"></i><i style="height:0;background:var(--d-hansard)"></i><i style="height:0;background:var(--d-hansard)"></i><i style="height:0;background:var(--d-hansard)"></i><i style="height:0;background:var(--d-hansard)"></i><i style="height:0;background:var(--d-hansard)"></i><i style="height:0;background:var(--d-hansard)"></i></div>
+          <div class="item" style="border:0;padding-top:4px"><div class="s">Nothing since 23 September: a capture gap, sent to the provider</div></div></div>
+        <div class="dcard"><div class="kicker" style="color:var(--d-news)"><span class="dot" style="background:var(--d-news)"></span>News · 120+</div>
+          <div class="spark"><i style="height:60%;background:var(--d-news)"></i><i style="height:75%;background:var(--d-news)"></i><i style="height:80%;background:var(--d-news)"></i><i style="height:65%;background:var(--d-news)"></i><i style="height:90%;background:var(--d-news)"></i><i style="height:50%;background:var(--d-news)"></i><i style="height:45%;background:var(--d-news)"></i></div>
+          <div class="item" style="border:0;padding-top:4px"><div class="t" style="font-size:15px">NZX 50 climbs as travel and tourism companies rally</div></div></div>
+      </div>
+    </div>
+  </div>
+
+  <h2>Wireframes</h2>
+  <p>Four screens. Dashed boxes are content, solid boxes are controls, shaded boxes are the inspector.</p>
+  <div class="wires">
+    <div class="wf"><h3>1. Front page</h3><p>The top story overall leads. Each domain then shows its best two or three, not a count. Thin domains collapse to a card with a 7-day bar and the reason they are thin.</p>
+      <div class="frame">
+        <div class="b solid">Panoptic · All · Courts · Hansard · … · date range · Ask</div>
+        <div class="row" style="grid-template-columns:1.5fr 1fr">
+          <div class="b" style="min-height:90px">LEAD: kicker · headline · one line · source · chips</div>
+          <div class="b">DOMAIN A: 2 items</div></div>
+        <div class="row" style="grid-template-columns:1fr 1fr">
+          <div class="b">DOMAIN B: 2 items + "16 this week →"</div>
+          <div class="b">DOMAIN C: grouped lines</div></div>
+        <div class="row" style="grid-template-columns:1fr 1fr 1fr">
+          <div class="b">card + bar</div><div class="b">card + bar</div><div class="b">card + gap</div></div>
+      </div></div>
+    <div class="wf"><h3>2. Domain page</h3><p>Filters fold into one line. A lead, then three tiers: featured, standard, compact one-liners. Repeats group: "Ryman: 2 directors appointed".</p>
+      <div class="frame">
+        <div class="b solid">nav · domain tabs (Register | Gazette)</div>
+        <div class="b solid">filter line: since–until · name · word · kind ▾ · density ▾</div>
+        <div class="b" style="min-height:60px">LEAD</div>
+        <div class="row" style="grid-template-columns:1fr 1fr 1fr"><div class="b">featured</div><div class="b">featured</div><div class="b">featured</div></div>
+        <div class="b">section heading ───────── 24</div>
+        <div class="b">· compact line · date · source</div>
+        <div class="b">· compact line · date · source</div>
+        <div class="b">· grouped: company — 3 changes ▸</div>
+      </div></div>
+    <div class="wf"><h3>3. Inspector</h3><p>Opens as a right-hand drawer over the page instead of splitting it, so the list keeps its place. Esc closes it; ↑ and ↓ step through the stories.</p>
+      <div class="frame">
+        <div class="row" style="grid-template-columns:1fr 1.1fr">
+          <div class="row"><div class="b">story</div><div class="b solid">story (open)</div><div class="b">story</div><div class="b">story</div></div>
+          <div class="b fill" style="min-height:220px">TITLE · date · ✕<br><br>In short (3 lines)<br>Fields<br>Text ▸<br>Names → open<br>Links by grade<br>Other registers<br>How it was read ▸<br>[ copy citation ]</div>
+        </div>
+      </div></div>
+    <div class="wf"><h3>4. Diaries: across the ministers</h3><p>The grid stays, with sticky minister names and a hover card. Clicking a cell opens the week in the drawer, not a new page.</p>
+      <div class="frame">
+        <div class="b solid">tabs: Who gets access · Rounds · Across · Connections · Diary</div>
+        <div class="row" style="grid-template-columns:90px 1fr"><div class="b">minister</div><div class="b">■■□■■■□□■ · · ·</div></div>
+        <div class="row" style="grid-template-columns:90px 1fr"><div class="b">minister</div><div class="b">□■■■□■■■□ · · ·</div></div>
+        <div class="row" style="grid-template-columns:90px 1fr"><div class="b">minister</div><div class="b">■□□■■□■■■ · · ·</div></div>
+        <div class="b fill">hover: week of 17 Aug · 6 outside · 4 media</div>
+      </div></div>
+  </div>
+
+  <h2>Functionality</h2>
+  <ol>
+    <li><b>Group repeats.</b> Several changes to one company, or one case appearing in several judgments, become one line ("Ryman Healthcare: 2 directors appointed") that expands.</li>
+    <li><b>Three tiers per page:</b> a lead, featured stories, then compact one-liners. Tiers are assigned by the existing connections count, never by fame.</li>
+    <li><b>Front page with content:</b> each domain's top stories and a 7-day bar; a thin domain says why (for example, Hansard has nothing since 23 September).</li>
+    <li><b>Sentence case for display</b> of register capitals (CWBR LIMITED becomes Cwbr Limited, or stays as initials where it is an acronym). The register's own form stays in the inspector.</li>
+    <li><b>Source as one small link</b> in the meta line; names as chips (◆ organisation, ● person) instead of repeated underlined links.</li>
+    <li><b>Inspector as a drawer,</b> with keyboard steps: j/k or ↑/↓ for next and previous story, Enter to open, Esc to close.</li>
+    <li><b>"Since you last looked" marker,</b> kept in the browser only: a line in each domain where the stories you haven't seen begin.</li>
+    <li><b>Ask on demand:</b> the chat panel opens from a button or ⌘K instead of always taking a third of the width.</li>
+    <li><b>Same name today:</b> when a name appears in two domains in the window (a company in Companies and in Courts), the chip says so and opens both.</li>
+    <li><b>Density switch</b> (comfortable or compact), remembered per browser.</li>
+    <li><b>Copy citation</b> on every story and inspector: the source, date and address as one line.</li>
+  </ol>
+  <p>A suggested order once you have chosen: palette and type first, applied to the whole board. Then tiers, grouping and the front page. Then the drawer inspector and the keyboard. Then the remaining items.</p>
+</div>
+<script>
+(function () {
+  var pp = document.getElementById("pp");
+  function wire(attr) {
+    var btns = document.querySelectorAll("button[data-" + attr + "]");
+    btns.forEach(function (b) {
+      b.addEventListener("click", function () {
+        pp.setAttribute("data-" + attr, b.getAttribute("data-" + attr));
+        btns.forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+        try { localStorage.setItem("pp-study-" + attr, b.getAttribute("data-" + attr)); } catch (e) {}
+      });
+      try { if (localStorage.getItem("pp-study-" + attr) === b.getAttribute("data-" + attr)) b.click(); } catch (e) {}
+    });
+  }
+  wire("pal"); wire("type");
+})();
+</script>
+</body>
+</html>
