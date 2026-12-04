@@ -235,3 +235,9 @@ Five agents, one per item, each in its own worktree; the integrator merged, test
 - 2026-12-04: councils page has no lead story and shows Agendas and Minutes as two columns side by side (Arthur). A meeting whose minutes are held is in Minutes only. New Domain options lead and columns. Board suite passed.
 - 2026-12-04: panoptic Hansard is batched by sitting day (newest first, the House's order within a day; written questions in their own section) with no lead story. A court headline opens an inspector beside the page (the board's dossier of the judgment); the PDF stays in the by-line. New Story.inspect and Domain.ordered. Board suite rc=0.
 - 2026-12-04: the panoptic court inspector shows the judgment as a document (Arthur): what it decided, the parties as captioned, the people and bodies named by role with their page and links, the case page, what is not extracted yet (subjects, quotes, charges, amounts, cases cited) and how it was read. New Domain.inspect, Inspection and Line. Board suite rc=0.
+- 2026-12-04 evening: 073d40cb released both boxes, board restarted. Every Panoptic story opens an inspector with
+  everything its row holds (panoptic/record.py; news its own: names, quotes, roles, tones, subjects, text); the courts
+  text items (textitems.py, 18 profile versions, retroactive at the load). Incident: creating pub.court_text_items by
+  hand through courts load.create_tables emptied the published courts tables (it drops them); refilled from
+  staging_courts_load the same hour (94,545 judgments), outside check green; lesson written. qv4-courts-load queued
+  (row 11175) to fill courts.text_items for every held document.
