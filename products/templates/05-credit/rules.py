@@ -75,7 +75,9 @@ HISTORY = False
 STATES = True
 #: the monthly files the companies lane holds, measured 2026-10-21 (pub.directors first_file and last_file): a report's own rows cannot
 #: say which files exist (a company new in the later file has no row in the earlier one; a removed one none in the later), so these are
-#: added to the files its rows name; a file loaded later is picked up from the rows. The lane publishes no list of its files (carded).
+#: added to the files its rows name. Since 3 December 2026 the lane publishes its files (pub.company_files, put on the report by
+#: products/report/build.py as report["company_files"]), which _files reads first: a file none of the rows name (October 2026, for a
+#: company whose rows name July, August and November) was otherwise skipped and a change dated a file late.
 FILES_MEASURED = ("companies-2026-07", "companies-2026-08")
 FOUNDING_DAYS = 31        # a director appointed within this many days of the company's registration founded it: not churn
 PROHIBITION_RED_ENDED = False   # a prohibition that ended before the report's date is amber, one in force red
@@ -326,8 +328,9 @@ def _month(file) -> str:
 
 
 def _files(report) -> list:
-    """The monthly files held, oldest first: those measured and those the report's rows name. A file name sorts by its date."""
-    out = set(FILES_MEASURED)
+    """The monthly files held, oldest first: those the lane lists (report["company_files"], pub.company_files), those
+    measured and those the report's rows name. A file name sorts by its date."""
+    out = set(FILES_MEASURED) | {f for f in report.get("company_files") or [] if FILE.match(f or "")}
     for it in all_items(report).values():
         r = it.get("row") or {}
         for c in ("first_file", "last_file"):

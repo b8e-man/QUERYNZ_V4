@@ -25,6 +25,8 @@ from products.board.panoptic.domain import COMMON, LIMIT, Domain, Story, window
 
 TAB = "panoptic"
 PATH = "/panoptic"
+#: an old domain key and the domain it is now (Parliament became Hansard, 4 December 2026): a link to the old one opens the new
+MOVED = {"parliament": "hansard"}
 ORDER = ("courts", "hansard", "councils", "diaries", "gazette", "companies", "news")
 
 CSS = """
@@ -297,6 +299,7 @@ def render(conn, path: str, qs: dict, today: dt.date = None) -> str:
     from products.board import assets
     ds, broken = domains()
     key = path[len(PATH):].strip("/")
+    key = MOVED.get(key, key)
     d = next((x for x in ds if x.key == key), None)
     if not key:
         inner = index_page(ds, conn, asked(qs), today)

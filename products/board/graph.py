@@ -87,8 +87,11 @@ def group_rows(conn, v: cat.View, r: dict) -> list:
     members = people_state.members_of(conn, [hit[0]])[hit[0]]
     hidden = people_state.suppressed_refs(conn, members)
     asserts = {v.name for v in cat.VIEWS if v.relations} | set(INCOMING)
-    shown = sorted((m for m in members if m["ref"] not in hidden),       # a row whose register asserts a connection first, then by ref
-                   key=lambda m: (m["view"] not in asserts, m["ref"].encode()))[:CENTRE_GROUP]
+    # a row filed as a gift first (its money edges are drawn from it: 4 December 2026, a donor row joined to a member's group of
+    # hundreds of rows sorted after 40 Hansard turns and was cut, so its graph drew no money edge), then a row whose register
+    # asserts a connection, then by ref: one order for the entity, whichever row was tapped (ruling 117 (4))
+    shown = sorted((m for m in members if m["ref"] not in hidden),
+                   key=lambda m: (m["view"] not in cat.GIFT_OF, m["view"] not in asserts, m["ref"].encode()))[:CENTRE_GROUP]
     found = people_state.resolve_refs(conn, [m["ref"] for m in shown], {hit[0]: shown})
     return [found[m["ref"]] for m in shown if m["ref"] in found]
 

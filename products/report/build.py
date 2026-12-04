@@ -190,7 +190,11 @@ def build(conn, ref: str, t: tpl.Template, held: set = None, since: dt.date | st
               "walk": {}, "limits": list(t.limits), "not_held": [name for _, name in cat.NOT_HELD],
               "superseded_not_held": [f"{cat.REGISTER_NAME[reg]} (named {key!r} in the template; published as "
                                       f"{', '.join('pub.' + v.name for v in cat.views_of(reg))})" for key, reg in t.superseded_not_held],
-              "views_not_published": sorted(t.views - held), "problems": []}
+              "views_not_published": sorted(t.views - held), "problems": [],
+              # the companies lane's monthly files held (pub.company_files, read 5, 3 December 2026): a rule dating a change
+              # "to the next file held" reads them here, since a report's own rows name only the files they are in
+              "company_files": sorted(r["file"] for r in db.rows(conn, "select file from pub.company_files"))
+              if "company_files" in held else []}
     walker = walker or (stage1.walk1 if t.stage == 1 else walk.walk)
     w = walker(conn, ref, allowed, depth=t.depth, buckets=t.buckets, chain_depth=t.chain_depth,
                **({"limits": t.walk_limits} if t.walk_limits else {}))

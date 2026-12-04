@@ -247,3 +247,10 @@ def test_a_blurbs_two_lines_are_a_line_break_each_escaped(monkeypatch):
     stories = [Story("s", TODAY, "h", blurb="first <line>\nsecond & last")]
     monkeypatch.setattr(panoptic, "domains", lambda: ([dm.Domain("courts", "Courts", "d", lambda *a: stories)], {}))
     assert "<p>first &lt;line&gt;<br>second &amp; last</p>" in panoptic.render(None, "/panoptic/courts", {}, today=TODAY)
+
+
+def test_an_old_domain_key_opens_the_domain_it_became(monkeypatch):
+    d = Domain(key="hansard", label="Hansard", date_column="sitting_on", stories=_stories)
+    monkeypatch.setattr(panoptic, "domains", lambda: ([d], {}))
+    html = panoptic.render(None, "/panoptic/parliament", {}, today=TODAY)
+    assert "no domain called" not in html and "Panoptic · Hansard" in html

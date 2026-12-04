@@ -597,6 +597,7 @@ RULE_WORDS = {
     "candidate-same-party": "one candidate name standing for one party in two elections",                            # ruling 106 (3)
     "organisation-one-live-company": "a row's organisation name and the one of several bodies of the name live on the row's own date",   # rulings 107, 114, 125
     "refiled-name": "a company removed and another of its name registered within twelve months, a person on both",   # ruling 109, related
+    "office-holder-on-the-date": "a dated row naming a minister's office and the one minister whose own diary release for that month lists the portfolio",   # ruling 196
     "member-on-the-day": "a member's printed name, titles off, and the one member of that name sitting in the House on the row's day",   # ruling 116
     "judgment-number": "a court document prints the NZBN or company number of the company named as its party",         # ruling 1 (3 Nov)
     "shared-contact": "one email or phone number printed in two court documents, beside the same name",               # ruling 2 (4 Nov)
