@@ -50,12 +50,32 @@ def search_form(term: str = "") -> str:
             '</label><button type="submit">find</button></form>')
 
 
-def results(found: list, term: str) -> str:
-    if not found:
+def results(found, term: str) -> str:
+    """The search's names: those holding the term as whole words, then those holding it only as the beginnings of
+    words, each part saying how many rows match in all and where to see every one (the board's own search)."""
+    if isinstance(found, list):                 # a plain list (the watchlist's finder shape)
+        found = {"whole": found, "whole_rows": len(found), "part": [], "part_rows": 0}
+    if found.get("failed"):
+        return f'<p class="po-why">the search could not run for {esc(term)}</p>'
+    if not found["whole"] and not found["part"]:
         return f'<p class="po-why">nothing found for {esc(term)}</p>'
-    return ('<ul class="dz-found">' + "".join(
-        f'<li><a href="{esc(href(ref))}">{esc(label)}</a> <span class="dz-what">{esc(what)}</span></li>'
-        for ref, label, what in found) + "</ul>")
+    every = "/?" + urllib.parse.urlencode({"q": term})
+
+    def part(head: str, lines: list, rows: int, more: str) -> str:
+        if not lines:
+            return f'<h4 class="dz-head">{esc(head)}: none</h4>'
+        shown = (f"the {len(lines)} closest names of {rows:,} matching rows" if rows > len(lines)
+                 else f"{len(lines)} {'name' if len(lines) == 1 else 'names'}")
+        return (f'<h4 class="dz-head">{esc(head)}: {esc(shown)}</h4><ul class="dz-found">' + "".join(
+            f'<li><a href="{esc(href(ref))}">{esc(label)}</a> <span class="dz-what">{esc(what)}</span></li>'
+            for ref, label, what in lines) + "</ul>"
+            + (f'<p class="dz-more">{esc(more)}</p>' if rows > len(lines) else ""))
+    return (part(f"\u201c{term}\u201d as a whole word", found["whole"], found["whole_rows"],
+                 "a longer name narrows these")
+            + part(f"words beginning \u201c{term}\u201d", found["part"], found["part_rows"],
+                   "a longer name narrows these")
+            + f'<p class="dz-more"><a href="{esc(every)}">every matching row, register by register, on the board\'s '
+              f'search</a></p>')
 
 
 def period_of(qs: dict) -> tuple:
@@ -100,14 +120,14 @@ def page(conn, qs: dict, today: dt.date = None) -> str:
     """The whole Dossier page: the search, then the chosen entity's dossier."""
     from products.board import dossier
     from products.board.panoptic import page as front
-    from products.board.panoptic import error_line, watch_search
+    from products.board.panoptic import error_line, watch_found
     today = today or dt.date.today()
     term = one(qs, "s", 200)
     d = dossier.parse(one(qs, "d"))
     head = front.mast("Panoptic · Dossier", "everything the estate holds on one person or organisation", "QueryNZ")
     out = [head, search_form(term)]
     if term:
-        out.append(results(watch_search(conn, term), term))
+        out.append(results(watch_found(conn, term), term))
     if not d:
         if not term:
             out.append('<p class="po-why">Find a person or organisation by name; a register\'s own record is offered '

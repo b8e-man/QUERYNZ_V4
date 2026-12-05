@@ -674,55 +674,78 @@ WATCH_TONE_DAYS = 30    # a watchlist page's tone bars: the last 30 days, as the
 WATCH_FIRST = ("companies", "members", "candidates", "charities", "court_judges", "directors")
 
 
-def watch_search(conn, term: str) -> list:
-    """[(ref, label, what)] for a watchlist's own search: the board's search over the person and organisation views,
-    at most WATCH_FOUND, a suppressed row never (its name is not shown, so it is not offered)."""
-    from products.board import catalogue as cat
-    from products.board import panes, search
-    views = [v for v in cat.VIEWS if v.kind in ("person", "organisation") and v.searched]
-    try:
-        # whole words first, many a view (Arthur, 6 December 2026: "rank" found Rankin and not RANK GROUP LIMITED);
-        # the beginnings of words only fill what whole words leave
-        got = search.search(conn, term, limit=WATCH_SCAN, views=views, whole=True)
-        if sum(len(rows) for k, xs in got.items() if k not in ("held", "hidden", "tabs") for _, _, rows in xs) < WATCH_FOUND:
-            more = search.search(conn, term, limit=5, views=views)
-            for k, xs in more.items():
-                if k not in ("held", "hidden", "tabs"):
-                    got.setdefault(k, [])
-                    got[k] = list(got[k]) + list(xs)
-    except Exception:                           # a failed search is an empty one, said by the page
-        return []
-    out, seen = [], set()
-    hits = [(v, r) for register, xs in got.items() if register not in ("held", "hidden", "tabs") for v, _, rows in xs
-            for r in rows if r.get("key") is not None and not v.name.startswith("company_lookup")]
-    want = " ".join(search.words_of(term)).lower()
+def _hits(got: dict) -> tuple:
+    """([(view, row)], how many rows the views hold in all) from a board search, the company lookups left out."""
+    keep = [(v, total, rows) for k, xs in got.items() if k not in ("held", "hidden", "tabs") for v, total, rows in xs
+            if not v.name.startswith("company_lookup")]
+    return ([(v, r) for v, _, rows in keep for r in rows if r.get("key") is not None],
+            sum(int(total or 0) for v, total, _ in keep))
 
-    def closeness(label: str) -> int:
-        """0 the name is the term, 1 it begins with it, 2 it holds it as whole words, 3 only as beginnings."""
-        name = " ".join(search.words_of(label.split(" · ")[0])).lower()      # the name, not what follows it
-        name_bare = re.sub(r"\b(limited|ltd|incorporated|inc)\b", "", name).split()
-        if name == want or " ".join(name_bare) == want:
-            return 0
-        if name.startswith(want + " ") or name.startswith(want):
-            return 1 if re.match(rf"{re.escape(want)}\b", name) else 3
-        return 2 if re.search(rf"\b{re.escape(want)}\b", name) else 3
-    # the closest name first; then a register's own record (a company, a member, a charity) before the rows that
-    # name one (a shareholder)
-    # name one (a shareholder); among those alike, the shorter name (RANK GROUP LIMITED before RANK GROUP CAPTIVE ...)
-    ranked = sorted(((closeness(t := panes.title_of(v, r)), 0 if v.name in WATCH_FIRST else 1,
-                      WATCH_FIRST.index(v.name) if v.name in WATCH_FIRST else 0,
-                      len(search.words_of(t.split(" · ")[0])), i, v, r)
-                     for i, (v, r) in enumerate(hits)), key=lambda x: x[:5])
-    for *_, v, r in ranked:
+
+def _closeness(label: str, want: str) -> int:
+    """0 the name is the term, 1 it begins with it as whole words, 2 it holds it as whole words, 3 only as the
+    beginnings of words (rank in RANKIN), 4 its name holds neither (the row matched on another of its columns: those
+    are counted, and the board's search shows them)."""
+    from products.board import search
+    name = " ".join(search.words_of(label.split(" · ")[0])).lower()      # the name, not what follows it
+    bare = " ".join(re.sub(r"\b(limited|ltd|incorporated|inc)\b", "", name).split())
+    if want in (name, bare):
+        return 0
+    if re.match(rf"{re.escape(want)}\b", name):
+        return 1
+    if re.search(rf"\b{re.escape(want)}\b", name):
+        return 2
+    return 3 if re.search(rf"\b{re.escape(want)}", name) else 4      # 4: the row matched on another column, not its name
+
+
+def _ranked(hits: list, term: str, keep) -> list:
+    """[(ref, label, what)]: the closest name first; then a register's own record (a company, a member, a charity)
+    before the rows that name one (a shareholder); among those alike the shorter name (RANK GROUP LIMITED before RANK
+    GROUP CAPTIVE ...); one line a name a view (DB Breweries as shareholder x5; Hipkins a candidate in three
+    elections); a suppressed row never (its name is not shown, so it is not offered). `keep(closeness)` chooses."""
+    from products.board import panes, search
+    want = " ".join(search.words_of(term)).lower()
+    rows = []
+    for i, (v, r) in enumerate(hits):
+        t = panes.title_of(v, r)
+        c = _closeness(t, want)
+        if keep(c):
+            rows.append((c, 0 if v.name in WATCH_FIRST else 1, WATCH_FIRST.index(v.name) if v.name in WATCH_FIRST else 0,
+                         len(search.words_of(t.split(" · ")[0])), i, v, r, t))
+    out, seen = [], set()
+    for *_, v, r, label in sorted(rows, key=lambda x: x[:5]):
         if panes.is_suppressed(v, r):
             continue
-        label = panes.title_of(v, r)
         same = (v.name, " ".join(label.split(" · ")[0].lower().split()))
         if same in seen:
-            continue                            # the same name in the same view once (DB Breweries as shareholder ×5;
-        seen.add(same)                          # Hipkins a candidate in three elections; Fonterra in Hansard by role)
+            continue
+        seen.add(same)
         out.append((f"{v.name}:{r['key']}", label, f"{v.kind} · {v.name.replace('_', ' ')}"))
-    return out[:WATCH_FOUND]
+    return out
+
+
+def watch_found(conn, term: str) -> dict:
+    """The search of the Dossier and of a watchlist, in two parts so nothing is out of sight (Arthur, 6 December 2026:
+    "I want to make sure I am not missing anything"): `whole`, the names holding the term as whole words, closest
+    first, and `whole_rows`, how many rows match so in all; `part`, the names holding it only as the beginnings of
+    words (rank in RANKIN), and `part_rows`. At most WATCH_FOUND each; `failed` when the search could not run."""
+    from products.board import catalogue as cat
+    from products.board import search
+    views = [v for v in cat.VIEWS if v.kind in ("person", "organisation") and v.searched]
+    try:
+        whole, n_whole = _hits(search.search(conn, term, limit=WATCH_SCAN, views=views, whole=True))
+        part, n_any = _hits(search.search(conn, term, limit=WATCH_SCAN, views=views))
+    except Exception:                           # a failed search is an empty one, said by the page
+        return {"whole": [], "whole_rows": 0, "part": [], "part_rows": 0, "failed": True}
+    return {"whole": _ranked(whole, term, lambda c: c < 3)[:WATCH_FOUND], "whole_rows": n_whole,
+            "part": _ranked(part, term, lambda c: c == 3)[:WATCH_FOUND], "part_rows": max(0, n_any - n_whole),
+            "failed": False}
+
+
+def watch_search(conn, term: str) -> list:
+    """[(ref, label, what)], at most WATCH_FOUND: the whole-word names, then the beginnings of words to fill."""
+    f = watch_found(conn, term)
+    return (f["whole"] + f["part"])[:WATCH_FOUND]
 
 
 def own_page(key: str, ds: list, conn, qs: dict, today: dt.date = None) -> str:

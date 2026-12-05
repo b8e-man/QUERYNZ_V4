@@ -223,4 +223,17 @@ def test_the_search_puts_the_closest_name_first_and_a_short_name_before_a_longer
     monkeypatch.setattr(panes, "is_suppressed", lambda v, r: False)
     got = [label for _, label, _ in P.watch_search(None, "acme ports")]
     assert got[0] == "ACME PORTS LIMITED", got
-    assert got.index("ACME PORTS CAPTIVE HOLDINGS LIMITED") < got.index("ACMEVILLE LIMITED")
+    assert got.index("ACME PORTS CAPTIVE HOLDINGS LIMITED") < got.index("THE ACME PORTS TRUST LIMITED")
+    assert "ACMEVILLE LIMITED" not in got, "a name that holds neither the words nor their beginnings is not offered"
+    f = P.watch_found(None, "acme")
+    assert [x[1] for x in f["part"]] == ["ACMEVILLE LIMITED"] and "ACMEVILLE LIMITED" not in [x[1] for x in f["whole"]]
+    assert (f["whole_rows"], f["part_rows"]) == (4, 0)
+
+
+def test_the_dossier_says_both_parts_of_a_search_and_how_many_rows_match(monkeypatch):
+    from products.board.panoptic import dossier as D
+    found = {"whole": [("companies:k1", "ACME LIMITED", "organisation · companies")], "whole_rows": 40,
+             "part": [], "part_rows": 0, "failed": False}
+    h = D.results(found, "acme")
+    assert "the 1 closest names of 40 matching rows" in h and "words beginning \u201cacme\u201d: none" in h
+    assert 'href="/?q=acme"' in h

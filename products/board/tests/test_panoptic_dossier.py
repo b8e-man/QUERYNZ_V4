@@ -30,8 +30,9 @@ def board(monkeypatch):
     asked = []
     got = {"x": dict(ENTITY)}
     monkeypatch.setattr(board_dossier, "gather", lambda conn, d, report_url="": got["x"])
-    monkeypatch.setattr(P, "watch_search", lambda conn, term: [
-        ("members:m1", "Ann EXAMPLE · list", "person · members"), ("companies:companies/1", "Example Limited", "organisation · companies")])
+    monkeypatch.setattr(P, "watch_found", lambda conn, term: {"whole": [
+        ("members:m1", "Ann EXAMPLE · list", "person · members"), ("companies:companies/1", "Example Limited", "organisation · companies")],
+        "whole_rows": 2, "part": [], "part_rows": 0, "failed": False})
 
     def counted(conn, targets, since, until):
         asked.append((targets, since, until))
