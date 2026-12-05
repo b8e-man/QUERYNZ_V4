@@ -67,3 +67,16 @@ on the database server, the backfill in one scheduled card window (one profile p
 documents embedded on processors, the vectors regenerable and kept out of the dumps the same way.
 
 First step owed: measure news alone (index size, build time, WAL) before anything wider.
+
+6 December 2026, amended (Arthur: "no, we will do the meaning search straight away as part of the build"): meaning
+search is built with the keyword search, not after it. In the same build:
+6. The pgvector add-on on the database server (a package install needs Arthur's sudo; asked for when the build starts).
+7. An embedding step (local bge-m3, the configured `embedding` profile) in every document profile after its reader,
+   with the profiles updated and Arthur told exactly what each reads before any of it runs (his standing rule on reading
+   tasks). The vectors sit in a search table of their own, logged and kept out of the dumps like the word index,
+   one row per document or passage, keyed the same way.
+8. Backfill in scheduled card windows (one profile per card, each swap recorded), lane by lane with the keyword
+   backfill, news first; new documents embedded on processors as they arrive, or a card's spare slots.
+9. The board's single matcher runs both searches and fuses them; a local scoring model and a cut-off set from
+   articles Arthur judges decide what a watched subject's list holds.
+The first measure (news alone) now covers both: index size, vector size, build and embedding time, WAL volume.
