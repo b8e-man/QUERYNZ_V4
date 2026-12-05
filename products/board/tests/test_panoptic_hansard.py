@@ -80,10 +80,10 @@ class Fake:
         self.sql.append(sql)
         cols = [c.split(" as ")[-1].strip() for c in re.match(r"select (?:distinct )?(.*?) from ", sql, re.S).group(1).split(", ")] \
             if not sql.startswith("select ref") and "as sitting" not in sql else None
-        if "from pub.hansard_sections" in sql and "max(" not in sql:
+        if "from pub.hansard_day_sections" in sql and "max(" not in sql:
             rows = [s for s in self.sections if params[0] <= s["sitting_on"] <= params[1]]
             return Cur(rows, cols)
-        if "from pub.hansard_speeches" in sql:
+        if "from pub.hansard_day_turns" in sql:
             return Cur([s for s in SPEECHES if s["sitting_on"] in params[0]], cols)
         if "from pub.hansard_days" in sql:
             return Cur([d for d in DAYS if d["sitting_on"] in params[0]], cols)
@@ -210,3 +210,29 @@ def test_sql_is_parameterised():
     conn = Fake()
     run({"q": "x'; drop table y; --", "member": "o'brien"}, conn=conn)
     assert not any("drop table" in s or "o'brien" in s for s in conn.sql)
+
+
+def test_a_stage_takes_its_bill_from_the_section_before_it_on_the_same_day():
+    """Arthur, 5 December 2026: the daily PDF prints a bill once, over its first stage."""
+    rows = [dict(key="d/24", sitting_on=D1, section_index=24, subject="PLANNING BILL — Legislative Statement",
+                 bill_title="PLANNING BILL"),
+            dict(key="d/25", sitting_on=D1, section_index=25, subject="Third Reading", bill_title=None),
+            dict(key="d/26", sitting_on=D1, section_index=26, subject="Valedictory", bill_title=None),
+            dict(key="e/1", sitting_on=D2, section_index=1, subject="Third Reading", bill_title=None)]
+    got = {r["key"]: r["bill_title"] for r in P.carried(rows)}
+    assert got == {"d/24": "PLANNING BILL", "d/25": "PLANNING BILL", "d/26": None, "e/1": None}, "never across a day"
+    assert P.headline_of("bills", "Bills", "Third Reading", "PLANNING BILL") == "PLANNING BILL — Third Reading"
+    assert P.headline_of("bills", "Bills", "PLANNING BILL — Legislative Statement", "PLANNING BILL") == \
+        "PLANNING BILL — Legislative Statement"
+    assert P.headline_of("bills", "Bills", "Widget Levy Bill", "Widget Levy Bill") == "Widget Levy Bill"
+
+
+def test_a_section_opens_its_own_inspector():
+    s = next(s for s in run() if s.key == "hansard:2026-09-23/2")
+    assert s.inspect == "hansard_day:2026-09-23/2" and P.DOMAIN.inspect is P.inspect
+    assert P.inspect(Fake(), "court_judgments:x") is None
+
+
+def test_the_text_is_cut_into_paragraphs():
+    assert P._paragraphs(["  Hon ANN ALPHA (Party): Mr  Speaker,", "  I move.", "", "", "BOB BETA: No."]) == \
+        ["Hon ANN ALPHA (Party): Mr Speaker, I move.", "BOB BETA: No."]

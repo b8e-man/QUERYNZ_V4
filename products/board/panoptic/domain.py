@@ -47,11 +47,14 @@ class Story:
 @dataclass(frozen=True)
 class Line:
     """One line of an inspector section: `text`, a `note` beside it, an address it opens (`href`) or a board row its
-    text opens (`ref`, resolved as a Name's)."""
+    text opens (`ref`, resolved as a Name's). `watch` is what its Watch button adds to the watchlist (watch.py):
+    ("role", role, organisation, organisation's record) or ("subject", subject); a line with a `ref` and no `watch` is
+    watched as the person or organisation that record is, unless `watch` is ("none",)."""
     text: str
     note: str = ""
     href: str = ""
     ref: str = ""
+    watch: tuple = ()
 
 
 @dataclass(frozen=True)

@@ -44,6 +44,17 @@ FROM hansard.day_sections s
 JOIN hansard.days d ON d.key = s.sitting_on::text
 LEFT JOIN hansard.sittings o ON o.key = s.sitting_on::text;
 
+-- one per speech turn the split made of a day's PDF text, every day the MCP holds (the old estate's 137 days too:
+-- its drafts of 22 and 23 September 2026 stop at question time): who spoke, as printed and as the roster matched,
+-- in what order. Panoptic's Hansard reads it beside pub.hansard_day_sections (Arthur, 5 December 2026)
+CREATE OR REPLACE VIEW pub.hansard_day_turns AS
+SELECT t.key, t.sitting_on, t.section_index, t.ordinal, t.member_id, t.roster_name AS member_name,
+       t.label AS label_as_read, t.role, t.role_text, t.party, t.electorate, t.first_speech, t.chars,
+       d.pdf_url AS url,
+       t.source_note, t.document, t.page, t.place, t.read_from, t.reader, t.profile, t.profile_version, t.loaded_at
+FROM hansard.day_turns t
+JOIN hansard.days d ON d.key = t.sitting_on::text;
+
 -- one per speech turn: who spoke (Parliament's member id and the old roster's name, or only a role such as the
 -- Speaker), when, on what, in what order, with the citation. The old estate's turns for the 137 days it holds;
 -- the split's turns (hansard-day) for every other day the MCP holds, read from the PDF's text

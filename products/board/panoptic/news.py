@@ -97,9 +97,11 @@ def inspect(conn, ref: str):
     roles = []
     for i in by.get("roles", []):
         x = i["item"] or {}
-        roles.append(Line(f"{who.get(x.get('who'), x.get('who'))}: {x.get('role') or ''}"
-                          + (f" of {who.get(x.get('of'), x.get('of'))}" if x.get("of") else ""),
-                          " · ".join(y for y in (x.get("tense"), "" if i["kept"] else "not kept: " + (i["rule"] or "")) if y)))
+        org = who.get(x.get("of"), x.get("of")) if x.get("of") else ""
+        org_tie = [t["entity_id"] for t in ties.get(x.get("of"), []) if t["status"] == "tied"]
+        roles.append(Line(f"{who.get(x.get('who'), x.get('who'))}: {x.get('role') or ''}" + (f" of {org}" if org else ""),
+                          " · ".join(y for y in (x.get("tense"), "" if i["kept"] else "not kept: " + (i["rule"] or "")) if y),
+                          watch=("role", x.get("role") or "", org or "", org_tie[0] if org_tie else "")))
     if roles:
         sections.append(("Roles", tuple(roles)))
     tones = []
@@ -110,12 +112,10 @@ def inspect(conn, ref: str):
     if tones:
         sections.append(("Tones", tuple(tones)))
     if subjects:
-        sections.append(("Subjects", tuple(Line(s["said"] or s["subject"], "broad" if s["broad"] else "") for s in subjects)))
+        sections.append(("Subjects", tuple(Line(s["said"] or s["subject"], "broad" if s["broad"] else "",
+                                                watch=("subject", s["subject"])) for s in subjects)))
     if text and text[0]["text"]:
         sections.append(("The text, as captured", tuple(Line(p.strip()) for p in text[0]["text"].split("\n") if p.strip())))
-    sections.append(("How it was read", tuple(Line(f"{c}: {plain(a[c])}") for c in (
-        "outcome", "model", "reader", "read_at", "seconds", "quotes_kept", "roles_kept", "tones_kept", "skipped_why",
-        "capture_sha256") if plain(a.get(c)))))
     links = ((f"the article ({a['host']})", a["url"]),) + (
         (("the captured page", f"/doc/{a['capture_sha256']}"),) if a.get("capture_sha256") else ())
     when = " · ".join(x for x in (a.get("author") or "", plain(a.get("published_at")), a.get("host") or "") if x)

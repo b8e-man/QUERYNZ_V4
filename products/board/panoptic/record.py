@@ -23,7 +23,7 @@ from typing import Callable
 
 from products.board.panoptic.domain import Inspection, Line
 
-#: columns that are the row's machinery, not its data: shown once, under "How it was read"
+#: columns that are the row's machinery, not its data: never shown (Arthur, 5 December 2026: no "How it was read")
 MACHINERY = ("key", "reader", "model", "model_reader", "profile", "profile_version", "loaded_at", "read_from", "place",
              "rule", "reading_key", "gates", "seconds")
 #: rows beneath a row, per join, and links per grade, at most
@@ -129,11 +129,6 @@ def inspect(conn, ref: str, open_href: Callable[[str], str]) -> Inspection:
             lines += (Line(f"and {total - len(rows):,} more on the board"),)
         if lines:
             sections.append((f"{cv.name.replace('_', ' ')} under it", lines))
-    if r.get("document"):
-        from support.docstore import landing as docstore
-        names = docstore.names_of(r["document"], conn)
-        sections.append(("The captured document", (Line(r["document"], "sha256"),)
-                         + tuple(Line(n, "a name it was captured under") for n in names[:20])))
     if not hidden:
         got = links_view.links_of(conn, links_view.ref(v, r["key"]))
         if not got["built"]:
@@ -151,6 +146,4 @@ def inspect(conn, ref: str, open_href: Callable[[str], str]) -> Inspection:
             if len(ls) > LINK_ROWS:
                 lines.append(Line(f"and {len(ls) - LINK_ROWS} more on the board"))
             sections.append((heading, tuple(lines)))
-    how = [Line(f"{c}: {plain(r[c])}") for c in MACHINERY if c in r and plain(r[c])]
-    sections.append(("How it was read", tuple(how) + (Line(f"pub.{v.name}, register {v.register}", "view"),)))
     return Inspection(title=title, when=when, links=links, sections=tuple(sections))

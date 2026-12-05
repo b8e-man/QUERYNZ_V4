@@ -1,10 +1,14 @@
 """Panoptic's Parliament domain (docs/research/panoptic-plan-2026-12-04.md): what the House did, as a front page.
 
 A story is one of two things:
-- a section of a sitting day (pub.hansard_sections): a bill's debate, a question for oral answer, a general debate,
-  the House's own business. Headline the section's title, blurb the kind of business and how many members spoke, names
-  the members who spoke (pub.hansard_speeches), each opened on the board as the House seat a confirmed link joins the
-  turn to (`house:<pub.members key>`, rule member-on-the-day; never matched here by name, plan 4.9).
+- a section of a sitting day (pub.hansard_day_sections, the hansard-day split of every daily PDF the store holds,
+  2003 onwards; Arthur, 5 December 2026: the old estate's copy, pub.hansard_sections, held 137 days and its drafts of
+  22 and 23 September 2026 stop at question time): a bill's debate, a question for oral answer, a general debate, the
+  House's own business. Headline the section's title (a bill's stage under the bill the section before it names),
+  blurb the kind of business and how many members spoke, names the members who spoke (pub.hansard_day_turns, the
+  roster's name), each opened on the board as the House seat a confirmed link joins the turn to (`house:<pub.members
+  key>`, rule member-on-the-day; never matched here by name, plan 4.9). The inspector shows the section's text, cut
+  from the stored record by the same split (registers.hansard.split, pure), and its speakers in order.
 - a written question (pub.parliament_written_questions): "X asked the Minister of Y: ...". A question text the lane
   flags as naming an address is never printed (hard limit 15).
 
@@ -25,6 +29,9 @@ import re
 
 from products.board import db
 from products.board.panoptic.domain import Domain, Filter, Name, Story
+
+#: a section's inspector address: Panoptic's own, read by `inspect` below (no catalogued row carries the text)
+OWN_REF = "hansard_day"
 
 #: the section headings, in the front page's order; the `kind` filter's values are their keys
 KINDS = (("bills", "Bills"), ("oral", "Questions for oral answer"), ("debates", "Debates"), ("house", "The House"),
@@ -62,11 +69,35 @@ def speaker_name(as_read: str) -> str:
     return f"{rest} {surname}".strip() if sep else s
 
 
+#: a section whose heading is only a bill's stage: its bill is the one the section before it names
+STAGE = re.compile(r"^(first|second|third) reading|^in committee|^committee of the whole|^referral to select committee"
+                   r"|^legislative statement|^consideration of|^instruction to|^procedural motion|^report of", re.I)
+
+
+def carried(rows: list) -> list:
+    """The sections with a stage's bill carried from the section before it on the same day (the daily PDF prints the
+    bill once, over its first stage: "PLANNING BILL — Legislative Statement", then "Third Reading")."""
+    out, last = [], {}
+    for r in rows:
+        r = dict(r)
+        bill = (r.get("bill_title") or "").strip()
+        day = r.get("sitting_on")
+        if bill:
+            last[day] = bill
+        elif STAGE.match((r.get("subject") or "").strip()) and last.get(day):
+            r["bill_title"] = last[day]
+        out.append(r)
+    return out
+
+
 def headline_of(kind: str, proceeding: str, subject: str, bill_title: str, first: str = "") -> str:
     subject = (subject or "").strip()
     proceeding = (proceeding or "").strip()
     if kind == "bills":
-        return (bill_title or "").strip() or subject or proceeding or "A bill"
+        bill = (bill_title or "").strip()
+        if bill and subject and bill.lower() not in subject.lower():
+            return f"{bill} — {subject}"            # a stage under its bill: "PLANNING BILL — Third Reading"
+        return subject if bill and subject else (bill or subject or proceeding or "A bill")
     if kind == "oral":
         what = f"an oral question: {subject}" if subject else "an oral question"
         return f"{first} asked {what}" if first else what[0].upper() + what[1:]
@@ -159,24 +190,24 @@ def debates(conn, since: dt.date, until: dt.date, f: dict) -> list:
     kind = (f.get("kind") or "").strip()
     if kind == "written":
         return []
+    # every section of the days in the window, in the House's order (a word filter is the stories' own, below: a
+    # bill's stage takes its name from the section before it)
     sql = ("select key, sitting_on, section_index, proceeding, subject, bill_title, turns, url "
-           "from pub.hansard_sections where sitting_on between %s and %s")
-    params = [since, until]
-    q = (f.get("q") or "").strip()
-    if q:
-        sql += " and (subject ilike %s or bill_title ilike %s or proceeding ilike %s)"
-        params += [f"%{q}%"] * 3
-    sql += " order by sitting_on desc, section_index limit %s"
-    params.append(CAP)
-    sections = [s for s in db.rows(conn, sql, tuple(params)) if not kind or business(s["proceeding"], s["bill_title"]) == kind]
+           "from pub.hansard_day_sections where sitting_on between %s and %s "
+           "order by sitting_on desc, section_index limit %s")
+    sections = [s for s in carried(db.rows(conn, sql, (since, until, CAP)))
+                if not kind or business(s["proceeding"], s["bill_title"]) == kind]
     if not sections:
         return []
     days = sorted({s["sitting_on"] for s in sections})
     turns = {}
-    for t in db.rows(conn, "select key, sitting_on, section_index, ordinal, member_name from pub.hansard_speeches "
-                           "where sitting_on = any(%s) and member_name <> '' order by sitting_on, section_index, ordinal",
-                     (days,)):
-        turns.setdefault((t["sitting_on"], t["section_index"]), []).append(t)
+    for t in db.rows(conn, "select key, sitting_on, section_index, ordinal, member_name, label_as_read "
+                           "from pub.hansard_day_turns where sitting_on = any(%s) and member_id is not null "
+                           "order by sitting_on, section_index, ordinal", (days,)):
+        t = dict(t)
+        t["member_name"] = (t.get("member_name") or "").strip() or (t.get("label_as_read") or "").strip()
+        if t["member_name"]:
+            turns.setdefault((t["sitting_on"], t["section_index"]), []).append(t)
     pdfs = {r["sitting_on"]: r for r in db.rows(conn, "select sitting_on, document from pub.hansard_days "
                                                       "where sitting_on = any(%s) and document <> ''", (days,))}
     refs = [f"hansard:{t['key']}" for ts in turns.values() for t in ts]
@@ -208,7 +239,7 @@ def debates(conn, since: dt.date, until: dt.date, f: dict) -> list:
         else:
             source, label = "", "not held"
         story = Story(
-            key=f"hansard:{s['key']}", on=s["sitting_on"], inspect=f"hansard_sections:{s['key']}",
+            key=f"hansard:{s['key']}", on=s["sitting_on"], inspect=f"hansard_day:{s['key']}",
             headline=headline_of(k, s["proceeding"], s["subject"], s["bill_title"],
                                  speaker_name(people[0]["as_read"]) if people else ""),
             blurb=blurb, section=day_heading(s["sitting_on"]),
@@ -327,7 +358,7 @@ def stories(conn, since: dt.date, until: dt.date, f: dict, limit: int) -> list:
 
 def newest(conn) -> dict:
     """The newest day each source holds, for the empty-window line: {'sitting': date|None, 'written': date|None}."""
-    got = db.rows(conn, "select (select max(sitting_on) from pub.hansard_sections) as sitting, "
+    got = db.rows(conn, "select (select max(sitting_on) from pub.hansard_day_sections) as sitting, "
                         "(select max(question_released_on) from pub.parliament_written_questions) as written")
     return got[0] if got else {"sitting": None, "written": None}
 
@@ -360,14 +391,91 @@ LIMITS = ("Hansard is placed by the sitting day, a written question by the day P
           "December 2026: the newest sitting day held is 23 September 2026 and the newest written question 1 October "
           "2026; the House rose before the 7 November election and the provider's last capture of the daily PDFs was "
           "26 October, so a sitting of the new Parliament is not yet held and a recent week reads empty. Sections are "
-          "the old estate's split of the transcript (2024-11 onwards); a section with no member's turn, no bill and no "
-          "debate is not a story; the old split holds some debates with the chair's turn only. A member is named on the board only where a confirmed link joins the turn to a House "
+          "the hansard-day split of each daily PDF (2003 onwards), each section's text cut from the stored record; a "
+          "section with no member's turn, no bill and no debate is not a story. A member is named on the board only where a confirmed link joins the turn to a House "
           "seat; party and member filters read that seat, so a turn without one is found by the name as printed only. "
           "Connections count a member's confirmed links outside Hansard, Parliament and the House rolls.")
 
+def _paragraphs(lines: list) -> list:
+    """pdftotext's layout lines as paragraphs: a blank line or a speaker's line starts one, the rest join."""
+    out, cur = [], []
+    for raw in lines:
+        x = " ".join(raw.split())
+        if not x:
+            if cur:
+                out.append(" ".join(cur))
+                cur = []
+            continue
+        cur.append(x)
+    if cur:
+        out.append(" ".join(cur))
+    return out
+
+
+def section_text(conn, row: dict) -> list:
+    """The section's paragraphs, cut from the day's stored record by the hansard-day split; [] when it cannot be."""
+    import json
+    from registers.hansard.split import split as cut
+    from support.docstore import landing
+    sha = row.get("document") or ""
+    if not sha:
+        return []
+    rec = json.loads(landing.read_bytes(sha))
+    day = cut(rec.get("text") or "", str(row["sitting_on"]))
+    i = int(row["section_index"])
+    if not 0 <= i < len(day.sections):
+        return []
+    sec = day.sections[i]
+    cuts = [0] + [t.start for t in sec.turns if t.start > 0] + [len(sec.lines)]   # a paragraph a speech turn
+    return [" ".join(_paragraphs(sec.lines[a:b])) for a, b in zip(cuts, cuts[1:]) if _paragraphs(sec.lines[a:b])]
+
+
+def inspect(conn, ref: str):
+    """`hansard_day:<section key>`: the section's heading, its speakers in order and its text."""
+    from products.board.panoptic.domain import Inspection, Line
+    view, _, key = ref.partition(":")
+    if view != OWN_REF or not key:
+        return None
+    rows = db.rows(conn, "select key, sitting_on, section_index, heading, proceeding, subject, bill_title, turns, url, "
+                         "document from pub.hansard_day_sections where key = %s", (key,))
+    if not rows:
+        return Inspection(title="This section is not held", sections=(("", (Line(key),)),))
+    r = rows[0]
+    near = carried(db.rows(conn, "select key, sitting_on, section_index, subject, bill_title from pub.hansard_day_sections "
+                                 "where sitting_on = %s and section_index <= %s order by section_index",
+                           (r["sitting_on"], r["section_index"])))
+    bill = next((x["bill_title"] for x in near if x["key"] == key), r.get("bill_title"))
+    k = business(r["proceeding"], bill)
+    turns = db.rows(conn, "select key, ordinal, member_name, label_as_read, role_text from pub.hansard_day_turns "
+                          "where sitting_on = %s and section_index = %s order by ordinal",
+                    (r["sitting_on"], r["section_index"]))
+    seats = _seats(conn, [f"hansard:{t['key']}" for t in turns])
+    who_spoke: dict = {}                            # each speaker once, in the order of their first turn
+    for t in turns:
+        who = speaker_name(t["member_name"]) if t["member_name"] else (t["label_as_read"] or "")
+        x = who_spoke.setdefault(who, {"n": 0, "role": "", "seat": "", "printed": not t["member_name"]})
+        x["n"] += 1
+        x["role"] = x["role"] or (t["role_text"] or "")
+        x["seat"] = x["seat"] or seats.get(f"hansard:{t['key']}", "")
+    speakers = tuple(Line(who, " · ".join(y for y in (x["role"], f"{x['n']} turn{'s' if x['n'] != 1 else ''}",
+                                                      "as printed" if x["printed"] else "") if y),
+                          ref=f"house:{x['seat']}" if x["seat"] else "") for who, x in who_spoke.items())
+    try:
+        text = tuple(Line(p) for p in section_text(conn, r))
+    except Exception as e:                          # a record that cannot be read or split: said, never blank
+        text = (Line(f"the text could not be cut from the stored record: {type(e).__name__}"),)
+    sections = (("Speakers, in order", speakers),) if speakers else ()
+    sections += (("The text", text or (Line("no text under this heading"),)),)
+    links = tuple(x for x in ((f"the daily PDF, {_date(r['sitting_on'])}", r.get("url") or ""),
+                              ("the stored record", f"/doc/{r['document']}" if r.get("document") else "")) if x[1])
+    head = headline_of(k, r["proceeding"], r["subject"], bill)
+    when = " · ".join(x for x in (day_heading(r["sitting_on"]), (r["proceeding"] or "").strip()) if x)
+    return Inspection(title=head, when=when, links=links, sections=sections)
+
+
 DOMAIN = Domain(
-    key="hansard", label="Hansard", date_column="hansard_sections.sitting_on; parliament_written_questions.question_released_on",
+    key="hansard", label="Hansard", date_column="hansard_day_sections.sitting_on; parliament_written_questions.question_released_on",
     stories=stories,
     filters=(Filter("member", "Member", "choice", members_choice), Filter("party", "Party", "choice", parties_choice),
              Filter("kind", "Kind of business", "choice", kinds_choice)),
-    limits=LIMITS, sections=(), empty=empty, lead=False, ordered=True)
+    limits=LIMITS, sections=(), empty=empty, lead=False, ordered=True, inspect=inspect)

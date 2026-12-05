@@ -274,3 +274,13 @@ mcpsource.receipts and holdings_sent, job qv4-mcp-receipts (node2, 23:30). Dry r
 corpora, 755,232 held addresses, 17 s, 2.4 GB. Ships --dry-run: the provider's cursor counts positions, so deletion
 would move it under our pull; asked for a seq resume point (estate-retention-cursor@2026-12-05). shapes.json takes the
 Hansard index's new `enumerated_at`. Lesson.
+- 2026-12-05: Panoptic (Arthur): pages are plain lists (no lead, featured stories or contents); a fold's stories say
+where they came from; the inspector drops "How it was read" and "The captured document" and gains the story's people
+and organisations. Hansard reads pub.hansard_day_sections and the new pub.hansard_day_turns (1,862 days since 2003; the
+old copy's drafts of 22 and 23 September stopped at question time, 48,249 of 481,793 characters), a stage takes its
+bill from the section before, the inspector shows each speaker once and the text a paragraph a turn. Watchlist and
+Feed in Panoptic's row (watch.py, feed.py, <live>/board/watch.jsonl): entities by record plus links one step (near
+marked), roles at an organisation, subjects (news by its subjects; Hansard and council minutes by headline words, no
+reading task). Fixed two faults of the receipts and Civic commits: receipts queried docs.* (now landing.addresses_on)
+and the outside check scanned the font licences. Live test reds left: search speed 2.2 s under load, name_sightings
+count moving while the sightings scans write. Lesson.

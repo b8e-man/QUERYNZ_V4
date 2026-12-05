@@ -407,11 +407,6 @@ def inspect(conn, ref: str) -> Inspection | None:
         sections.append(("The case page", tuple(lines)))
     sections += cited_and_stated(conn, sha, j.get("citation") or "")
     sections.append(("Not extracted yet", (Line(NOT_READ),)))
-    how = [x for x in (doc.get("kind"), f"read from {doc['read_from']}" if doc.get("read_from") else "",
-                       f"text reader {doc['model_reader']}, model {doc['model']}" if doc.get("model") else "",
-                       f"profile {doc['profile']} v{doc['profile_version']}" if doc.get("profile") else "",
-                       f"caption: {j['reader']}" if j.get("reader") else "") if x]
-    sections.append(("How it was read", tuple(Line(x) for x in how)))
 
     link, label = source(j, _documents(conn, [sha] if sha else []))
     links = ((label, link),) + ((("the case page (the court's site)", case["url"]),) if case and case.get("url") else ())

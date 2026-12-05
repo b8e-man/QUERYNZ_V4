@@ -1189,7 +1189,7 @@ def json_problems(conn, term: str = JSON_TERM) -> list:
         if found is None or not found[0]:
             out.append(f"/static/{name} does not read")
             continue
-        for a in assets.addresses(found[0].decode("utf-8", "replace")):
+        for a in (assets.addresses(found[0].decode("utf-8", "replace")) if assets.scanned(name) else ()):
             out.append(f"/static/{name} names an address off the box outside a comment: {a[:80]}")
     for bad in ("graph.py", "../server.py", "", "static", "LICENSE"):
         if assets.read(bad) is not None:

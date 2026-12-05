@@ -523,6 +523,7 @@ NOT_READ = {
     "gazette_notices": "every notice's heading; the people and bodies are in the Gazette's own tables",
     "grant_publishers": "the funders that publish grants; each grant names its funder",
     "hansard_day_sections": "the shape of a sitting day: no person",
+    "hansard_day_turns": "the split's speech turns, for Panoptic; a speaker's turns reach a report through hansard_speeches",
     "hansard_days": "a sitting day's record, a document",
     "hansard_sections": "a debate's section, a document; its speakers are in hansard_speeches",
     "hansard_sittings": "a sitting: an event with no party to it",

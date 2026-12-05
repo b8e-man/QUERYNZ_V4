@@ -49,10 +49,9 @@ def test_a_record_shows_every_field_every_other_column_its_parent_its_document_a
     assert f"extra_column: {SECRET}" in [l.text for l in s["Everything else the view holds"]]
     assert s["Entity"][0].href == "/open?company_lookups:companies/1"
     assert ("the captured document", "/doc/" + "d" * 64) in x.links
-    assert [l.text for l in s["The captured document"]] == ["d" * 64, "entity-detail.json"]
+    assert "The captured document" not in s and "How it was read" not in s, "Arthur, 5 December 2026: not in the inspector"
     link = s["Confirmed links to other registers"][0]
     assert link.href == "/open?company_lookups:companies/1" and "nzbn@1" in link.note
-    assert "reader: registers.companies.read 3" in [l.text for l in s["How it was read"]]
     assert "effective on 1 December 2026" in x.when
 
 

@@ -70,6 +70,7 @@ from products.board import assets
 from products.board import catalogue as cat
 from products.board import chat, collapse, db, document, dossier, graph, lights, lineage, links_view, near, panes, people, search, state, uses
 from products.board import feeds, news, panoptic, paper, papers_past, review, subject_report
+from products.board.panoptic import watch as panoptic_watch
 
 PORT = int(os.environ.get("QV4_BOARD_PORT") or 8420)
 BIND = os.environ.get("QV4_BOARD_BIND") or "0.0.0.0"   # the local network; never a public address (hard limit 13)
@@ -578,6 +579,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         self.redirect(feeds.create(conn, form))
                 else:
                     self.redirect(feeds.take(form))
+            except ValueError as exc:
+                self.send_html(f"<p>not taken: {panes.esc(exc)}</p>", 400)
+            except Exception as exc:
+                self.send_html(f"<p>the board could not write: {panes.esc(type(exc).__name__)}: {panes.esc(exc)}</p>", 500)
+            return
+        if url.path == panoptic_watch.PATH:          # Panoptic's watchlist (Arthur, 5 December 2026)
+            try:
+                self.redirect(panoptic_watch.take(form))
             except ValueError as exc:
                 self.send_html(f"<p>not taken: {panes.esc(exc)}</p>", 400)
             except Exception as exc:

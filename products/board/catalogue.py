@@ -740,6 +740,20 @@ VIEWS: tuple[View, ...] = (
          note="a section of the daily PDF's text, split by the hansard-day rule (hansard-3, 31 October): a run of "
               "centred headings and the turns under it; the text is in no view, \"source\" opens the record whole (ruling 88)",
          default_order="sitting_on"),
+    View("hansard_day_turns", "hansard", "event", ("member_name", "label_as_read", "sitting_on"),
+         search=("member_name", "label_as_read"), searched=False,   # pub.hansard_speeches already searches the people
+         numbers=("member_id",),
+         fields=(("member, as the roster matched", "member_name"), ("label, as printed", "label_as_read"),
+                 ("role", "role"), ("the brackets' words", "role_text"), ("party", "party"),
+                 ("Parliament's member id", "member_id"), ("section", "section_index"), ("turn", "ordinal"),
+                 ("characters", "chars"), ("source", "source_note")),
+         dates=(("sitting day", "sitting_on"),), urls=("url",),
+         joins=(Join("Section", "hansard_day_sections", ("sitting_on", "section_index"),
+                     key_column=("sitting_on", "section_index"), order="section_index"),),
+         title_format='{label_as_read} · {sitting_on}',
+         note="a speech turn the hansard-day split found in the daily PDF's text, every day the provider's copy holds "
+              "(the old estate's days too); Panoptic's Hansard reads these (Arthur, 5 December 2026)",
+         default_order="sitting_on"),
     # ── the name sightings (links/sightings.py; on the board 2 November 2026): a name of pub.names the deterministic pass
     # found in a document's text; the name only, never the text around it ──
     View("name_sightings", "links", "document", ("printed", "lane"),

@@ -28,6 +28,7 @@ PUBLISHED_AT_20_OCTOBER = {
     "hansard_sittings", "hansard_sections", "hansard_speeches",   # hansard-1 (26 October, ruling 96), catalogued at fix-products-board-1h
     "beehive_releases", "beehive_release_ministers", "beehive_release_annotations",   # mcp-1 (27 October, ruling 96), catalogued at fix-products-board-1i
     "hansard_days",   # hansard-2 (27 October), catalogued at fix-products-board-1i, which carries it
+    "hansard_day_turns",   # the split's turns for Panoptic's Hansard (Arthur, 5 December 2026), out of the all-views search
     "beehive_people", "hansard_day_sections", "hansard_people", "parliament_people",   # the three names readers (31 October), catalogued at the merge after (ruling 123)
     "rea_decisions", "rea_parties",   # real-estate-authority (2 November 2026)
     "company_insolvencies", "retirement_villages", "gazette_board_interventions", "linz_titles", "linz_title_owners", "linz_place_names",   # the companies lane's October 2026 package (2 November 2026)

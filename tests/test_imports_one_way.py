@@ -35,8 +35,11 @@ STDLIB = set(sys.stdlib_module_names)
 #: in tests/test_papers_past_search_only.py)
 #: and the board's subject report tab calls the report's own search, build and memo (Arthur, 9 November 2026: "a tab in the
 #: same interface design" that keeps its state), reading only the published tables as the report's server does
+#: and Panoptic's Hansard cuts a section's text from the stored daily record with the lane's own split (pure: text in,
+#: sections out; Arthur, 5 December 2026: the old copy's drafts stopped at question time, the split's days are whole)
 CROSSINGS = {(os.path.join("products", "board", "papers_past.py"), "registers.papers_past.search"),
-             (os.path.join("products", "board", "subject_report.py"), "products.report")}
+             (os.path.join("products", "board", "subject_report.py"), "products.report"),
+             (os.path.join("products", "board", "panoptic", "hansard.py"), "registers.hansard.split")}
 
 
 def py_files():

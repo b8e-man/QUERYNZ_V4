@@ -32,6 +32,8 @@ import json
 import os
 import re
 
+from support.docstore import landing
+
 SCHEMA = "mcpsource"
 MANIFEST = os.environ.get("QV4_OFFSITE_MANIFEST") or "/mnt/hdd2/qv4-offsite/manifest.json"
 TREE = "qv4-docs"
@@ -143,13 +145,10 @@ def holdings_due(conn, shas: set) -> list[dict]:
     hosts = {r[0] for r in conn.execute(
         f"SELECT DISTINCT lower(substring(url from %s)) FROM {SCHEMA}.arrivals WHERE url IS NOT NULL "
         f"UNION SELECT DISTINCT lower(substring(url from %s)) FROM {SCHEMA}.files", (HOST, HOST)) if r[0]}
+    sent = {(a, s) for a, s in conn.execute(f"SELECT address, sha256 FROM {SCHEMA}.holdings_sent")}
     out = []
-    for name, sha, size, fetched in conn.execute(
-            "SELECT n.name, n.sha256, d.size, d.fetched_at FROM docs.names n JOIN docs.documents d USING (sha256) "
-            "WHERE n.kind = 'url' AND lower(substring(n.name from %s)) = ANY(%s) "
-            f"AND NOT EXISTS (SELECT 1 FROM {SCHEMA}.holdings_sent h WHERE h.address = n.name AND h.sha256 = n.sha256)",
-            (HOST, sorted(hosts))):
-        if not has(shas, sha):
+    for name, sha, size, fetched in landing.addresses_on(conn, hosts):     # the store's own query (one way, tests/)
+        if (name, sha) in sent or not has(shas, sha):
             continue
         out.append({"address": name, "sha256": sha, "size": size,
                     "fetched_at": fetched.isoformat(timespec="seconds") if fetched else None})

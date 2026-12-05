@@ -103,6 +103,9 @@ body:has(.paper.civic) main{background:#eef1f4;color-scheme:light}
 .paper.civic .pp-line a.h:hover{color:var(--accent)}
 .paper.civic .pp-line .src{font-size:12px;color:var(--mute);text-decoration:none;white-space:nowrap;max-width:16rem;overflow:hidden;text-overflow:ellipsis}
 .paper.civic .pp-line .src:hover{color:var(--accent)}
+.paper.civic .pp-line .hb{display:flex;flex-direction:column;gap:.15rem;min-width:0}
+.paper.civic .pp-line .org{font-size:12px;color:var(--mute);text-decoration:none}
+.paper.civic .pp-line a.org:hover{color:var(--accent);text-decoration:underline}
 .paper.civic .pp-line.grp{display:block;padding:0}
 .paper.civic .pp-line.grp summary{display:grid;grid-template-columns:4.2rem minmax(0,1fr) auto;gap:.9rem;align-items:baseline;
   padding:.5rem .2rem;cursor:pointer;list-style:none}
@@ -151,6 +154,15 @@ body.ask-open .paper.civic .pp-ask{right:27.2rem}
 .paper.civic .pp-insp button.cite{font:500 12.5px var(--body);color:var(--ink);background:var(--chip);border:1px solid var(--line);
   border-radius:6px;padding:.3rem .7rem;cursor:pointer;margin:0 0 .4rem}
 .paper.civic .pp-insp button.cite:hover{border-color:var(--accent)}
+/* the watchlist: a small Watch button after a line; Watching is filled */
+.paper.civic form.watch{display:inline;margin:0 0 0 .45rem}
+.paper.civic form.watch button{font:600 11px var(--body);color:var(--accent);background:transparent;border:1px solid var(--line);
+  border-radius:999px;padding:.05rem .5rem;cursor:pointer;vertical-align:1px}
+.paper.civic form.watch button:hover{border-color:var(--accent)}
+.paper.civic form.watch button.on{background:var(--accent);border-color:var(--accent);color:var(--paper)}
+.paper.civic .watchlist .pp-line{grid-template-columns:5.6rem minmax(0,1fr) auto}
+.paper.civic .po-row a.own::before{background:var(--accent);border-radius:2px}
+.paper.civic .po-row a.own[data-d="watchlist"]{margin-left:auto}
 /* where the keys are */
 .paper.civic a.kb{outline:2px solid var(--dom);outline-offset:4px;border-radius:3px}
 .paper.civic .pp-line:has(a.kb),.paper.civic .pp-story:has(a.kb){background:color-mix(in srgb,var(--dom) 6%,transparent)}

@@ -193,6 +193,20 @@ def find_by_name(name: str, conn) -> list:
     return [r[0] for r in conn.execute("SELECT DISTINCT sha256 FROM docs.names WHERE name = %s", (name,))]
 
 
+#: a web address's host, without "www.": the first group
+HOST = r"^https?://(?:www\.)?([^/:?#]+)"
+
+
+def addresses_on(conn, hosts) -> list:
+    """[(address, sha256, size, fetched_at)]: every web address the store holds a document under whose host (lower
+    case, without "www.") is one of `hosts`, withdrawn documents left out (the provider's do-not-collect list,
+    support/mcpsource/receipts.py)."""
+    return conn.execute(
+        "SELECT n.name, n.sha256, d.size, d.fetched_at FROM docs.names n JOIN docs.documents d USING (sha256) "
+        "WHERE n.kind = 'url' AND d.withdrawn IS NULL AND lower(substring(n.name from %s)) = ANY(%s)",
+        (HOST, sorted(hosts))).fetchall()
+
+
 def read_bytes(ref_or_sha, root: str = None) -> bytes:
     sha = ref_or_sha.sha256 if isinstance(ref_or_sha, DocumentRef) else ref_or_sha
     with open(path_for(sha, root), "rb") as f:

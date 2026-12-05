@@ -50,6 +50,12 @@ SCRIPTS = ("cola.min.js", "webcola-name.js", "cytoscape.min.js", "cytoscape-cola
 CACHE = "public, max-age=31536000, immutable"
 
 
+def scanned(name: str) -> bool:
+    """Whether a file's text is read for addresses off the box: not a licence (a document the page never loads; the
+    OFL's text names its own address) and not a font (data, never fetched from)."""
+    return not (name.startswith("LICENSE.") or FILES.get(name) == FONT)
+
+
 def read(name: str):
     """(bytes, content type) of a listed file, or None: never a path, never a listing."""
     if name not in FILES:

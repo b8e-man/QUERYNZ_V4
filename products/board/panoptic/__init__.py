@@ -30,6 +30,8 @@ TAB = "panoptic"
 PATH = "/panoptic"
 #: an old domain key and the domain it is now (Parliament became Hansard, 4 December 2026): a link to the old one opens the new
 MOVED = {"parliament": "hansard"}
+#: Panoptic's own pages in the row after the domains: the watchlist and the feed of what it watches (watch.py, feed.py)
+OWN_PAGES = (("watchlist", "Watchlist"), ("feed", "Feed"))
 ORDER = ("courts", "hansard", "councils", "diaries", "gazette", "companies", "news")
 
 CSS = """
@@ -249,6 +251,9 @@ def row(ds: list, on: str = "", counts: dict = None, newest: dict = None) -> str
                 n = f'<div class="n" title="{esc(c)}">could not be read</div>'
         tiles.append(f'<a class="{"on" if d.key == on else ""}" data-d="{esc(d.key)}" href="{esc(href(d.key))}">'
                      f'<div class="t">{esc(d.label)}</div>{n}</a>')
+    for key, label in OWN_PAGES:                # the watchlist and its feed, after the domains (Arthur, 5 December 2026)
+        tiles.append(f'<a class="own{" on" if key == on else ""}" data-d="{key}" href="{esc(href(key))}">'
+                     f'<div class="t">{esc(label)}</div></a>')
     return f'<nav class="po-row{"" if on else " big"}">{"".join(tiles)}</nav>'
 
 
@@ -341,11 +346,6 @@ def shown(s: Story) -> Story:
                                names=tuple(dataclasses.replace(n, text=case.display(n.text)) for n in s.names))
 
 
-#: a section's first FEATURED single stories are drawn as stories; the rest as one line each (Arthur, 5 December 2026:
-#: "all of them", design study items 1 and 2)
-FEATURED = 3
-
-
 def group_key(s: Story) -> str:
     """The organisation a story is about (its last organisation name, folded), "" for none: stories in one section
     sharing it are one line that opens to them ("Ryman Healthcare Limited, 2 stories")."""
@@ -382,14 +382,22 @@ def _span(a: dt.date, b: dt.date) -> str:
     return f"{a:%-d}–{b:%-d %b}" if (a.year, a.month) == (b.year, b.month) else f"{a:%-d %b}–{b:%-d %b}"
 
 
-def line(d: Domain, s: Story, f: dict) -> str:
-    """One story as one line: its day, its headline (opening the inspector, else its source), its source."""
+def line(d: Domain, s: Story, f: dict, origin: bool = False) -> str:
+    """One story as one line: its day, its headline (opening the inspector, else its source); with `origin`, where it
+    came from (its source's label, linking the source) under the headline: a group's lines (Arthur, 5 December 2026:
+    "when we expand them, lets show where they originate")."""
     to = href(d.key, f, open=s.inspect) if s.inspect else (s.source or "")
     out = ' target="_blank" rel="noopener noreferrer"' if to and not s.inspect else ""
     head = (f'<a class="h" href="{esc(to)}"{out}>{esc(case.display(s.headline))}</a>' if to
             else f'<span class="h">{esc(case.display(s.headline))}</span>')
+    src = ""
+    if origin and (s.source_label or s.source):
+        label = esc(s.source_label or "the source")
+        src = (f'<a class="org" href="{esc(s.source)}" target="_blank" rel="noopener noreferrer">{label}</a>'
+               if s.source else f'<span class="org">{label}</span>')
+    body = f'<span class="hb">{head}{src}</span>' if src else head
     return (f'<li class="pp-line" data-key="{esc(s.key)}"><time datetime="{s.on.isoformat()}">'
-            f'{s.on:%-d %b}</time>{head}</li>')
+            f'{s.on:%-d %b}</time>{body}</li>')
 
 
 def group_line(d: Domain, items: list, f: dict) -> str:
@@ -398,55 +406,31 @@ def group_line(d: Domain, items: list, f: dict) -> str:
     days = [x.on for x in items]
     return (f'<li class="pp-line grp"><details><summary><time>{_span(min(days), max(days))}</time>'
             f'<span class="h">{esc(case.display(org))}</span><span class="n">{len(items)} stories</span></summary>'
-            f'<ul class="pp-lines">{"".join(line(d, x, f) for x in items)}</ul></details></li>')
+            f'<ul class="pp-lines">{"".join(line(d, x, f, origin=True) for x in items)}</ul></details></li>')
 
 
 def anchor(name: str) -> str:
     return "sec-" + "-".join("".join(c if c.isalnum() else " " for c in name.lower()).split())
 
 
-def section(d: Domain, name: str, items: list, f: dict, link, also=None) -> str:
-    """A section: its heading and count, its first FEATURED single stories drawn as stories, the rest one line each
-    with repeats about one organisation folded together."""
-    us = units(items, d.group)
-    feat = [u for u in us if len(u[1]) == 1][:FEATURED]
-    ids = {id(u) for u in feat}
-    cards = "".join(card(d, u[1][0], f, "", link, also) for u in feat)
-    rest = "".join(group_line(d, u[1], f) if len(u[1]) > 1 else line(d, u[1][0], f) for u in us if id(u) not in ids)
+def section(d: Domain, name: str, items: list, f: dict, link=None, also=None) -> str:
+    """A section: its heading and count, then its stories one line each, repeats about one organisation folded into
+    one line that opens to them (Arthur, 5 December 2026: no features, no hierarchy, "just use the lists")."""
+    rest = "".join(group_line(d, u[1], f) if len(u[1]) > 1 else line(d, u[1][0], f) for u in units(items, d.group))
     return (f'<section class="pp-sec" id="{esc(anchor(name))}"><h2><span>{esc(name)}</span>'
             f'<span class="n">{len(items)}</span></h2>'
-            + (f'<div class="pp-grid feat">{cards}</div>' if cards else "")
             + (f'<ul class="pp-lines">{rest}</ul>' if rest else "") + "</section>")
 
 
-def contents(groups: list) -> str:
-    """Beside the lead: the page's sections with their counts, each a jump to its section."""
-    items = "".join(f'<li><a href="#{esc(anchor(n))}">{esc(n)}</a><span class="n">{len(xs)}</span></li>'
-                    for n, xs in groups if n != "lead story")
-    return f'<nav class="pp-contents" aria-label="sections on this page"><h2>On this page</h2><ul>{items}</ul></nav>' if items else ""
-
-
-def body_of(d: Domain, stories: list, f: dict, link, also=None) -> str:
-    """The page's stories: the lead with the sections beside it, then each section (a domain drawn in columns keeps
-    its columns)."""
-    groups = arrange(d, stories)
-    if d.columns:                               # side by side, each column its stories then its lines; an empty one says so
-        cols = "".join(section(d, name, items, f, link, also) if items else
-                       f'<section class="pp-sec" id="{esc(anchor(name))}"><h2><span>{esc(name)}</span></h2>'
-                       f'<p class="none">none in this window</p></section>'
-                       for name, items in groups if name != "lead story")
-        lead = next((items for name, items in groups if name == "lead story"), None)
-        top = (f'<section class="pp-top"><div class="pp-grid">{card(d, lead[0], f, "lead", link, also)}</div>'
-               f'{contents(groups)}</section>') if lead else ""
-        return top + f'<div class="pp-cols">{cols}</div>'
-    html = ""
-    for name, items in groups:
-        if name == "lead story":
-            html += (f'<section class="pp-top"><div class="pp-grid">{card(d, items[0], f, "lead", link, also)}</div>'
-                     f'{contents(groups)}</section>')
-        else:
-            html += section(d, name, items, f, link, also)
-    return html
+def body_of(d: Domain, stories: list, f: dict, link=None, also=None) -> str:
+    """The page's stories, each section a list (a domain drawn in columns keeps its columns); no lead story."""
+    groups = arrange(dataclasses.replace(d, lead=False), stories)
+    if d.columns:                               # side by side; an empty one says so
+        return '<div class="pp-cols">' + "".join(
+            section(d, name, items, f) if items else
+            f'<section class="pp-sec" id="{esc(anchor(name))}"><h2><span>{esc(name)}</span></h2>'
+            f'<p class="none">none in this window</p></section>' for name, items in groups) + "</div>"
+    return "".join(section(d, name, items, f) for name, items in groups)
 
 
 #: under the bar: the density switch and the keys (static/panoptic.js sets both; without script it is a line of text)
@@ -456,7 +440,7 @@ TOOLS = ('<div class="pp-tools"><button class="dense-toggle" type="button" aria-
 
 
 #: refs a domain's own inspector reads that are not a catalogued view's row (news: an article by its url key)
-OWN_REFS = ("news_read", "diary_party")
+OWN_REFS = ("news_read", "diary_party", "hansard_day")
 
 
 def opened(qs: dict) -> str:
@@ -471,7 +455,22 @@ def opened(qs: dict) -> str:
     return got if got and not got.startswith(dossier.ENTITY) else ""
 
 
-def inspector(d: Domain, conn, ref: str, f: dict) -> str:
+def with_names(x, names) -> object:
+    """The Inspection with the story's people and organisations that have a record and are not already a line of it,
+    each one watchable (Arthur, 5 December 2026: "entities ... can be added to watchlists in the inspector")."""
+    from products.board.panoptic.domain import Line
+    have = {ln.ref for _, lines in x.sections for ln in lines if ln.ref}
+    extra, seen = [], set()
+    for n in names or ():
+        if n.ref and n.ref not in have and n.ref not in seen and n.kind in ("person", "organisation", ""):
+            seen.add(n.ref)
+            extra.append(Line(case.display(n.text), n.kind, ref=n.ref))
+    if not extra:
+        return x
+    return dataclasses.replace(x, sections=(("People and organisations in this story", tuple(extra)),) + tuple(x.sections))
+
+
+def inspector(d: Domain, conn, ref: str, f: dict, names=()) -> str:
     """The pane beside the page for one record or document (Arthur, 4 December 2026: "an inspector ... that has all
     the data we have about the record/document"): the domain's own Inspection where it reads that row (a court
     judgment's contents by role), else the row whole (record.inspect); every row it names opens here too. A close,
@@ -484,13 +483,30 @@ def inspector(d: Domain, conn, ref: str, f: dict) -> str:
         x = d.inspect(conn, ref) if d.inspect is not None else None
         if x is None:
             x = record.inspect(conn, ref, lambda r: href(d.key, f, open=r))
-        body = inspection(conn, x, board, lambda r: href(d.key, f, open=r))
+        x = with_names(x, names)
+        body = inspection(conn, x, board, lambda r: href(d.key, f, open=r), back=href(d.key, f, open=ref))
     except Exception as e:                      # an inspector that cannot be read is said, never a blank pane
         body = f'<p class="po-why">the inspector could not be read: {esc(error_line(e))}</p>'
     return f'<aside class="pp-insp">{close}{body}</aside>'
 
 
-def inspection(conn, x, board: str, open_href: Callable = None) -> str:
+def watch_of(ln, back: str, on_now: set) -> str:
+    """A line's Watch button (watch.py), or "": a line naming a record watches that person or organisation; a role or a
+    subject says so in `watch`."""
+    from products.board.panoptic import watch
+    w = tuple(ln.watch or ())
+    if w[:1] == ("none",):
+        return ""
+    if w[:1] == ("role",) and len(w) >= 3:
+        return watch.button("role", back, on_now, role=w[1], org=w[2], org_ref=w[3] if len(w) > 3 else "")
+    if w[:1] == ("subject",) and len(w) >= 2:
+        return watch.button("subject", back, on_now, subject=w[1])
+    if ln.ref and not ln.ref.startswith("entity:"):
+        return watch.button("entity", back, on_now, ref=ln.ref, label=ln.text)
+    return ""
+
+
+def inspection(conn, x, board: str, open_href: Callable = None, back: str = "") -> str:
     """An Inspection as the pane: title, date, links, then each section's lines; a line's ref opens its row in this
     inspector (`open_href(view:key)`) where the board can place it, else on the board."""
     to = linker(conn)
@@ -508,12 +524,17 @@ def inspection(conn, x, board: str, open_href: Callable = None) -> str:
            copy]
     if x.why:
         out.append(f'<p class="po-why">{esc(x.why)}</p>')
+    on_now = set()
+    if back:
+        from products.board.panoptic import watch
+        on_now = watch.ids()
     for heading, lines in x.sections:
         items = []
         for ln in lines:
             where = ln.href or (opens(ln) if ln.ref else "")
             text = f'<a href="{esc(where)}">{esc(ln.text)}</a>' if where else esc(ln.text)
-            items.append(f'<li>{text}' + (f' <span class="note">{esc(ln.note)}</span>' if ln.note else "") + "</li>")
+            items.append(f'<li>{text}' + (f' <span class="note">{esc(ln.note)}</span>' if ln.note else "")
+                         + (watch_of(ln, back, on_now) if back else "") + "</li>")
         out.append(f'<h3>{esc(heading)} <span class="n">{len(lines)}</span></h3><ul>{"".join(items)}</ul>' if items
                    else f'<h3>{esc(heading)}</h3><p class="note">none</p>')
     return "".join(out)
@@ -557,11 +578,7 @@ def domain_page(d: Domain, conn, f: dict, today: dt.date = None, open_ref: str =
         body = f'<p class="why">{esc(say)}</p>'
     else:
         try:
-            try:
-                also = also_of(d, named_elsewhere(conn, today))
-            except Exception:                   # noqa: BLE001 — "also named in" is a help; the page stands without it
-                also = None
-            body = (f'<p class="pp-filter">{esc(note)}</p>' if note else "") + body_of(d, stories, f, linker(conn), also)
+            body = (f'<p class="pp-filter">{esc(note)}</p>' if note else "") + body_of(d, stories, f)
         except Exception as e:                  # a story off the contract (no date, say) is the domain's line too
             body = f'<p class="po-why">{esc(d.label)} could not be set: {esc(error_line(e))}</p>'
     say = [f"{k} {v}" for k, v in f.items() if k not in ("since", "until", "tab")]
@@ -570,16 +587,17 @@ def domain_page(d: Domain, conn, f: dict, today: dt.date = None, open_ref: str =
     limits = (f'<p class="po-limits">Known limits: {esc(d.limits or "none recorded")} '
               f'Stories are placed by {esc(d.date_column)}.</p>')
     if open_ref:
-        body = (f'<div class="pp-split open"><div>{body}{limits}</div>{inspector(d, conn, open_ref, f)}</div>')
+        names = next((s.names for s in stories if s.inspect == open_ref), ())
+        body = (f'<div class="pp-split open"><div>{body}{limits}</div>{inspector(d, conn, open_ref, f, names)}</div>')
         limits = ""
     return front.mast(f"Panoptic · {d.label}", *line) + bar(d, conn, f, today, (since, until)) + TOOLS + body + limits
 
 
-TOP = 3        # a domain's lines under its lead on the index
+TOP = 6        # a domain's lines on the index
 
 
 def index_page(ds: list, conn, f: dict, today: dt.date = None) -> str:
-    """Every domain's lead story and its next TOP, in the window (Arthur, 5 December 2026: "all of them", design study
+    """Every domain's newest TOP stories as lines, in the window (Arthur, 5 December 2026: "just use the lists"; design study
     item 3: the front page shows stories, not counts). A domain with nothing in the window shows its newest within
     LOOKBACK days and says so; a domain with its own window (the diaries' released months) uses it."""
     since, until = window(f, today)
@@ -604,7 +622,7 @@ def index_page(ds: list, conn, f: dict, today: dt.date = None) -> str:
 
 
 def block(d: Domain, got: list, error: str, thin: str, f: dict) -> str:
-    """One domain on the index: its name and count, its lead, its next TOP stories as lines, a way to all of them."""
+    """One domain on the index: its name and count, its newest TOP stories as lines, a way to all of them."""
     to = href(d.key)
     n = len(got)
     count = f"{n}{'+' if n >= LIMIT else ''} {'story' if n == 1 else 'stories'}"
@@ -613,17 +631,78 @@ def block(d: Domain, got: list, error: str, thin: str, f: dict) -> str:
         return f'<section class="pp-dom" data-d="{esc(d.key)}">{head}<p class="po-why">Could not be read: {esc(error)}</p></section>'
     if not got:
         return f'<section class="pp-dom" data-d="{esc(d.key)}">{head}<p class="why">Nothing in this window.</p></section>'
-    lead = lead_of(got) if d.lead else newest_first(got)[0]
-    rest = [x for x in newest_first(got) if x is not lead][:TOP]
-    s = shown(lead)
-    go = href(d.key, {}, open=s.inspect) if s.inspect else (s.source or to)
-    blurb = esc((s.blurb or "").split("\n")[0])
-    lead_html = (f'<a class="lead" href="{esc(go)}"><h3>{esc(s.headline)}</h3>' + (f"<p>{blurb}</p>" if blurb else "")
-                 + f'</a><div class="by"><time>{s.on:%-d %b %Y}</time>{(" " + esc(s.source_label)) if s.source_label else ""}</div>')
-    lines = "".join(line(d, x, {}) for x in rest)
+    lines = "".join(line(d, x, {}) for x in newest_first(got)[:TOP])
     more = f'<a class="all" href="{esc(to)}">Open {esc(d.label)}</a>'
     return (f'<section class="pp-dom" data-d="{esc(d.key)}">{head}' + (f'<p class="thin">{esc(thin)}</p>' if thin else "")
-            + lead_html + (f'<ul class="pp-lines">{lines}</ul>' if lines else "") + more + "</section>")
+            + (f'<ul class="pp-lines">{lines}</ul>' if lines else "") + more + "</section>")
+
+
+def feed_line(h, f: dict) -> str:
+    """One feed hit as a line: its day, its headline opening the inspector beside the feed, its domain and why."""
+    s = h.story
+    to = front.query(f"{PATH}/feed", {**f, "open": s.inspect, "in": h.domain}) if s.inspect else (s.source or "")
+    out = ' target="_blank" rel="noopener noreferrer"' if to and not s.inspect else ""
+    title = esc(case.display(s.headline))
+    head = f'<a class="h" href="{esc(to)}"{out}>{title}</a>' if to else f'<span class="h">{title}</span>'
+    why = "; ".join(w for _, w in h.why)
+    return (f'<li class="pp-line" data-key="{esc(s.key)}" data-d="{esc(h.domain)}"><time datetime="{s.on.isoformat()}">'
+            f'{s.on:%-d %b}</time><span class="hb">{head}<span class="org">{esc(h.label)} · {esc(why)}</span></span></li>')
+
+
+def own_page(key: str, ds: list, conn, qs: dict, today: dt.date = None) -> str:
+    """The Watchlist, or the Feed with its window and, opened, the inspector of the story's own domain."""
+    from products.board.panoptic import feed, watch
+    if key == "watchlist":
+        return (front.mast("Panoptic · Watchlist", "what the feed follows", "QueryNZ")
+                + watch.page(href("watchlist")))
+    today = today or dt.date.today()
+    f = asked(qs)
+    if not f.get("since"):
+        f["since"] = (today - dt.timedelta(days=feed.DAYS)).isoformat()
+    since, until = window(f, today)
+    only = ((qs.get("w") or [""])[0] or "").strip()[:40]
+    keep = {**f, **({"w": only} if only else {})}
+    form = (f'<form class="po-bar" method="get" action="{PATH}/feed">'
+            f'<label>since<input type="date" name="since" value="{since.isoformat()}"></label>'
+            f'<label>until<input type="date" name="until" value="{until.isoformat()}"></label>'
+            + (f'<input type="hidden" name="w" value="{esc(only)}">' if only else "")
+            + '<button type="submit">show</button></form>')
+
+    def read(d, a, b):
+        return list(d.stories(conn, a, b, {}, feed.PER_DOMAIN))
+    drawn = {}                                  # the stories drawn, by their inspector address: the inspector's names
+
+    def draw(h, _):
+        drawn[h.story.inspect] = h.story.names
+        return feed_line(h, keep)
+    try:
+        body = feed.page(conn, ds, watch.watched(), since, until, read, draw, only)
+    except Exception as e:                      # the feed that cannot be read says so
+        body = f'<p class="po-why">the feed could not be read: {esc(error_line(e))}</p>'
+    ref = opened(qs)
+    d = next((x for x in ds if x.key == ((qs.get("in") or [""])[0] or "")), None)
+    if ref and d is not None:
+        body = f'<div class="pp-split open"><div>{body}</div>{feed_inspector(d, conn, ref, keep, drawn.get(ref, ()))}</div>'
+    return (front.mast("Panoptic · Feed", f"{since:%-d %b} to {until:%-d %b %Y}", "QueryNZ") + form + body
+            + '<p class="po-limits">Known limits: a domain is read to its newest 3,000 stories in the window; Hansard and '
+              'council minutes are matched on their headlines\' words, not a subject reading; a news article by its '
+              'reading only.</p>')
+
+
+def feed_inspector(d: Domain, conn, ref: str, f: dict, names=()) -> str:
+    """The inspector beside the feed: the story's own domain's, its close and its Watch buttons back on the feed."""
+    from products.board.panoptic import record
+    back = front.query(f"{PATH}/feed", {**f, "open": ref, "in": d.key})
+    close = f'<a class="close" href="{esc(front.query(f"{PATH}/feed", f))}" title="close">×</a>'
+    try:
+        x = d.inspect(conn, ref) if d.inspect is not None else None
+        if x is None:
+            x = record.inspect(conn, ref, lambda r: front.query(f"{PATH}/feed", {**f, "open": r, "in": d.key}))
+        x = with_names(x, names)
+        body = inspection(conn, x, "", lambda r: front.query(f"{PATH}/feed", {**f, "open": r, "in": d.key}), back=back)
+    except Exception as e:
+        body = f'<p class="po-why">the inspector could not be read: {esc(error_line(e))}</p>'
+    return f'<aside class="pp-insp">{close}{body}</aside>'
 
 
 def render(conn, path: str, qs: dict, today: dt.date = None) -> str:
@@ -634,7 +713,9 @@ def render(conn, path: str, qs: dict, today: dt.date = None) -> str:
     key = MOVED.get(key, key)
     d = next((x for x in ds if x.key == key), None)
     if not key:
-        inner = index_page(ds, conn, asked(qs), today)
+        inner = row(ds, "-") + index_page(ds, conn, asked(qs), today)
+    elif key in dict(OWN_PAGES):
+        inner = row(ds, key) + own_page(key, ds, conn, qs, today)
     elif d is None:
         inner = row(ds) + f'<p class="po-why">no domain called {esc(key)} yet</p>'
     else:

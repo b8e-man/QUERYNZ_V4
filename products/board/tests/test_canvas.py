@@ -62,9 +62,8 @@ def test_the_page_and_every_script_it_serves_name_no_address_off_the_box():
     assert srcs == [assets.url("tabs.js")] + [assets.url(n) for n in assets.SCRIPTS] + [assets.url("chat.js")]     # every script is the board's own: the bar's tabs first, ruling 122's pane last
     assert not re.search(r'<(?:link|img|iframe)\b', html)
     for name in assets.FILES:
-        if name.startswith("LICENSE.") or name.endswith(".woff2"):
-            continue                            # a licence is a document the page never loads (the OFL's names its own
-            #                                     address); a font is data, never fetched from
+        if not assets.scanned(name):
+            continue                            # a licence or a font (assets.scanned)
         assert assets.addresses(assets.read(name)[0].decode("utf-8", "replace")) == [], name
     js = assets.read("graph.js")[0].decode()
     assert "innerHTML" not in js and "eval(" not in js                          # text goes in by textContent

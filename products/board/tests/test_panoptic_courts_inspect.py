@@ -123,7 +123,8 @@ def test_a_judgment_shows_its_contents_by_role_not_its_dossier(monkeypatch):
     assert "Not extracted yet" in s and "quotes" in s["Not extracted yet"][0].text
     assert [l.text for l in s["The case page"]][:2] == ["Acme v Beta", "Dismissed"]
     assert x.links[0] == ("judgment (the publisher's copy)", "https://courts.example/j1.pdf")
-    assert list(s).index("What it decided") < list(s).index("Named in the judgment: judges") < list(s).index("How it was read")
+    assert list(s).index("What it decided") < list(s).index("Named in the judgment: judges")
+    assert "How it was read" not in s
 
 
 def test_a_withheld_name_is_suppressed_and_opens_nothing(monkeypatch):
