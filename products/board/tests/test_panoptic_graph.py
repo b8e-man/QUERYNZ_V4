@@ -41,6 +41,9 @@ class Fake:
         monkeypatch.setattr(G, "holdings", lambda conn, keys: [h for h in self.holdings if h["entity_key"] in keys])
         monkeypatch.setattr(G, "companies_by_key", lambda conn, keys: {k: self.by_key[k] for k in keys if k in self.by_key})
         monkeypatch.setattr(G, "companies_by_nzbn", lambda conn, nzbns: {})
+        monkeypatch.setattr(G, "held_by_names", lambda conn, names: [
+            h for h in self.holdings if (h["name"] or "").upper() in {n.upper() for n in names if n}])
+        monkeypatch.setattr(G, "held_rows", lambda conn, keys: [h for h in self.holdings if h["key"] in set(keys)])
 
         def by_name(conn, names):
             out = {}
@@ -129,10 +132,13 @@ def test_depth_ten_by_default_then_a_plus_on_the_edge_and_one_more_level(monkeyp
     assert x["stats"]["levels"] == 10 and "companies:companies/10" in n and "companies:companies/11" not in n
     assert n["companies:companies/10"]["more"] is True and not n["companies:companies/9"].get("more")
     assert n["companies:companies/10"]["effective"] == pytest.approx(1.0)
-    one = G.data(None, "companies:companies/10", "ownership", depth=1)
+    one = G.data(None, "companies:companies/10", "ownership", depth=1, down=0)        # the "+": owners only
     assert {"companies:companies/10", "companies:companies/11"} == set(by_id(one))
+    held = G.data(None, "companies:companies/10", "ownership", depth=0, down=1)       # "its holdings, here"
+    assert set(by_id(held)) == {"companies:companies/10", "companies:companies/9"}
+    assert by_id(held)["companies:companies/9"]["depth"] == -1 and by_id(held)["companies:companies/9"]["down_more"]
     assert G.data(None, "companies:companies/0", "ownership", depth=3)["stats"]["levels"] == 3
-    assert G.depth_of("x") == G.DEPTH and G.depth_of("99") == G.MAX_DEPTH and G.depth_of("0") == 1
+    assert G.depth_of("x") == G.DEPTH and G.depth_of("99") == G.MAX_DEPTH and G.depth_of("0") == 1 and G.depth_of("0", least=0) == 0
 
 
 def test_the_node_cap_says_more_not_drawn(group, monkeypatch):
@@ -247,6 +253,28 @@ def test_the_test_page_and_the_answer(monkeypatch):
     assert 'class="pg-graph"' in page and "Panoptic · Graph" in page
     assert "no entity or record named" in panoptic.render(None, "/panoptic/graph", {})
     seen = {}
-    monkeypatch.setattr(G, "data", lambda conn, ref, mode, depth, kinds: seen.update(ref=ref, mode=mode, depth=depth, kinds=kinds) or {})
+    monkeypatch.setattr(G, "data", lambda conn, ref, mode, depth, kinds, down=1: seen.update(ref=ref, mode=mode, depth=depth, kinds=kinds, down=down) or {})
     G.answer(None, {"d": ["entity:g1"], "mode": ["ownership"], "depth": ["4"], "k": ["court"]})
-    assert seen == {"ref": "entity:g1", "mode": "ownership", "depth": 4, "kinds": {"court"}}
+    assert seen == {"ref": "entity:g1", "mode": "ownership", "depth": 4, "kinds": {"court"}, "down": G.DOWN}
+
+
+def test_the_holdings_of_the_open_company_are_drawn_above_it_with_their_share_and_a_person_s_by_their_own_rows(monkeypatch):
+    Fake([company("1", "ACME EXAMPLE LIMITED"), company("2", "BROOK HOLDINGS LIMITED"), company("3", "CARROW EXAMPLE LIMITED")],
+         [holding("2", 1, "ACME EXAMPLE LIMITED", 30, "p1", "company"), holding("2", 2, "Ann Example", 70, "p2"),
+          holding("3", 1, "ACME EXAMPLE LIMITED", 100, "q1", "company")]).install(monkeypatch)
+    x = G.data(None, "companies:companies/1", "ownership")
+    n = by_id(x)
+    assert n["companies:companies/2"]["depth"] == -1 and n["companies:companies/3"]["depth"] == -1
+    assert n["companies:companies/2"]["matched"].startswith("by the holder's name")
+    e = [e for e in x["edges"] if e["from"] == "companies:companies/1" and e["to"] == "companies:companies/2"][0]
+    assert e["down"] and e["label"].startswith("30%") and "(30 of 100 shares)" in e["label"]
+    assert x["stats"]["held"] == 2 and any("Holdings above" in t for t in x["notes"])
+    # a person: their own shareholder rows, the members of their group
+    monkeypatch.setattr(G, "group_of", lambda conn, ref: "g1")
+    monkeypatch.setattr(G, "members", lambda conn, gid: [{"ref": "r", "view": "shareholders", "key": "companies/2/shareholder/0002",
+                                                          "name": "Ann Example", "kind": "person"}])
+    monkeypatch.setattr(G, "read_row", lambda conn, view, key: {"key": key, "name": "Ann Example", "entity_key": "companies/2",
+                                                                 "shareholder_type": "individual", "suppressed": False}
+                        if view == "shareholders" else None)
+    p = G.data(None, "shareholders:companies/2/shareholder/0002", "ownership", depth=0)
+    assert any(e["to"] == "companies:companies/2" and e["label"].startswith("70%") for e in p["edges"])

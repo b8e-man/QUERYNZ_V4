@@ -41,6 +41,8 @@ DOSSIER = "/panoptic/dossier"
 MODES = ("connections", "ownership")
 DEPTH = 10                  # Arthur, 5 December 2026: "go 10 deep by default"
 MAX_DEPTH = 30
+DOWN = 1                    # Arthur, 6 December 2026: the holdings of the open entity, one level; "+" below for more
+PER_HOLDER = 60             # holdings drawn per holder downstream, the largest stakes first; the rest counted
 MAX_NODES = 400             # past this the picture says "more not drawn"
 PER_CATEGORY = 25           # records drawn per category in one step; the rest counted
 PER_COMPANY = 60            # holdings drawn per company, the largest parcels first; the rest counted with their share
@@ -129,9 +131,9 @@ def kinds_of(raw) -> set:
     return got or set(KEYS)
 
 
-def depth_of(raw) -> int:
+def depth_of(raw, least: int = 1) -> int:
     try:
-        return max(1, min(MAX_DEPTH, int(raw)))
+        return max(least, min(MAX_DEPTH, int(raw)))
     except (TypeError, ValueError):
         return DEPTH
 
@@ -264,6 +266,24 @@ def holdings(conn, company_keys: list) -> list:
                          "(select * from pub.shareholders x where x.key >= e.k || '/shareholder/' "
                          "and x.key < e.k || '/shareholder/zzzz' offset 0) s "    # offset 0: the index range per company, never a scan
                          "where s.entity_key = e.k and s.in_latest", (list(company_keys),))
+
+
+def held_by_names(conn, names: list) -> list:
+    """The latest file's holdings whose holder is filed under one of these names (as filed and in capitals; the
+    holder's own business number is never filed in the bulk file): the companies a company holds, by its name."""
+    asked = sorted({n for n in names if n} | {n.upper() for n in names if n})
+    if not asked:
+        return []
+    return db.rows(conn, "select key, entity_key, shareholder_type, name, shares, parcel, suppressed from pub.shareholders "
+                         "where name = any(%s) and in_latest", (asked,))
+
+
+def held_rows(conn, keys: list) -> list:
+    """Holdings by their own keys (a person's shareholder rows, the members of their group), the latest file only."""
+    if not keys:
+        return []
+    return db.rows(conn, "select key, entity_key, shareholder_type, name, shares, parcel, suppressed from pub.shareholders "
+                         "where key = any(%s) and in_latest", (sorted(set(keys)),))
 
 
 def companies_by_key(conn, keys: list) -> dict:
@@ -630,6 +650,110 @@ def holder(conn, r: dict, level: int, pic: Picture, by_name: dict, by_nzbn: dict
                            joint=joint or None, tags=tags, note=note, suppressed=suppressed or None) else ""
 
 
+def issued_of(rows: list) -> Decimal:
+    """A company's issued shares as its latest holdings file them: the sum over its parcels of each parcel's shares
+    (joint holders file one parcel several times)."""
+    parcels: dict = {}
+    for r in rows:
+        k = r.get("parcel") or f"row:{r['key']}"
+        parcels[k] = max(parcels.get(k, Decimal(0)), Decimal(r.get("shares") or 0))
+    return sum(parcels.values(), Decimal(0))
+
+
+def downstream(conn, c: dict, down: int, pic: Picture, root: str = None) -> dict:
+    """The companies the centre holds shares in, `down` levels (Arthur, 6 December 2026: "make the beneficial ownership
+    expandable downstream so we can see the holdings of the entity we have open"): a company's holdings found by its
+    name as a holder (the bulk file gives no business number for a holder: near, said so), a person's by their own
+    shareholder rows. Each held company is drawn one level below zero (depth -1, -2 ...), an edge from the holder to it
+    with the share of the held company's issued shares (computed); the last level carries `down_more` for a click."""
+    stats = {"down_levels": 0, "held": 0, "held_cut": 0}
+    if down <= 0:
+        return stats
+    # a company's own record (opened, or in the entity's group) holds by its name; a holding or a directorship opened
+    # is a person's (or a body's) record, never its company's, so it holds by its own rows
+    key, row = company_start(conn, c) if c.get("view") not in ("shareholders", "directors") else (None, None)
+    if key is not None:
+        start = {f"companies:{key}": ("name", [row.get("name") or ""])}
+    else:                                       # a person or a body with no company record: its own holdings
+        own = [str(m["key"]) for m in c.get("members") or [] if m.get("view") == "shareholders"]
+        if c.get("view") == "shareholders" and c.get("key"):
+            own.append(str(c["key"]))
+        if not own:
+            pic.notes.append("holdings start from a company or a shareholder record: this entity has neither")
+            return stats
+        start = {c["id"]: ("rows", own)}
+    frontier, seen = start, {k for k in start}
+    for level in range(1, down + 1):
+        if not frontier or pic.full():
+            break
+        stats["down_levels"] = level
+        by_holder: dict = {}
+        names = [n for how, xs in frontier.values() if how == "name" for n in xs]
+        got_by_name = held_by_names(conn, names)
+        for nid, (how, xs) in frontier.items():
+            if how == "name":
+                want = {x.strip().upper() for x in xs if x}
+                by_holder[nid] = [r for r in got_by_name if (r.get("name") or "").strip().upper() in want]
+            else:
+                by_holder[nid] = held_rows(conn, xs)
+        held_keys = sorted({r["entity_key"] for rs in by_holder.values() for r in rs})
+        issued = {}
+        for r in holdings(conn, held_keys):
+            issued.setdefault(r["entity_key"], []).append(r)
+        crows = companies_by_key(conn, held_keys)
+        nxt = {}
+        for nid, rs in by_holder.items():
+            if not rs:
+                if nid in pic.nodes:
+                    pic.nodes[nid]["note_down"] = "holds no shares in the latest file (as far as its name finds)"
+                continue
+            per: dict = {}
+            for r in rs:                            # one stake per held company: its parcels summed
+                per.setdefault(r["entity_key"], []).append(r)
+            stakes = []
+            for ek, xs in per.items():
+                mine = issued_of(xs)
+                of = issued_of(issued.get(ek, []))
+                stakes.append((Fraction(mine) / Fraction(of) if of else None, mine, of, ek, xs))
+            stakes.sort(key=lambda t: (-(t[0] or 0), t[3]))
+            if len(stakes) > PER_HOLDER:
+                stats["held_cut"] += len(stakes) - PER_HOLDER
+                pic.notes.append(f"{len(stakes) - PER_HOLDER:,} more holdings of {pic.nodes.get(nid, {}).get('label', nid)} "
+                                 f"not drawn; the {PER_HOLDER} largest stakes are")
+            for frac, mine, of, ek, xs in stakes[:PER_HOLDER]:
+                if pic.full():
+                    pic.dropped += 1
+                    continue
+                cr = crows.get(ek) or {}
+                cid = f"companies:{ek}"
+                if cid not in pic.nodes:
+                    pic.node(cid, short(cr.get("name") or ek, 90), kind="organisation", view="companies",
+                             href=dossier_href(cid), depth=-level, status=cr.get("status") or "", held=True,
+                             joint=(len({x.get("parcel") for x in xs}) < len(xs)) or None,
+                             matched=("by the holder's name as filed (near: the file gives no business number)"
+                                      if how_of(frontier, nid) == "name" else None))
+                    stats["held"] += 1
+                    if cid not in seen:
+                        seen.add(cid)
+                        nxt[cid] = ("name", [cr.get("name") or ""])
+                label = (f"{percent(frac)} ({mine:,} of {of:,} shares)" if frac is not None else f"{mine:,} shares")
+                pic.edge(nid, cid, "shareholding", label, share=float(frac) if frac is not None else None,
+                         shares=str(mine), issued=str(of), computed=COMPUTED, down=True)
+        frontier = nxt
+    for cid in frontier:                        # the depth edge downstream: one more level on a click
+        if cid in pic.nodes:
+            pic.nodes[cid]["down_more"] = True
+    if stats["held"]:
+        pic.notes.append("Holdings above: the companies it holds shares in, by the latest file. A company's own holdings "
+                         "are found by its name as a holder (the bulk file gives no business number for a holder), so "
+                         "another body of the same name would be counted with it.")
+    return stats
+
+
+def how_of(frontier: dict, nid: str) -> str:
+    return (frontier.get(nid) or ("", []))[0]
+
+
 def reaches(pic: Picture, a: str, b: str) -> bool:
     """Whether `b` is on a holder-to-company path from `a` down to the root: a holding of `a` by `b` closes a cycle."""
     down: dict = {}
@@ -688,14 +812,15 @@ def effective(pic: Picture, root: str) -> None:
 
 # ── the answer ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-def data(conn, ref: str, mode: str = "connections", depth: int = DEPTH, kinds=None) -> dict:
+def data(conn, ref: str, mode: str = "connections", depth: int = DEPTH, kinds=None, down: int = DOWN) -> dict:
     """The graph of `ref` as JSON-ready data: {'ok','centre','mode','depth','nodes','edges','notes','categories',
     'stats','took_ms'}; 'why' and no nodes where nothing is drawn."""
     t0 = time.monotonic()
     mode = mode if mode in MODES else "connections"
     kinds = set(kinds) if kinds else set(KEYS)
-    depth = depth_of(depth)
-    base = {"mode": mode, "depth": depth, "categories": [{"key": k, "label": l, "colour": c, "on": on} for k, l, c, on in CATEGORIES]}
+    depth = depth_of(depth, least=0)
+    down = max(0, min(MAX_DEPTH, int(down or 0)))
+    base = {"mode": mode, "depth": depth, "down": down, "categories": [{"key": k, "label": l, "colour": c, "on": on} for k, l, c, on in CATEGORIES]}
     c = centre_of(conn, ref)
     if c.get("why"):
         return {**base, "ok": False, "centre": parse(ref), "why": c["why"], "nodes": [], "edges": [], "notes": [], "stats": {},
@@ -707,7 +832,8 @@ def data(conn, ref: str, mode: str = "connections", depth: int = DEPTH, kinds=No
     if mode == "connections":
         connections(conn, c, kinds, pic)
     else:
-        stats = ownership(conn, c, depth, pic)
+        stats = ownership(conn, c, depth, pic) if depth else {}
+        stats.update(downstream(conn, c, down, pic))
     out = pic.out()
     for n in out["nodes"]:
         n.pop("_cycle", None)
@@ -721,7 +847,9 @@ def to_json(x: dict) -> str:
 def answer(conn, qs: dict) -> dict:
     """GET /panoptic/graph.json?d=&mode=&depth=&k=."""
     one = lambda k: (qs.get(k) or [""])[0]
-    return data(conn, one("d"), one("mode") or "connections", depth_of(one("depth") or DEPTH), kinds_of(qs.get("k")))
+    raw = one("depth")
+    return data(conn, one("d"), one("mode") or "connections", depth_of(raw if raw != "" else DEPTH, least=0),
+                kinds_of(qs.get("k")), down=depth_of(one("down") if one("down") != "" else DOWN, least=0))
 
 
 # ── the HTML ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -739,7 +867,15 @@ CSS = """
 .pg-kinds i{display:inline-block;width:14px;height:3px;border-radius:2px}
 .pg-kinds i.dash{background:repeating-linear-gradient(90deg,#5b6876 0 4px,transparent 4px 7px)!important}
 .pg-graph[data-mode=ownership] .pg-kinds{display:none}
-.pg-canvas{overflow:auto;max-height:70vh;margin-top:.5rem;border-top:1px solid var(--line,#d8dee5)}
+.pg-canvas{overflow:auto;max-height:70vh;margin-top:.5rem;border-top:1px solid var(--line,#d8dee5);position:relative}
+.pg-hover{position:absolute;display:none;z-index:2;min-width:13rem;max-width:20rem;background:var(--paper,#fff);
+  border:1px solid var(--line,#d8dee5);border-radius:6px;box-shadow:0 2px 8px rgba(21,32,43,.16);padding:.45rem .55rem;
+  font-size:12.5px;line-height:1.35}
+.pg-hover-name{font-weight:600;margin-bottom:.25rem}
+.pg-hover a,.pg-hover button{display:block;width:100%;text-align:left;font:inherit;color:var(--ink,#15202b);
+  background:transparent;border:0;border-top:1px solid var(--line,#d8dee5);padding:.3rem 0;cursor:pointer;text-decoration:none}
+.pg-hover a:hover,.pg-hover button:hover,.pg-hover a:focus-visible,.pg-hover button:focus-visible{text-decoration:underline}
+.pg-hover-said{display:block;color:var(--mute,#5b6876);border-top:1px solid var(--line,#d8dee5);padding:.3rem 0}
 .pg-canvas svg{display:block;font-family:var(--body,system-ui,sans-serif)}
 .pg-canvas svg text{font:11px var(--body,system-ui,sans-serif);fill:#15202b;paint-order:stroke;stroke:#fff;stroke-width:3px;
   stroke-linejoin:round}
