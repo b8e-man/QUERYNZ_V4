@@ -58,7 +58,8 @@ CREATE OR REPLACE VIEW pub.minister_diary_parties AS
 SELECT p.key, p.entry, p.position, p.name, p.folded, p.kind, p.sector, p.via, p.person, m.activity,
        e.minister, e.portfolio, e.entry_on, e.time, e.release, r.pdf_url AS citation_url, r.file_name,
        e.location_names_home, e.location_street_only, e.meeting_names_address, e.attendees_names_address,
-       p.document, p.page, p.place, p.read_from, p.reader, p.profile, p.profile_version, p.loaded_at
+       p.document, p.page, p.place, p.read_from, p.reader, p.profile, p.profile_version, p.loaded_at,
+       p.register_ref
 FROM ministers_diaries.parties p
 JOIN ministers_diaries.meetings m ON m.entry = p.entry
 JOIN ministers_diaries.entries e ON e.key = p.entry

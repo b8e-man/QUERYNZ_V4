@@ -103,15 +103,71 @@ def members(conn) -> list:
         return []
 
 
+def register_rows(conn, cores: set):
+    """(register, key, nzbn, name) of each current register organisation whose folded name is among `cores`
+    (parties.title_cores): one read of pub.companies (registered, not removed, the public sector's left out), one of
+    pub.charities (registered), and one of the public sector register (register 'public_sector': the Crown's, whose
+    names are never a party's record), folded here and kept only where a title could name it. None where the views
+    are not held (a scratch or sample database)."""
+    if not cores:
+        return []
+    try:
+        if conn.execute("SELECT to_regclass('pub.companies'), to_regclass('pub.charities')").fetchone()[0] is None:
+            return []
+    except Exception:                           # noqa: BLE001 — a database without the registers: no register parties
+        return []
+    out = []
+    for register, q in (("companies", "SELECT key, nzbn, name FROM pub.companies WHERE lower(status) = 'registered'"
+                                      " AND removed_on IS NULL AND register <> 'public_sector' AND name IS NOT NULL"),
+                        ("public_sector", "SELECT key, nzbn, name FROM pub.companies WHERE register = 'public_sector'"
+                                          " AND name IS NOT NULL"),
+                        ("charities", "SELECT key, nzbn, name FROM pub.charities WHERE status = 'Registered'"
+                                      " AND deregistered_on IS NULL AND name IS NOT NULL")):
+        with conn.transaction(), conn.cursor(name=f"diaries_{register}_names") as cur:
+            cur.itersize = 20000
+            cur.execute(q)
+            for key, nzbn, name in cur:
+                if parties.A.fold(name) in cores or (register == "public_sector"
+                                                     and parties.A.fold(parties.HEAD.split(name)[0]) in cores):
+                    out.append((register, key, nzbn, name))
+    return out
+
+
+def place_names(conn, cores: set) -> frozenset:
+    """The folded names of LINZ's gazetteer (pub.linz_place_names) among `cores`, in one read; none where not held."""
+    if not cores:
+        return frozenset()
+    try:
+        if conn.execute("SELECT to_regclass('pub.linz_place_names')").fetchone()[0] is None:
+            return frozenset()
+        names = conn.execute("SELECT DISTINCT name FROM pub.linz_place_names WHERE name IS NOT NULL").fetchall()
+    except Exception:                           # noqa: BLE001 — a database without the gazetteer
+        return frozenset()
+    return frozenset(f for f in (parties.A.fold(n) for n, in names) if f in cores)
+
+
+def registry(conn, entries) -> dict:
+    """parties.registry_of over the register organisations a title of `entries` could name, the titles' common
+    words and LINZ's place names never one."""
+    cores, titles = set(), []
+    for e in entries:
+        titles.append(e.get("meeting") or "")
+        if not (e.get("meeting_names_address") or e.get("attendees_names_address")):
+            cores |= parties.title_cores(e.get("meeting") or "")
+    return parties.registry_of(register_rows(conn, cores), parties.common_words(titles), place_names(conn, cores))
+
+
 def read_parties(conn, res) -> tuple:
-    """Each entry's activity and outside parties (parties.rows), the House's own people left out."""
+    """Each entry's activity and outside parties (parties.rows), the House's own people left out, a title's register
+    organisations read in one pass (registry)."""
     house = parties.house_of(members(conn), sorted({e["minister"] for e in res.entries if e.get("minister")}))
+    reg = registry(conn, res.entries)
     by = {}
     for a in res.attendees:
         by.setdefault(a["entry"], []).append(a)
     meetings, party_rows = [], []
     for e in res.entries:
-        m, ps = parties.rows(e, by.get(e["key"], []), house)
+        m, ps = parties.rows(e, by.get(e["key"], []), house, reg)
         meetings.append(m)
         party_rows += ps
     return meetings, party_rows

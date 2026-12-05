@@ -103,7 +103,7 @@ def access(conn, since, until, f: dict, limit: int) -> list:
                    "mode() within group (order by p.sector) as sector, mode() within group (order by p.kind) as kind, "
                    "count(distinct p.entry) as meetings, count(distinct p.minister) as ministers, "
                    "array_agg(distinct p.minister) as who, array_agg(distinct p.portfolio) as portfolios, "
-                   "max(p.entry_on) as last from pub.minister_diary_parties p "
+                   "max(p.entry_on) as last, max(p.register_ref) as register_ref from pub.minister_diary_parties p "
                    "where p.entry_on between %s and %s" + where +
                    " group by p.folded order by ministers desc, meetings desc, p.folded limit %s",
                    [since, until] + params + [limit])
@@ -116,8 +116,8 @@ def access(conn, since, until, f: dict, limit: int) -> list:
                  + "\n" + ", ".join(sorted(x for x in r["portfolios"] if x)[:4]))
         out.append(Story(key=r["folded"], on=r["last"], headline=f"{r['name']} {met}", blurb=blurb,
                          section=heading(r["sector"]), connections=r["ministers"],
-                         names=(Name(r["name"], r["kind"]),), inspect=f"diary_party:{r['folded']}",
-                         tags=(("sector", r["sector"]),)))
+                         names=(Name(r["name"], r["kind"], r.get("register_ref") or ""),),
+                         inspect=f"diary_party:{r['folded']}", tags=(("sector", r["sector"]),)))
     return out
 
 
@@ -327,14 +327,62 @@ def connections(conn, since, until, f: dict, limit: int) -> list:
 
 # ── a party, whole ────────────────────────────────────────────────────────────────────────────────────────────
 
+def party_ref(register_ref, folded: str) -> str:
+    """What a party's line opens: the register record its title named (`register_ref`, `companies:<key>` or
+    `charities:<key>`: the board's row; parties 3, 5 December 2026), else the party whole (`diary_party:<folded>`)."""
+    return register_ref or f"diary_party:{folded}"
+
+
+def party_lines(conn, entry: str) -> tuple:
+    """One entry's outside parties, in the order the lane found them, each opening its register record where its
+    title named one, else the party whole."""
+    rows = db.rows(conn, "select name, folded, kind, sector, person, register_ref from pub.minister_diary_parties "
+                         "where entry = %s order by position", (entry,))
+    return tuple(Line(r["name"], " · ".join(x for x in (r["sector"], "on the register" if r.get("register_ref") else "",
+                                                          f"met through {r['person']}" if r.get("person") else "") if x),
+                      ref=party_ref(r.get("register_ref"), r["folded"]),
+                      watch=() if r.get("register_ref") else ("none",)) for r in rows)
+
+
+#: what record.inspect's open_href is given here: an address marked so its line can be given back as a ref
+_OPEN = "\x00open:"
+
+
+def entry(conn, ref: str) -> Inspection:
+    """A diary entry whole (record.inspect), its outside parties drawn as party lines (party_lines) in place of the
+    party rows beneath it. Each line record.inspect gave an address is given back as the row it opens (`ref`, no
+    watch), so the shell opens it in this inspector as before."""
+    from products.board.panoptic import record
+    x = record.inspect(conn, ref, lambda r: _OPEN + r)
+
+    def back(ln):
+        if ln.href.startswith(_OPEN):
+            return Line(ln.text, ln.note, ref=ln.href[len(_OPEN):], watch=ln.watch or ("none",))
+        return ln
+    sections, drawn = [], False
+    parties = party_lines(conn, ref.partition(":")[2])
+    for heading, lines in x.sections:
+        if heading == "minister diary parties under it":
+            heading, lines, drawn = "Outside parties", parties, True
+        sections.append((heading, tuple(back(ln) for ln in lines)))
+    if parties and not drawn:
+        sections.append(("Outside parties", parties))
+    return Inspection(title=x.title, when=x.when, links=x.links, sections=tuple(sections), why=x.why)
+
+
 def inspect(conn, ref: str):
     """Every diary meeting with one outside party (`diary_party:<folded>`), all releases, in one list newest first,
-    each naming the minister met and opening its diary entry. A row of another view is left to the record inspector."""
+    each naming the minister met and opening its diary entry, and the register record its title named where it did; a
+    diary entry (`minister_diary_entries:<key>`) whole, its parties opening so (entry). A row of another view is left
+    to the record inspector."""
     view, _, folded = ref.partition(":")
+    if view == "minister_diary_entries" and folded:
+        return entry(conn, ref)
     if view != "diary_party":
         return None
     rows = db.rows(conn, "select p.entry, p.name, p.sector, p.kind, p.person, p.activity, p.minister, p.portfolio, "
-                         "p.entry_on, p.time, e.meeting, e.meeting_names_address from pub.minister_diary_parties p "
+                         "p.entry_on, p.time, p.register_ref, e.meeting, e.meeting_names_address "
+                         "from pub.minister_diary_parties p "
                          "join pub.minister_diary_entries e on e.key = p.entry where p.folded = %s "
                          "order by p.entry_on desc, p.minister limit 1000", (folded,))
     if not rows:
@@ -351,6 +399,10 @@ def inspect(conn, ref: str):
     # most recent to oldest, noting the minister they met with"); the ministers and their counts in short above
     sections[0] = (sections[0][0], sections[0][1] + (Line("ministers met: " + "; ".join(
         f"{bare(m)} {len(rs)}" for m, rs in sorted(by.items(), key=lambda kv: (-len(kv[1]), kv[0])))),))
+    refs = list(dict.fromkeys(r.get("register_ref") for r in rows if r.get("register_ref")))
+    if refs:                                    # the record a title named (parties 3): it opens in this inspector
+        sections[0] = (sections[0][0], sections[0][1] + tuple(
+            Line(f"on the register: {names[0]}", rr.partition(":")[0], ref=rr) for rr in refs))
     sections.append((f"Meetings, newest first", tuple(
         Line(f"{r['entry_on']:%-d %b %Y} · {bare(r['minister'])} · {r['activity']}"
              + ("" if r["meeting_names_address"] else f" · {r['meeting'] or ''}"),

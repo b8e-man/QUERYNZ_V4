@@ -89,6 +89,46 @@ def test_a_party_whole_lists_every_meeting_newest_first_naming_the_minister_and_
     assert V.inspect(None, "court_judgments:j1") is None
 
 
+def test_a_party_its_title_named_on_a_register_opens_that_record(monkeypatch):
+    from products.board.panoptic import record
+    from products.board.panoptic.domain import Inspection, Line
+
+    def rows(conn, sql, params=()):
+        if "where entry = %s order by position" in sql:
+            return [{"name": "Karoro Breweries", "folded": "karorobreweries", "kind": "organisation", "sector": "business",
+                     "person": None, "register_ref": "companies:companies/9429000000001"},
+                    {"name": "Acme Growers", "folded": "acmegrowers", "kind": "organisation", "sector": "industry body",
+                     "person": "Jo Bloggs", "register_ref": None}]
+        if "where p.folded = %s" in sql:
+            return [{"entry": "e9", "name": "Karoro Breweries", "sector": "business", "kind": "organisation",
+                     "person": None, "activity": "visit", "minister": "Hon A Minister", "portfolio": "Trade",
+                     "entry_on": D, "time": "", "meeting": "VISIT: Karoro Breweries Site", "meeting_names_address": False,
+                     "register_ref": "companies:companies/9429000000001"}]
+        raise AssertionError(sql)
+    monkeypatch.setattr(db, "rows", rows)
+    monkeypatch.setattr(record, "inspect", lambda conn, ref, open_href: Inspection(title="VISIT: Karoro Breweries Site", sections=(
+        ("Release", (Line("a release", href=open_href("minister_diary_releases:r1")),)),
+        ("minister diary parties under it", (Line("Karoro Breweries", href=open_href("minister_diary_parties:e9/party/1")),)))))
+    x = V.inspect(None, "minister_diary_entries:e9")
+    s = dict(x.sections)
+    assert s["Release"][0].ref == "minister_diary_releases:r1" and not s["Release"][0].href
+    assert s["Release"][0].watch == ("none",), "a row beneath or above is no watch, as before"
+    assert "minister diary parties under it" not in s
+    brew, grow = s["Outside parties"]
+    assert brew.ref == "companies:companies/9429000000001" and "on the register" in brew.note and brew.watch == ()
+    assert grow.ref == "diary_party:acmegrowers" and grow.watch == ("none",)
+    whole = dict(V.inspect(None, "diary_party:karorobreweries").sections)["In short"]
+    assert any(l.ref == "companies:companies/9429000000001" for l in whole)
+
+
+def test_a_domains_own_ref_opens_in_the_inspector():
+    from products.board.panoptic.domain import Inspection, Line
+    x = Inspection(title="t", sections=(("Outside parties", (Line("Acme Growers", ref="diary_party:acmegrowers",
+                                                                  watch=("none",)),)),))
+    html = P.inspection(None, x, "", lambda r: f"/panoptic/diaries?open={r}")
+    assert 'href="/panoptic/diaries?open=diary_party:acmegrowers"' in html
+
+
 def test_the_diaries_page_is_the_grid_across_the_ministers_with_four_tabs():
     d = diaries.DOMAIN
     assert d.tab_label == "Across the ministers" and d.page is V.grid
