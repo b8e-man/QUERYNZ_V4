@@ -20,6 +20,7 @@ import time
 from support import jobrun
 from support.docstore.landing import read_bytes
 from registers.insolvency import capture, read
+from support.staging import unlog as unlog_staging
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCHEMA = capture.SCHEMA
@@ -105,6 +106,7 @@ def build(conn, schema: str, held: dict = None, read_bytes=read_bytes, today: dt
     held = held if held is not None else ledger(conn, ledger_schema)
     version = version or profile_version()
     conn.execute(reading_sql(schema))
+    unlog_staging(conn, schema)   # a staging build writes no WAL; the lane's own schema stays logged (R2, 6 December 2026)
     rows, unanswered, aside, private = [], [], [], []
     pages = {}
     for estate, register in sorted(held["estates"].items()):

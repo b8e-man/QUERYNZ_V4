@@ -26,6 +26,7 @@ from zoneinfo import ZoneInfo
 from support import jobrun
 from support.docstore.landing import read_bytes
 from registers.limited_partnerships import capture, read
+from support.staging import unlog as unlog_staging
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCHEMA = "limited_partnerships"
@@ -78,6 +79,7 @@ def create_tables(conn, schema: str, shared: bool = False) -> None:
     for t in TABLES + PRIVATE_TABLES:
         conn.execute(f"DROP TABLE IF EXISTS {table(schema, t, shared)} CASCADE")
     conn.execute(sql("tables.sql", schema, shared))
+    unlog_staging(conn, schema)   # a staging build writes no WAL; the lane's own schema stays logged (R2, 6 December 2026)
 
 
 def _copy(conn, name: str, cols: tuple, rows) -> int:

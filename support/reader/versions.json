@@ -304,8 +304,8 @@
    "registers/local_elections/load.py",
    "registers/local_elections/read.py"
   ],
-  "reader": "registers/local_elections/read.py read_listing",
-  "sha256": "889c4c86f32ade32119536bf14038a901ddae8162d29f167b5bf051e9bbc38ee"
+  "reader": "registers/local_elections/read.py read_listing 2",
+  "sha256": "125fef80d881cfbbc86c5dd1af056246527163fd72eb94925a434ffe37506150"
  },
  "registers/ministers_diaries/attendees.py": {
   "files": [

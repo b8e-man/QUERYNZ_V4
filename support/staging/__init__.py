@@ -73,6 +73,61 @@ def staging_schema(branch: str, module: str) -> str:
     return ("staging_" + slug)[:SCHEMA_MAX].rstrip("_")
 
 
+#: a schema whose name starts so is a lane's staging build: made again by its next load (Arthur, 25 November 2026:
+#: the off-site copy leaves `staging_*` out as build output), so its tables are UNLOGGED (workplan R2, 6 December 2026)
+STAGING_PREFIX = "staging_"
+
+
+def is_staging(schema: str) -> bool:
+    return bool(schema) and schema.startswith(STAGING_PREFIX)
+
+
+def unlog(conn, schema: str) -> list:
+    """Every logged table of a staging schema and of its `_private` twin made UNLOGGED; returns the names changed.
+
+    A staging table is written once by its load and read once by its check and its publish, in the same run; logged,
+    each load wrote its whole build to the change log (WAL) the standby replays, then the publish wrote it again into the
+    lane's own tables (6 December 2026: about 207-242 GB of WAL a day against a budget of 64; staging_courts_load 4.7 GB,
+    staging_parliament_load 4.2 GB rewritten whole at every load). Unlogged, the build writes no WAL; a crash or a
+    takeover leaves it empty, and the next load makes it again.
+
+    Called by a lane's `create_tables` right after its tables are made, so each table is altered while it is empty
+    (the rewrite is of nothing). A schema not named `staging_*` is never touched: the lane's own schema, which the
+    publish fills by INSERT ... SELECT from the staged tables, stays logged, so a takeover keeps the published
+    reading. A publish that moves a staged table into place (ALTER ... SET SCHEMA, ALTER SCHEMA ... RENAME) must not
+    call this: the moved table would be published unlogged (papers_past and linz, which do, are left out).
+
+    A table another logged table references by a foreign key cannot go unlogged before the referencing one, so the
+    referencing tables go first."""
+    if not is_staging(schema):
+        return []
+    schemas = [schema, schema + PRIVATE_SUFFIX]
+    rows = conn.execute(
+        "SELECT c.oid, quote_ident(n.nspname) || '.' || quote_ident(c.relname) FROM pg_class c "
+        "JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "WHERE n.nspname = ANY(%s) AND c.relkind = 'r' AND c.relpersistence = 'p' ORDER BY 2", (schemas,)).fetchall()
+    pending = {oid: name for oid, name in rows}
+    if not pending:
+        return []
+    # (referencing, referenced) among the logged tables, a table referring to itself left out
+    refs = conn.execute(
+        "SELECT k.conrelid, k.confrelid FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid "
+        "WHERE k.contype = 'f' AND k.confrelid = ANY(%s) AND k.conrelid <> k.confrelid AND c.relpersistence = 'p'",
+        (list(pending),)).fetchall()
+    outside = sorted({pending[b] for a, b in refs if a not in pending})
+    if outside:
+        raise RuntimeError(f"staging tables referenced by a logged table outside {schema}: {', '.join(outside)}")
+    done = []
+    while pending:
+        free = [oid for oid in pending if not any(b == oid and a in pending for a, b in refs)]
+        if not free:
+            raise RuntimeError(f"a cycle of foreign keys among {', '.join(sorted(pending.values()))}")
+        for oid in sorted(free, key=lambda o: pending[o]):
+            conn.execute(f"ALTER TABLE {pending[oid]} SET UNLOGGED")
+            done.append(pending.pop(oid))
+    return done
+
+
 def run(repo: str, branch: str, connect, log=print) -> dict:
     """module → rows loaded; publishes each on success. A failure stops the
     run before anything is published."""

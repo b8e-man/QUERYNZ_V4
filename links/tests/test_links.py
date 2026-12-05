@@ -217,7 +217,10 @@ def test_two_people_sitting_together_on_two_bodies_are_joined_and_a_different_mi
             raw.rollback()
 
 
-KEPT_LOGGED = {"decisions", "old_decisions", "measurements", "test_pairs", "model_name_checks", "sightings", "sightings_done"}
+#: model_name_checks is written once per (view, document, name) and never deleted: it already writes only what changed.
+#: sightings and sightings_done went UNLOGGED on 6 December 2026 (workplan R3), made so by links/sightings.py's DDL.
+KEPT_LOGGED = {"decisions", "old_decisions", "measurements", "test_pairs", "model_name_checks"}
+MADE_UNLOGGED = {"sightings", "sightings_done"}
 
 
 def test_every_links_table_is_unlogged_or_named_as_kept():
@@ -235,6 +238,72 @@ def test_every_links_table_is_unlogged_or_named_as_kept():
     assert not (unlogged & KEPT_LOGGED)
     assert made - unlogged - KEPT_LOGGED == set(), "a links table neither unlogged nor named as kept"
     assert unlogged <= made, unlogged - made
+    sightings = (here / "sightings.py").read_text(encoding="utf-8")
+    assert set(re.findall(r"CREATE UNLOGGED TABLE IF NOT EXISTS links\.(\w+)", sightings)) == MADE_UNLOGGED
+    assert not (MADE_UNLOGGED & (KEPT_LOGGED | made))
+
+
+def test_the_sightings_and_their_done_records_share_one_fate():
+    """A done record that outlived its sightings would stop the pass from ever finding them again: both unlogged, and a
+    lane whose done documents hold no sighting is scanned again."""
+    from links import sightings as S
+    assert "CREATE UNLOGGED TABLE IF NOT EXISTS links.sightings (" in S.DDL
+    assert "CREATE UNLOGGED TABLE IF NOT EXISTS links.sightings_done (" in S.DDL
+
+    class C:
+        def __init__(self, probe, held):
+            self.probe, self.held, self.deleted, self.commits = probe, held, False, 0
+
+        def execute(self, sql, params=None):
+            if sql.startswith("DELETE"):
+                self.deleted = True
+                return type("R", (), {"rowcount": 3})()
+            if "found > 0" in sql:
+                rows = [(d,) for d in self.probe]
+            elif "EXISTS" in sql:
+                rows = [(params[0] in self.held,)]
+            else:
+                rows = [] if self.deleted else [(d,) for d in ("a", "b", "c")]
+            return type("R", (), {"fetchall": lambda _s: rows, "fetchone": lambda _s: rows[0]})()
+
+        def commit(self):
+            self.commits += 1
+    kept = C(["a", "b"], {"b"})
+    assert S.done_of(kept, "courts", "v1", log=lambda *a: None) == {"a", "b", "c"} and not kept.deleted
+    gone = C(["a", "b"], set())
+    lines = []
+    assert S.done_of(gone, "courts", "v1", log=lines.append) == set() and gone.deleted and gone.commits == 1
+    assert "scanned again" in lines[0]
+    none_found = C([], set())                      # a lane whose documents name nobody: nothing to probe, kept
+    assert S.done_of(none_found, "courts", "v1", log=lambda *a: None) == {"a", "b", "c"} and not none_found.deleted
+
+
+def test_empty_sightings_beside_held_links_queue_the_forms_once():
+    from links import empty
+
+    class C:
+        def __init__(self, scanned, queued):
+            self.scanned, self.queued, self.asked = scanned, queued, []
+
+        def execute(self, sql, params=None):
+            self.asked.append((sql, params))
+            if "FROM links.links" in sql:
+                row = (True,)
+            elif "sightings_done" in sql:
+                row = (self.scanned,)
+            else:
+                row = self.queued
+            return type("R", (), {"fetchone": lambda _s: row})()
+    got = []
+    def enqueue(conn, schema, job, **k):
+        got.append(job)
+        return 88
+    assert "nothing to do" in empty.look(C(True, None), "scheduler", enqueue) and got == []
+    c = C(False, (9, "leased", "qv4-sightings-courts"))
+    assert "qv4-sightings-courts already leased as row 9" in empty.look(c, "scheduler", enqueue) and got == []
+    assert c.asked[-1][1] == (["qv4-links-build"], "qv4-sightings-%")
+    assert "queued qv4-sightings-forms as row 88" in empty.look(C(False, None), "scheduler", enqueue)
+    assert got == ["qv4-sightings-forms"]
 
 
 def test_empty_links_queue_one_build_and_only_one():
@@ -252,5 +321,5 @@ def test_empty_links_queue_one_build_and_only_one():
         got.append(job)
         return 77
     assert "nothing to do" in empty.look(C(True, None), "scheduler", enqueue) and got == []
-    assert "already queued as row 5" in empty.look(C(False, (5, "queued")), "scheduler", enqueue) and got == []
+    assert "already queued as row 5" in empty.look(C(False, (5, "queued", "qv4-links-build")), "scheduler", enqueue) and got == []
     assert "queued qv4-links-build as row 77" in empty.look(C(False, None), "scheduler", enqueue) and got == ["qv4-links-build"]

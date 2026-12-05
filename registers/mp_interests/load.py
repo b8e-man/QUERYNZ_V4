@@ -17,6 +17,7 @@ from support import jobrun
 from support.docread.pages import text_pages
 from support.docstore.landing import read_bytes
 from registers.mp_interests import capture, read
+from support.staging import unlog as unlog_staging
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCHEMA = "mp_interests"
@@ -58,6 +59,7 @@ def create_tables(conn, schema: str, shared: bool = False) -> None:
     conn.execute(f"CREATE SCHEMA IF NOT EXISTS {schema}")
     conn.execute(f"CREATE SCHEMA IF NOT EXISTS {private_of(schema)}")
     conn.execute(sql("tables.sql", schema, shared))
+    unlog_staging(conn, schema)   # a staging build writes no WAL; the lane's own schema stays logged (R2, 6 December 2026)
 
 
 def wipe(conn, schema: str, shared: bool = False) -> None:

@@ -25,6 +25,11 @@ release, a page's archived date, a decision's date; Arthur, 1 November 2026: "ad
 is important"). The date is kept once per document, not on each of its sightings; `pub.name_sightings` carries it on
 every row by the join on (document, lane, version), the done table's key.
 
+BOTH TABLES ARE UNLOGGED (6 December 2026, workplan R3): regenerable, the same text and forms give the same rows, and
+every change of the forms rescans every lane, so their writes were change log the standby replayed for nothing. A
+crash or a takeover empties them together; `qv4-links-empty` queues the links build, whose `then` makes the forms and
+the forms every lane's pass (links/empty.py also queues the forms when the links hold rows and the done table none).
+
 THE LIMITS. A sighting carries the name only, never the text around it, so an address in the text is never copied;
 a suppressed or withheld name is a row of `pub.names` with its flag (ruling 142) but never a form. A name that only a document's
 address shape carries is a form like any other: the pass records the name and its offsets, never the address.
@@ -54,7 +59,7 @@ CREATE TABLE IF NOT EXISTS links.name_forms (
     rows      integer NOT NULL,
     words     smallint NOT NULL
 );
-CREATE TABLE IF NOT EXISTS links.sightings (
+CREATE UNLOGGED TABLE IF NOT EXISTS links.sightings (
     document  text NOT NULL,
     lane      text NOT NULL,
     form      text NOT NULL,
@@ -67,7 +72,7 @@ CREATE TABLE IF NOT EXISTS links.sightings (
 );
 CREATE INDEX IF NOT EXISTS sightings_document ON links.sightings (document);
 CREATE INDEX IF NOT EXISTS sightings_form ON links.sightings (form);
-CREATE TABLE IF NOT EXISTS links.sightings_done (
+CREATE UNLOGGED TABLE IF NOT EXISTS links.sightings_done (
     document  text NOT NULL,
     lane      text NOT NULL,
     version   text NOT NULL,
@@ -448,8 +453,7 @@ def scan_streamed(lane: str, limit: int = None, log=print, batch: int = 500) -> 
         ensure_tables(conn)
         conn.commit()
         forms, version = load_forms(conn)
-        done = {d for (d,) in conn.execute("SELECT document FROM links.sightings_done WHERE lane = %s AND version = %s",
-                                           (lane, version)).fetchall()}
+        done = done_of(conn, lane, version, log)
         log(f"sightings {lane}: {len(forms):,} forms (version {version}), streamed, {len(done):,} done")
         n = found = chars = 0
         t0 = time.monotonic()
@@ -487,6 +491,34 @@ def scan_streamed(lane: str, limit: int = None, log=print, batch: int = 500) -> 
         return out
 
 
+#: how many of a lane's done documents that found a name are looked up in links.sightings to tell done records whose
+#: sightings are gone
+STALE_PROBE = 5
+
+
+def done_of(conn, lane: str, version: str, log=print) -> set:
+    """The documents of `lane` scanned under `version`.
+
+    Both tables are UNLOGGED (6 December 2026, workplan R3): the sightings are regenerable, every lane is scanned again
+    whole at each change of the forms (about 193 million rows inserted and 210 million deleted in their first five
+    weeks, all of it change log the standby replayed), and a crash or a takeover empties both together; the links
+    build that qv4-links-empty queues then makes the forms, and the forms queue every lane's pass. Should a done record
+    outlive its sightings all the same (one table set unlogged without the other, a restore of one), the lane is
+    scanned again: when none of a few done documents that found a name holds a sighting, the lane's done records under
+    this version are forgotten. Each lookup is by `sightings_document`, never a scan of the table."""
+    probe = [d for (d,) in conn.execute(
+        "SELECT document FROM links.sightings_done WHERE lane = %s AND version = %s AND found > 0 LIMIT %s",
+        (lane, version, STALE_PROBE)).fetchall()]
+    if probe and not any(conn.execute(
+            "SELECT EXISTS (SELECT 1 FROM links.sightings WHERE document = %s AND lane = %s AND version = %s)",
+            (d, lane, version)).fetchone()[0] for d in probe):
+        n = conn.execute("DELETE FROM links.sightings_done WHERE lane = %s AND version = %s", (lane, version)).rowcount
+        conn.commit()
+        log(f"sightings {lane}: {n:,} done records whose sightings are gone forgotten; the lane is scanned again")
+    return {d for (d,) in conn.execute("SELECT document FROM links.sightings_done WHERE lane = %s AND version = %s",
+                                       (lane, version)).fetchall()}
+
+
 def drop_old(conn, lane: str, version: str, log=print) -> int:
     """A lane's sightings under any other version of the forms: regenerable, removed once the lane is scanned whole under
     this one (the forms changed: the next pass found every name again)."""
@@ -518,9 +550,8 @@ def scan_lane(lane: str, limit: int = None, log=print) -> dict:
         ensure_tables(conn)
         conn.commit()
         forms, version = load_forms(conn)
-        done = {d for (d,) in conn.execute("SELECT document FROM links.sightings_done WHERE lane = %s AND version = %s",
-                                           (lane, version)).fetchall()}
-        docs = [d for d in documents(conn, lane) if d not in done]
+        done = done_of(conn, lane, version, log)
+        docs =[d for d in documents(conn, lane) if d not in done]
         if limit:
             docs = docs[:limit]
         dates = dates_of(conn, lane, docs)

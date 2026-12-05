@@ -17,6 +17,7 @@ import time
 from support import jobrun
 from support.docstore.landing import read_bytes
 from registers.real_estate_authority import capture, read
+from support.staging import unlog as unlog_staging
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCHEMA = "real_estate_authority"
@@ -56,6 +57,7 @@ def create_tables(conn, schema: str) -> None:
     for t in PRIVATE_TABLES:
         conn.execute(f"DROP TABLE IF EXISTS {schema}_private.{t} CASCADE")
     conn.execute(capture.reading_sql(schema))
+    unlog_staging(conn, schema)   # a staging build writes no WAL; the lane's own schema stays logged (R2, 6 December 2026)
 
 
 def _copy(conn, name: str, cols: tuple, rows) -> int:
