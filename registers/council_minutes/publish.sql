@@ -6,8 +6,11 @@
 CREATE OR REPLACE VIEW pub.council_meetings AS
 SELECT m.key, m.council, m.host, m.body, m.meeting_date, m.meeting_time, m.kind, m.code, m.documents,
        m.minutes_file, m.minutes_url, m.minutes_sha256, m.minutes_held,
-       'the council''s own meeting listing on its InfoCouncil site'::text AS source,
-       m.document, m.page, m.place, m.listing_url, m.read_from, m.reader, m.profile, m.profile_version, m.loaded_at
+       CASE m.source WHEN 'provider' THEN 'the ingest provider''s copy of the council''s own agendas and minutes'
+                     WHEN 'both' THEN 'the council''s own meeting listing on its InfoCouncil site, and the ingest provider''s copy'
+                     ELSE 'the council''s own meeting listing on its InfoCouncil site' END::text AS source,
+       m.document, m.page, m.place, m.listing_url, m.read_from, m.reader, m.profile, m.profile_version, m.loaded_at,
+       m.source AS copied_from                          -- infocouncil | provider | both (5 December 2026)
 FROM council_minutes.meetings m;
 
 -- The minutes' reading (2 November 2026): who attended, what was declared and what was resolved, as each council's own
@@ -37,6 +40,8 @@ FROM council_minutes.declarations d;
 -- listing links it: listed, and held where `sha256` is set (4 December 2026, for Panoptic's agendas). No venue.
 CREATE OR REPLACE VIEW pub.council_meeting_documents AS
 SELECT d.key, d.meeting_key, d.kind, d.format, d.file, d.url, d.size_as_printed, d.sha256, d.held,
-       'the council''s own meeting listing on its InfoCouncil site'::text AS source,
-       d.document, d.page, d.place, d.loaded_at
+       CASE d.source WHEN 'provider' THEN 'the ingest provider''s copy of the council''s own agendas and minutes'
+                     WHEN 'both' THEN 'the council''s own meeting listing on its InfoCouncil site, and the ingest provider''s copy'
+                     ELSE 'the council''s own meeting listing on its InfoCouncil site' END::text AS source,
+       d.document, d.page, d.place, d.loaded_at, d.source AS copied_from
 FROM council_minutes.documents d;

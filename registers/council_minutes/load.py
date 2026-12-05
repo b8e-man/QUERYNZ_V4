@@ -37,8 +37,9 @@ COLUMNS = {
     "read_listings": ("document", "host", "asked_at", "state", "year", "grid_rows", "meetings", "documents"),
     "meetings": ("key", "council", "host", "body", "meeting_date", "meeting_time", "kind", "code", "documents",
                  "minutes_file", "minutes_url", "minutes_sha256", "minutes_held") + _CITE +
-                ("listing_url", "read_from", "reader", "profile", "profile_version"),
-    "documents": ("key", "meeting_key", "kind", "format", "file", "url", "size_as_printed", "sha256", "held") + _CITE,
+                ("listing_url", "read_from", "reader", "profile", "profile_version", "source"),
+    "documents": ("key", "meeting_key", "kind", "format", "file", "url", "size_as_printed", "sha256", "held") + _CITE +
+                 ("source",),
     "read_set_aside": ("document", "place", "stage", "reason"),
     "minutes_read": ("document", "meeting_key", "council", "state", "profile", "profile_version", "read_from", "pages",
                      "attendance", "resolutions", "declarations", "excluded_parts", "excluded_lines", "forum_items",
@@ -227,9 +228,12 @@ def standard_version() -> int:
 
 
 def build(conn, schema: str, listings: list, captured: dict, read_bytes=read_bytes, minutes: bool = True,
-          store=None) -> dict:
+          store=None, provider=None) -> dict:
     """`listings`: [(host, sha256, asked_at)], newest first; `captured`: url → (state, sha256) from the capture.
-    With `minutes`, every landed minutes PDF is read too (read_minutes)."""
+    With `minutes`, every landed minutes PDF is read too (read_minutes). `provider`: (entries, set aside, files) of
+    the provider's council-meetings corpus (provider.held), joined into the same meetings and documents, listing level
+    only: its minutes are held and never read here (provider.py)."""
+    from registers.council_minutes import provider as P
     t0 = time.monotonic()
     create_tables(conn, schema)
     T = lambda t: table(schema, t)
@@ -265,8 +269,21 @@ def build(conn, schema: str, listings: list, captured: dict, read_bytes=read_byt
                        "documents": len(out["documents"])})
     if len(ledger) != len({s for _, s, _ in listings}):
         raise AssertionError(f"{SCHEMA}: {len(listings)} listings held, {len(ledger)} in the ledger")
+    # the minutes read are the listings' own, before the provider's copy joins: its files are never read here
     mins = (read_minutes(meetings, captured, read_bytes, store) if minutes
             else {t: [] for t in ("minutes_read", "attendance", "resolutions", "declarations", "part_lines")})
+    entries, aside, files = provider or ([], {}, {})
+    joined = P.merge(meetings, documents, entries, files)
+    seen = {r["document"] for r in ledger}
+    for m in meetings.values():
+        if m["source"] == "provider" and m.get("document") and m["document"] not in seen:
+            seen.add(m["document"])
+            ledger.append({"document": m["document"], "host": m["host"], "asked_at": None, "state": "provider",
+                           "grid_rows": 0, "meetings": 1, "documents": m.get("documents") or 0})
+    mins["minutes_read"] += P.unread_ledger(meetings, {r["document"] for r in mins["minutes_read"]})
+    for reason, n in sorted(aside.items()):
+        asides.append({"document": f"provider:{P.CORPUS}", "place": None, "stage": "provider",
+                       "reason": f"{n} records: {reason}"})
     counts = {t: _copy(conn, T(t), COLUMNS[t], mins[t]) for t in ("minutes_read", "attendance", "resolutions",
                                                                     "declarations")}
     counts["part_lines"] = _copy(conn, private_table(schema, "part_lines"), PRIVATE_COLUMNS["part_lines"], mins["part_lines"])
@@ -275,6 +292,8 @@ def build(conn, schema: str, listings: list, captured: dict, read_bytes=read_byt
                                "document": m["document"], "place": m["place"]} for m in meetings.values() if m.get("venue")))
     counts["minutes waiting"] = sum(1 for r in mins["minutes_read"] if str(r["state"]).startswith("waiting"))
     counts["minutes waiting for the page reader"] = sum(1 for r in mins["minutes_read"] if r["state"] == "waiting: page reader")
+    counts.update({f"provider: {k}": v for k, v in joined.items()})
+    counts["provider: records set aside"] = sum(aside.values())
     return {**counts, "meetings": _copy(conn, T("meetings"), COLUMNS["meetings"], meetings.values()),
             "documents": _copy(conn, T("documents"), COLUMNS["documents"], documents.values()),
             "set_aside": _copy(conn, T("read_set_aside"), COLUMNS["read_set_aside"], asides),
@@ -295,6 +314,18 @@ def held(conn, schema: str = SCHEMA) -> tuple:
     return ls, cap
 
 
+def provider_held(conn, read_bytes=read_bytes) -> tuple:
+    """The provider's council-meetings copy (provider.held), or nothing where the pull's tables are not in this
+    database (a sample database): read in a savepoint, so a missing table leaves the caller's transaction whole."""
+    import psycopg
+    from registers.council_minutes import provider as P
+    try:
+        with conn.transaction():
+            return P.held(conn, read_bytes)
+    except psycopg.errors.UndefinedTable:
+        return [], {}, {}
+
+
 def load(conn, schema: str, log=print) -> int:
     """The merge gate's staging step (support/staging): every listing held, read under `schema`; with none held the
     tables are made empty. Problems the reading's check finds are logged, as the job logs them."""
@@ -304,7 +335,7 @@ def load(conn, schema: str, log=print) -> int:
         create_tables(conn, schema)
         log(f"{SCHEMA}: no listing is held; nothing read into {schema}")
         return 0
-    counts = build(conn, schema, listings, cap)
+    counts = build(conn, schema, listings, cap, provider=provider_held(conn))
     problems = check.reading(conn, schema)
     log(f"{SCHEMA}: {counts['meetings']} meetings, {counts['documents']} documents listed, {counts['set_aside']} "
         f"set aside into {schema}; " + ("; ".join(problems) or "reconciles"))
@@ -331,18 +362,22 @@ def job(log=print) -> int:
     with db.connect(db.OWNER_KEY, "querynz_v4") as conn:
         conn.execute("SET statement_timeout = '600s'")
         listings, cap = held(conn)
+        prov = provider_held(conn)
         if not listings:
             log(f"{SCHEMA}: no listing is held; nothing loaded")
             jobrun.record(JOB, False, "no listing is held", started, {})
             return 1
         with conn.transaction():
-            counts = build(conn, STAGING, listings, cap)
+            counts = build(conn, STAGING, listings, cap, provider=prov)
         problems = check.reading(conn, STAGING)
         detail = (f"{counts['meetings']} meetings, {counts['documents']} documents listed, {counts['set_aside']} set "
                   f"aside; minutes {counts['minutes_read']} ({counts['minutes waiting']} waiting, "
                   f"{counts['minutes waiting for the page reader']} of them scans for the page reader): "
                   f"{counts['attendance']} attendees, {counts['resolutions']} resolutions, {counts['declarations']} "
-                  "declarations; " + ("; ".join(problems) or "reconciles"))
+                  "declarations; the provider's council-meetings: "
+                  f"{counts['provider: meetings from the provider only']} meetings of its own, "
+                  f"{counts['provider: meetings joined']} joined to a listed meeting, "
+                  f"{counts['provider: records set aside']} records set aside; " + ("; ".join(problems) or "reconciles"))
         if problems:
             log(f"{SCHEMA}: RED, nothing published: " + detail)
             jobrun.record(JOB, False, "nothing published: " + detail, started, {})
@@ -361,6 +396,7 @@ def main(argv=None) -> int:
     ap.add_argument("--capture-database", default="querynz_v4")
     ap.add_argument("--capture-schema", default=SCHEMA)
     ap.add_argument("--job", action="store_true")
+    ap.add_argument("--no-minutes", action="store_true", help="a dry run of the listings and the provider's copy only")
     a = ap.parse_args(argv)
     if a.job:
         return job()
@@ -370,9 +406,10 @@ def main(argv=None) -> int:
     key = db.READ_KEY if a.capture_database == "querynz_v4" else db.OWNER_KEY
     with db.connect(key, a.capture_database) as src:
         listings, cap = held(src, a.capture_schema)
+        prov = provider_held(src)
     with db.connect(db.OWNER_KEY, a.database) as conn:
         with conn.transaction():
-            counts = build(conn, a.schema, listings, cap)
+            counts = build(conn, a.schema, listings, cap, minutes=not a.no_minutes, provider=prov)
     for k, v in counts.items():
         print(f"{SCHEMA}: {k}: {v}")
     return 0

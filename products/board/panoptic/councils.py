@@ -14,6 +14,13 @@ printed (hard limit 15), and a declaration in a public-excluded part is not show
 Names are the elected members as the minutes print them (present, apology, absent; never the staff "in attendance"),
 the declarants first; they are names as printed and a link to nobody, so they carry no board ref. Connections: the
 confirmed links (pub.links) of the meeting's attendance and declaration rows, one query per page.
+
+Two copies, one meeting (5 December 2026): the lane joins the ingest provider's council-meetings corpus (agendas,
+minutes and attachments of all 78 councils) into the same meetings, one meeting where the council's InfoCouncil listing
+and the provider name the same one. `copied_from` says which (infocouncil, provider, both); a meeting only the
+provider names is shown like any other, its source said, and its minutes are held, not read (a new reading needs
+Arthur's word). The column is read through the row's JSON, so the page still draws before the lane's next load has
+made the view's new column.
 """
 from __future__ import annotations
 
@@ -28,6 +35,10 @@ REGISTER = "council_minutes"
 CAP = 600                 # the most meetings a page reads before it filters
 ELECTED = ("present", "apology", "absent")
 NOT_SHOWN = "text not shown: it names an address"
+#: the view's copied_from (5 December 2026), read so that a view made before it existed answers None, not an error
+COPIED = "(to_jsonb(council_meetings) ->> 'copied_from') as copied_from"
+SOURCES = (("infocouncil", "The council's InfoCouncil listing"), ("provider", "The provider's copy only"),
+           ("both", "Both"))
 
 
 def _words(x: str) -> list:
@@ -99,8 +110,8 @@ def blurb_of(declarations: list, resolutions: int, lost: int, attendance: list, 
 
 def stories(conn, since: dt.date, until: dt.date, f: dict, limit: int) -> list:
     f = f or {}
-    sql = ("select key, council, body, meeting_date, kind, minutes_held, minutes_sha256, minutes_url, listing_url, document "
-           "from pub.council_meetings where meeting_date between %s and %s")
+    sql = ("select key, council, body, meeting_date, kind, minutes_held, minutes_sha256, minutes_url, listing_url, document, "
+           f"{COPIED} from pub.council_meetings where meeting_date between %s and %s")
     params = [since, until]
     for key, col in (("council", "council"), ("kind", "kind")):
         v = (f.get(key) or "").strip()
@@ -112,6 +123,10 @@ def stories(conn, since: dt.date, until: dt.date, f: dict, limit: int) -> list:
         sql += " and minutes_held = 'landed'"
     elif paper == "agenda":
         sql += " and minutes_held is distinct from 'landed'"
+    src = (f.get("source") or "").strip()
+    if src in dict(SOURCES):
+        sql += " and coalesce(to_jsonb(council_meetings) ->> 'copied_from', 'infocouncil') = %s"
+        params.append(src)
     place = (f.get("place") or "").strip()
     if place:
         sql += " and council ilike %s"
@@ -161,10 +176,11 @@ def stories(conn, since: dt.date, until: dt.date, f: dict, limit: int) -> list:
         ag = agenda.get(m["key"], [])
         if not minutes and not ag:
             continue                            # neither agenda nor minutes: nothing to say, not a story
+        provider = (m.get("copied_from") or "") == "provider"
         if minutes:
             blurb = blurb_of(d, int(r.get("n") or 0), int(r.get("lost") or 0), a, "landed")
             if not (a or d or r):
-                blurb = "Minutes held; not yet read."
+                blurb = ("Minutes held (the provider's copy); not yet read." if provider else "Minutes held; not yet read.")
         else:
             att_n = sum(1 for x in ag if x["kind"] == "agenda attachments")
             blurb = ("Agenda published" + (f" with {_plural(att_n, 'attachment')}" if att_n else "")
@@ -175,7 +191,7 @@ def stories(conn, since: dt.date, until: dt.date, f: dict, limit: int) -> list:
             continue
         first = next((x for x in ag if x["kind"] == "agenda"), ag[0] if ag else None)
         if minutes and m.get("minutes_sha256"):
-            source, label = f"/doc/{m['minutes_sha256']}", "minutes PDF"
+            source, label = f"/doc/{m['minutes_sha256']}", "minutes PDF" + (" (the provider's copy)" if provider else "")
         elif minutes and m.get("minutes_url"):
             source, label = m["minutes_url"], "minutes (the council's site)"
         elif first is not None and first.get("sha256"):
@@ -189,7 +205,7 @@ def stories(conn, since: dt.date, until: dt.date, f: dict, limit: int) -> list:
         else:
             source, label = "", "not held"
         n = sum(counts.get(f"{REGISTER}:{x['key']}", 0) for x in a + d)
-        tags = (("council", m["council"]), ("paper", "minutes" if minutes else "agenda")) + ((("kind", kind),) if kind else ()) + ((("declarations", "1"),) if d else ())
+        tags = (("council", m["council"]), ("paper", "minutes" if minutes else "agenda")) + ((("kind", kind),) if kind else ()) + ((("declarations", "1"),) if d else ()) + ((("source", m["copied_from"]),) if m.get("copied_from") else ())
         out.append(Story(key=f"{REGISTER}:{m['key']}", on=m["meeting_date"], inspect=f"council_meetings:{m['key']}", headline=headline, blurb=blurb,
                          section="Minutes" if minutes else "Agendas", names=tuple(Name(p, "person") for p in people[:8]),
                          source=source, source_label=label, connections=n, tags=tags))
@@ -219,13 +235,19 @@ def papers_choice(conn) -> list:
     return [("minutes", "Minutes"), ("agenda", "Agendas")]
 
 
+def sources_choice(conn) -> list:
+    return list(SOURCES)
+
+
 def kinds_choice(conn) -> list:
     return [(r["kind"], r["kind"]) for r in
             db.rows(conn, "select distinct kind from pub.council_meetings where kind <> '' order by kind")]
 
 
-LIMITS = ("A meeting is placed by its meeting date. Twenty-one councils whose meetings are listed on InfoCouncil "
-          "sites are held, not every council in the country. A meeting is listed before it is held and its minutes "
+LIMITS = ("A meeting is placed by its meeting date. The councils held are those the council filter lists: the "
+          "twenty-one whose meetings are listed on InfoCouncil sites, and, as the ingest provider's copy of all 78 "
+          "councils' agendas and minutes arrives (December 2026), the rest; a meeting both name is one meeting, its "
+          "source said, and minutes only the provider's copy holds are held, not read. A meeting is listed before it is held and its minutes "
           "follow a week or more later: measured 4 December 2026, the last 7 days held 39 meetings and no minutes yet, "
           "the newest minutes read being of 25 November 2026, so a recent week is mostly agendas. A meeting "
           "with neither an agenda nor minutes listed is not shown. Declarations, resolutions and attendance are a model's reading of the minutes PDF; a public-excluded "
@@ -236,5 +258,6 @@ DOMAIN = Domain(
     key="councils", label="Councils", date_column="council_meetings.meeting_date",
     stories=stories,
     filters=(Filter("council", "Council", "choice", councils_choice), Filter("paper", "Minutes or agenda", "choice", papers_choice),
-             Filter("kind", "Kind of meeting", "choice", kinds_choice)),
+             Filter("kind", "Kind of meeting", "choice", kinds_choice),
+             Filter("source", "Copied from", "choice", sources_choice)),
     limits=LIMITS, sections=("Agendas", "Minutes"), empty=empty, lead=False, columns=True)

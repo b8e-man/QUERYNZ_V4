@@ -41,7 +41,7 @@ def reading(conn, schema: str = SCHEMA) -> list:
          f"(SELECT count(*) FROM {T('read_set_aside')} s WHERE s.document = l.document AND s.place IS NOT NULL) "
          "<> l.grid_rows", "listings whose rows held differ from the grid's own count"),
         (f"SELECT count(*) FROM {T('meetings')} m WHERE NOT EXISTS (SELECT 1 FROM {T('read_listings')} l "
-         "WHERE l.document = m.document AND l.state = 'read')", "meetings with no ledger line"),
+         "WHERE l.document = m.document AND l.state IN ('read', 'provider'))", "meetings with no ledger line"),
         (f"SELECT count(*) FROM {T('documents')} d WHERE NOT EXISTS (SELECT 1 FROM {T('meetings')} m "
          "WHERE m.key = d.meeting_key)", "documents whose meeting is not held"),
         (f"SELECT count(*) FROM {T('meetings')} WHERE minutes_held = 'landed' AND minutes_sha256 IS NULL",

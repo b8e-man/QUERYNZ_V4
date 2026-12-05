@@ -1490,13 +1490,21 @@ priority = 100
 # (10 November 2026) with their lanes' `--from-mcp`
 # the eleven estate-* corpora the provider held that the pull did not copy (14 November 2026, Arthur: "do it", every
 # source current): copied so their lights judge them; the registers that will read them are built after
+# council-meetings (5 December 2026, Arthur: "work with the mcp to get the councils in here as well"): the provider's
+# agendas, minutes and attachments of all 78 councils, read by registers/council_minutes/provider.py into the lane's
+# meetings and documents. Named before `corpora` serves it (a corpus the listing does not name is skipped, so the line
+# is inert until it does); its shape is not yet in shapes.json, so the first pull that takes it is red on new fields
+# until the shape is recorded. The provider deletes a record's bytes 14 days after our receipt (hermes-cull-plan@2026-12-05)
+# and arms this corpus first; its backfill is 1.3 to 2.2 TB by the provider's estimate against 1.9 TB free on
+# /mnt/hdd2 (5 December 2026): the files' storage is Arthur's word before the pull takes them whole
 command = ["python", "-m", "support.mcpsource", "--budget-s", "12600", "--corpus", "gets",
            "--corpus", "parliament-papers", "--corpus", "parliament-sc-evidence", "--corpus", "court-mlc-data",
            "--corpus", "beehive", "--corpus", "parliament-wayback", "--corpus", "parliament-written-questions",
            "--corpus", "parliament-bills", "--corpus", "parliament-diaries", "--corpus", "parliament-hansard-index",
            "--corpus", "parliament-hansard-debates", "--corpus", "parliament-bills-historical", "--corpus", "parliament-sops",
            "--corpus", "parliament-sc-reports", "--corpus", "parliament-sc-submissions", "--corpus", "courts", "--corpus", "estate-disclosures", "--corpus", "estate-candidate_returns", "--corpus", "estate-fma", "--corpus", "estate-worksafe", "--corpus", "estate-commerce_commission", "--corpus", "estate-councillor_interests", "--corpus", "estate-building_practitioners", "--corpus", "estate-local_elections", "--corpus", "estate-council_minutes", "--corpus", "estate-courts-jdo", "--corpus", "estate-courts-era", "--corpus", "estate-tenancy_tribunal", "--corpus", "estate-real_estate_authority",
-           "--corpus", "estate-news", "--corpus", "estate-charities", "--corpus", "estate-grants", "--corpus", "estate-iwi_directory", "--corpus", "estate-settlement_commitments", "--corpus", "estate-council_procurement", "--corpus", "estate-tenders", "--corpus", "estate-courts", "--corpus", "estate-courts-finder", "--corpus", "estate-courts-survey", "--corpus", "estate-elections"]
+           "--corpus", "estate-news", "--corpus", "estate-charities", "--corpus", "estate-grants", "--corpus", "estate-iwi_directory", "--corpus", "estate-settlement_commitments", "--corpus", "estate-council_procurement", "--corpus", "estate-tenders", "--corpus", "estate-courts", "--corpus", "estate-courts-finder", "--corpus", "estate-courts-survey", "--corpus", "estate-elections",
+           "--corpus", "council-meetings"]
 then = ["qv4-courts-read", "qv4-courts-load", "qv4-council-minutes-load", "qv4-councillor-interests-load", "qv4-beehive-load", "qv4-hansard-load", "qv4-parliament-load", "qv4-news-load"]   # 15 November 2026 (Arthur: the readers running around the clock): each reader lane loads what the pull lands, and its chain (names, name pass, reader) follows, so new documents are read within hours, not the next day. qv4-courts-read stays first: it reads whatever is waiting even when a load goes red (3 November: a red load left 6,447 unread)
 every_s = 21600   # every six hours from 31 October (Arthur: the MCP is gathered continuously); was nightly 02:30 NZDT
 nice = 10
@@ -1511,7 +1519,7 @@ nice = 10
 # what is waiting, nothing when nothing is) and qv4-news-load (it also takes the old estate's news copy, which no pull sees)
 [jobs.qv4-mcp-pull.then_needs]
 qv4-courts-load = ["courts"]
-qv4-council-minutes-load = ["estate-council_minutes"]
+qv4-council-minutes-load = ["estate-council_minutes", "council-meetings"]
 qv4-councillor-interests-load = ["estate-councillor_interests"]
 qv4-beehive-load = ["beehive"]
 qv4-hansard-load = ["parliament-hansard-index", "parliament-hansard-debates"]
