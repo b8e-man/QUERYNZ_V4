@@ -1,0 +1,373 @@
+// Panoptic's graph in the dossier (Arthur, 5 December 2026: "let's also get an graph in the dossier too. And allow edge
+// categories to be turned on and off. And give it a beneficial ownership mode"; products/board/panoptic/graph.py).
+//   Plain SVG, no library. Reads /panoptic/graph.json for the section's data-ref; sends nothing else.
+//   Connections: the entity at the centre and one step out; a click on a node adds that node's own step around it.
+//   Beneficial ownership: holders above the company, ten levels; a "+" on a company at the edge fetches one more level.
+//   The edge-category tick boxes hide and show edges here, without asking again; the choice is kept in this browser.
+(function () {
+  "use strict";
+  var NS = "http://www.w3.org/2000/svg";
+  var STORE = "panoptic-graph-kinds";
+
+  function get(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
+  function put(k, v) { try { window.localStorage.setItem(k, v); } catch (e) { /* a page without storage works */ } }
+  function el(name, attrs, parent) {
+    var x = document.createElementNS(NS, name);
+    Object.keys(attrs || {}).forEach(function (k) { x.setAttribute(k, attrs[k]); });
+    if (parent) { parent.appendChild(x); }
+    return x;
+  }
+  function cut(s, n) { s = String(s || ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
+  function pct(f) {
+    var x = f * 100;
+    if (Math.abs(x - Math.round(x)) < 0.05) { return Math.round(x) + "%"; }
+    return (x >= 1 ? x.toFixed(1) : x.toPrecision(2)) + "%";
+  }
+
+  function Graph(box) {
+    this.box = box;
+    this.ref = box.getAttribute("data-ref");
+    this.src = box.getAttribute("data-src");
+    this.depth = parseInt(box.getAttribute("data-depth") || "10", 10);
+    this.canvas = box.querySelector(".pg-canvas");
+    this.info = box.querySelector(".pg-info");
+    this.noteList = box.querySelector("ul.pg-notes");
+    this.colours = {};
+    this.kinds = {};
+    var self = this;
+    var saved = null;
+    try { saved = JSON.parse(get(STORE) || "null"); } catch (e) { saved = null; }
+    box.querySelectorAll(".pg-kinds input").forEach(function (i) {
+      if (saved && typeof saved[i.value] === "boolean") { i.checked = saved[i.value]; }
+      self.kinds[i.value] = i.checked;
+      i.addEventListener("change", function () {
+        self.kinds[i.value] = i.checked;
+        put(STORE, JSON.stringify(self.kinds));
+        self.draw();
+      });
+    });
+    box.querySelectorAll(".pg-mode button").forEach(function (b) {
+      b.addEventListener("click", function () { self.start(b.getAttribute("data-mode")); });
+    });
+    this.start(box.getAttribute("data-mode") || "connections");
+  }
+
+  Graph.prototype.start = function (mode) {
+    this.mode = mode;
+    this.box.setAttribute("data-mode", mode);
+    this.box.querySelectorAll(".pg-mode button").forEach(function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-mode") === mode ? "true" : "false");
+    });
+    this.nodes = {}; this.order = []; this.edges = []; this.edgeKeys = {}; this.notes = []; this.opened = {};
+    this.root = null; this.selected = null; this.placed = false; this.anchor = null; this.drawn = null;
+    this.info.textContent = "";
+    this.canvas.innerHTML = '<p class="pg-notes">drawing the graph…</p>';
+    this.load(this.ref, mode === "ownership" ? this.depth : 0, null);
+  };
+
+  Graph.prototype.load = function (ref, depth, from) {
+    var self = this;
+    var q = "?d=" + encodeURIComponent(ref) + "&mode=" + encodeURIComponent(this.mode) + (depth ? "&depth=" + depth : "");
+    var mode = this.mode;
+    this.opened[ref] = true;
+    if (from) { this.anchor = from; }
+    fetch(this.src + q, { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (x) {
+      if (mode !== self.mode) { return; }
+      if (!x.ok) {
+        if (!self.root) { self.canvas.innerHTML = ""; self.say(x.why || "nothing to draw"); }
+        else { self.info.textContent = x.why || "nothing more to draw"; }
+        return;
+      }
+      (x.categories || []).forEach(function (c) { self.colours[c.key] = c.colour; });
+      self.merge(x, from);
+      self.draw();
+    }).catch(function () {
+      self.info.textContent = "the graph could not be read";
+    });
+  };
+
+  Graph.prototype.say = function (why) {
+    var p = document.createElement("p");
+    p.className = "pg-notes";
+    p.textContent = why;
+    this.canvas.appendChild(p);
+  };
+
+  Graph.prototype.merge = function (x, from) {
+    var self = this;
+    var base = from && this.nodes[from] ? (this.nodes[from].depth || 0) : 0;
+    if (!this.root) { this.root = x.centre; }
+    x.nodes.forEach(function (n) {
+      var had = self.nodes[n.id];
+      if (had) {
+        if (n.more === undefined && from === n.id) { had.more = false; }
+        ["issued", "note", "matched"].forEach(function (k) { if (n[k] && !had[k]) { had[k] = n[k]; } });
+        if (from !== n.id && n.more) { had.more = had.more || false; }
+        return;
+      }
+      n.depth = (n.depth || 0) + base;
+      n.parent = from || null;
+      self.nodes[n.id] = n;
+      self.order.push(n.id);
+    });
+    if (from && this.nodes[from]) { this.nodes[from].more = false; }
+    x.edges.forEach(function (e) {
+      var k = e.from + "|" + e.to + "|" + e.cat + "|" + (e.via || e.label);
+      if (!self.edgeKeys[k]) { self.edgeKeys[k] = true; self.edges.push(e); }
+    });
+    (x.notes || []).forEach(function (t) { if (self.notes.indexOf(t) < 0) { self.notes.push(t); } });
+    if (this.mode === "ownership") { this.effective(); }
+  };
+
+  // each node's effective share of the root: over every path down to it, the product of the steps (computed)
+  Graph.prototype.effective = function () {
+    var self = this, up = {};
+    this.edges.forEach(function (e) {
+      if (e.cat === "shareholding") { (up[e.from] = up[e.from] || []).push(e); }
+    });
+    var memo = {};
+    function walk(n, path) {
+      if (n === self.root) { return 1; }
+      if (Object.prototype.hasOwnProperty.call(memo, n)) { return memo[n]; }
+      var total = 0, ok = false, list = up[n] || [];
+      for (var i = 0; i < list.length; i++) {
+        var e = list[i], step;
+        if (path[e.to]) { return null; }
+        if (e.label === "joint holder") { step = 1; }
+        else if (typeof e.share !== "number") { continue; }
+        else { step = e.share; }
+        var p2 = Object.assign({}, path); p2[n] = true;
+        var below = walk(e.to, p2);
+        if (below === null) { return null; }
+        total += step * below; ok = true;
+      }
+      memo[n] = ok ? total : null;
+      return memo[n];
+    }
+    this.order.forEach(function (id) {
+      var n = self.nodes[id];
+      if (id === self.root || n.kind === "parcel") { return; }
+      var got = walk(id, {});
+      if (got === null) { delete n.effective; } else { n.effective = got; }
+    });
+  };
+
+  Graph.prototype.visible = function () {
+    var self = this, shown = {}, edges = [];
+    if (this.mode === "ownership") {
+      edges = this.edges.slice();
+    } else {
+      edges = this.edges.filter(function (e) { return self.kinds[e.cat] !== false; });
+    }
+    shown[this.root] = true;
+    // a node is drawn when a drawn edge reaches it from the root
+    var changed = true;
+    while (changed) {
+      changed = false;
+      edges.forEach(function (e) {
+        if (shown[e.from] && !shown[e.to]) { shown[e.to] = true; changed = true; }
+        if (shown[e.to] && !shown[e.from]) { shown[e.from] = true; changed = true; }
+      });
+    }
+    return { nodes: this.order.filter(function (id) { return shown[id]; }),
+             edges: edges.filter(function (e) { return shown[e.from] && shown[e.to]; }) };
+  };
+
+  Graph.prototype.layout = function (ids, edges) {
+    var self = this, pos = {};
+    if (this.mode === "ownership") {
+      // the company at the top, each level of holders below the companies it holds: a holder is set under the mean of
+      // its companies' places, then the level is pushed apart to a fixed gap and centred back on where it wanted to be
+      var levels = {}, gap = 150, row = 112;
+      ids.forEach(function (id) {          // a parcel on a half row between its company and its joint holders
+        var n = self.nodes[id], d = (n.depth || 0) - (n.kind === "parcel" ? 0.45 : 0);
+        (levels[d] = levels[d] || []).push(id);
+      });
+      var depths = Object.keys(levels).map(Number).sort(function (a, b) { return a - b; });
+      depths.forEach(function (d) {
+        var list = levels[d], want = {};
+        list.forEach(function (id) {
+          var xs = edges.filter(function (e) { return e.from === id && pos[e.to]; }).map(function (e) { return pos[e.to].x; });
+          want[id] = xs.length ? xs.reduce(function (a, b) { return a + b; }, 0) / xs.length : 0;
+        });
+        list.sort(function (a, b) { return want[a] - want[b] || (a < b ? -1 : 1); });
+        var xs = [], drift = 0;
+        list.forEach(function (id, i) { xs[i] = i ? Math.max(want[id], xs[i - 1] + gap) : want[id]; drift += want[id] - xs[i]; });
+        drift /= Math.max(1, list.length);
+        list.forEach(function (id, i) { pos[id] = { x: xs[i] + drift, y: 30 + d * row }; });
+      });
+      var all = ids.map(function (id) { return pos[id].x; });
+      var lo = Math.min.apply(null, all) - gap / 2, hi = Math.max.apply(null, all) + gap / 2;
+      ids.forEach(function (id) { pos[id].x -= lo; });
+      var top = depths.length ? depths[depths.length - 1] : 0;
+      return { pos: pos, w: hi - lo, h: 90 + top * row };
+    }
+    // connections: the root in the middle, its step on a ring by category; an opened node's step on an arc beyond it
+    var kids = {};
+    ids.forEach(function (id) {
+      var p = self.nodes[id].parent;
+      if (id !== self.root) { (kids[p || self.root] = kids[p || self.root] || []).push(id); }
+    });
+    var catOf = {};
+    edges.forEach(function (e) { if (!catOf[e.to] || e.from === self.root) { catOf[e.to] = e.cat; } if (!catOf[e.from]) { catOf[e.from] = e.cat; } });
+    var first = (kids[this.root] || []).slice().sort(function (a, b) { return (catOf[a] || "").localeCompare(catOf[b] || ""); });
+    // two arcs, right and left, leaving the top and the bottom clear: labels read sideways and never sit on one another
+    var half = Math.ceil(first.length / 2), span = 140 * Math.PI / 180;             // ±70° about the horizontal
+    var ry = Math.max(150, half * 16 / (2 * Math.sin(span / 2))), rx = ry * 1.1 + 40;
+    pos[this.root] = { x: 0, y: 0, a: 0 };
+    first.forEach(function (id, i) {
+      var right = i < half, j = right ? i : i - half, n = right ? half : first.length - half;
+      var y = n === 1 ? 0 : ry * Math.sin(span / 2) * (-1 + 2 * j / (n - 1));   // even rows, on the ellipse
+      var t = Math.asin(y / ry), a = right ? t : Math.PI - t;
+      pos[id] = { x: rx * Math.cos(a), y: y, a: a };
+    });
+    var queue = first.slice();
+    while (queue.length) {
+      var p = queue.shift(), list = (kids[p] || []).filter(function (id) { return !pos[id]; });
+      if (!list.length || !pos[p]) { continue; }
+      var base = pos[p].a, spread = Math.min(Math.PI * 1.1, list.length * 0.2);
+      var r2 = Math.max(150, list.length > 1 ? (list.length - 1) * 20 / spread : 0);      // 20px between neighbours
+      list.forEach(function (id, i) {
+        var a = base + (list.length === 1 ? 0 : -spread / 2 + spread * i / (list.length - 1));
+        pos[id] = { x: pos[p].x + r2 * Math.cos(a), y: pos[p].y + r2 * Math.sin(a), a: a };
+        queue.push(id);
+      });
+    }
+    ids.forEach(function (id) { if (!pos[id]) { pos[id] = { x: 0, y: 0, a: 0 }; } });
+    var xs = ids.map(function (id) { return pos[id].x; }), ys = ids.map(function (id) { return pos[id].y; });
+    var minX = Math.min.apply(null, xs) - 240, maxX = Math.max.apply(null, xs) + 240;
+    var minY = Math.min.apply(null, ys) - 40, maxY = Math.max.apply(null, ys) + 40;
+    ids.forEach(function (id) { pos[id].x -= minX; pos[id].y -= minY; });
+    return { pos: pos, w: maxX - minX, h: maxY - minY };
+  };
+
+  Graph.prototype.draw = function () {
+    var self = this, v = this.visible(), L = this.layout(v.nodes, v.edges);
+    var own = this.mode === "ownership";
+    var keep = { x: this.canvas.scrollLeft, y: this.canvas.scrollTop }, anchor = this.anchor || this.root;
+    var was = this.drawn && this.drawn[anchor];
+    this.canvas.innerHTML = "";
+    var w = Math.max(L.w, this.canvas.clientWidth || 600), h = Math.max(L.h, 200);
+    var svg = el("svg", { width: w, height: h, viewBox: "0 0 " + w + " " + h, role: "img",
+                         "aria-label": own ? "holders up the chain" : "connections" }, this.canvas);
+    var dx = (w - L.w) / 2;
+    var defs = el("defs", {}, svg);
+    var m = el("marker", { id: "pg-arrow", viewBox: "0 0 10 10", refX: "10", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" }, defs);
+    el("path", { d: "M0,0 L10,5 L0,10 z", fill: "#5b6876" }, m);
+    var P = function (id) { return { x: L.pos[id].x + dx, y: L.pos[id].y }; };
+    var gE = el("g", {}, svg), gN = el("g", {}, svg);
+    v.edges.forEach(function (e) {
+      var a = P(e.from), b = P(e.to);
+      var g = el("g", { "class": "e" }, gE);
+      var colour = self.colours[e.home || e.cat] || "#5b6876";
+      var ln = el("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: e.cycle ? "#b3261e" : colour,
+                            "stroke-width": e.cycle ? 2 : 1.5, "stroke-opacity": 0.85 }, g);
+      if (e.dashed || e.grade === "near") { ln.setAttribute("stroke-dasharray", "6 4"); }
+      if (own) {
+        var len = Math.hypot(b.x - a.x, b.y - a.y) || 1, k = (len - 12) / len;
+        ln.setAttribute("x2", a.x + (b.x - a.x) * k); ln.setAttribute("y2", a.y + (b.y - a.y) * k);
+        ln.setAttribute("marker-end", "url(#pg-arrow)");
+      }
+      var t = el("title", {}, g);
+      t.textContent = (e.label || e.cat) + (e.via_label ? " · as filed: " + e.via_label : "") + (e.computed ? " · " + e.computed : "");
+      if (own && e.label && e.label !== "joint holder") {
+        var tx = el("text", { x: (a.x + b.x) / 2 + 4, y: (a.y + b.y) / 2, "text-anchor": "start" }, g);
+        tx.textContent = cut(e.label.split(" (")[0] + (e.cycle ? " · cycle" : ""), 22);
+      }
+    });
+    v.nodes.forEach(function (id) {
+      var n = self.nodes[id], p = P(id);
+      var g = el("g", { "class": "n" + (id === self.root ? " c" : "") + (id === self.selected ? " sel" : ""), tabindex: "0",
+                        role: "button", "data-id": id }, gN);
+      var r = id === self.root ? 9 : 7;
+      if (n.kind === "organisation") { el("rect", { x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r, rx: 2 }, g); }
+      else if (n.kind === "parcel") { el("rect", { x: p.x - 6, y: p.y - 6, width: 12, height: 12, transform: "rotate(45 " + p.x + " " + p.y + ")" }, g); }
+      else { el("circle", { cx: p.x, cy: p.y, r: r }, g); }
+      var side = own ? "middle" : (p.x + 0.5 < L.pos[self.root].x + dx ? "end" : (p.x - 0.5 > L.pos[self.root].x + dx ? "start" : "middle"));
+      var lx = own ? p.x : p.x + (side === "end" ? -12 : side === "start" ? 12 : 0);
+      var ly = own ? p.y + 22 : p.y + (side === "middle" ? (p.y < L.pos[self.root].y ? -14 : 22) : 4);
+      if (id === self.root && !own) { ly = p.y + 26; side = "middle"; lx = p.x; }
+      var t = el("text", { x: lx, y: ly, "text-anchor": side }, g);
+      var tags = (n.tags || []).filter(function (x) { return x !== "met twice"; }).join(" · ");
+      t.textContent = cut(n.label, own ? 24 : 34) + (!own && tags ? " · " + tags : "");
+      var extra = own ? tags : "";
+      if (own && typeof n.effective === "number") { extra = (extra ? extra + " · " : "") + pct(n.effective) + " effective"; }
+      if (extra) {
+        var t2 = el("text", { x: lx, y: ly + 13, "text-anchor": side, "class": "sub" }, g);
+        t2.textContent = cut(extra, 34);
+      }
+      var tt = el("title", {}, g);
+      tt.textContent = n.label + (n.note ? " · " + n.note : "") + (n.matched ? " · matched " + n.matched : "");
+      g.addEventListener("click", function () { self.pick(id); });
+      g.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); self.pick(id); } });
+      if (own && n.more) {
+        var plus = el("g", { "class": "plus", role: "button", tabindex: "0", "aria-label": "one more level above " + n.label }, g);
+        el("circle", { cx: p.x + 14, cy: p.y - 14, r: 8 }, plus);
+        var pt = el("text", { x: p.x + 14, y: p.y - 9.5, "text-anchor": "middle" }, plus);
+        pt.textContent = "+";
+        var go = function (ev) { ev.stopPropagation(); self.load(id, 1, id); };
+        plus.addEventListener("click", go);
+        plus.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { go(ev); } });
+      }
+    });
+    this.drawn = {};
+    v.nodes.forEach(function (id) { self.drawn[id] = P(id); });
+    if (!this.placed) {                      // the first drawing opens on the root
+      this.placed = true;
+      var rp = P(this.root);
+      this.canvas.scrollLeft = Math.max(0, rp.x - this.canvas.clientWidth / 2);
+      this.canvas.scrollTop = Math.max(0, rp.y - (own ? 20 : this.canvas.clientHeight / 2));
+    } else if (was && this.drawn[anchor]) {  // a redraw keeps the node last clicked where the reader saw it
+      this.canvas.scrollLeft = Math.max(0, keep.x + this.drawn[anchor].x - was.x);
+      this.canvas.scrollTop = Math.max(0, keep.y + this.drawn[anchor].y - was.y);
+    } else {
+      this.canvas.scrollLeft = keep.x; this.canvas.scrollTop = keep.y;
+    }
+    this.noteList.innerHTML = "";
+    this.notes.forEach(function (t) { var li = document.createElement("li"); li.textContent = t; self.noteList.appendChild(li); });
+    if (!own) {
+      var hidden = this.edges.length - v.edges.length;
+      if (hidden > 0) {
+        var li = document.createElement("li");
+        li.textContent = hidden + " edge" + (hidden === 1 ? "" : "s") + " hidden by the categories unticked above";
+        this.noteList.appendChild(li);
+      }
+    }
+  };
+
+  Graph.prototype.pick = function (id) {
+    var n = this.nodes[id], self = this;
+    this.selected = id;
+    this.anchor = id;
+    this.info.innerHTML = "";
+    var b = document.createElement("strong");
+    b.textContent = n.label;
+    this.info.appendChild(b);
+    (n.tags || []).forEach(function (t) {
+      var s = document.createElement("span"); s.className = "pg-tag"; s.textContent = t; self.info.appendChild(s);
+    });
+    var bits = [];
+    if (n.note) { bits.push(n.note); }
+    if (n.matched) { bits.push("followed " + n.matched); }
+    if (this.mode === "ownership" && typeof n.effective === "number") { bits.push("effective share " + pct(n.effective) + " (computed)"); }
+    if (n.cycle) { bits.push("a cycle: it holds, through others, a company that holds it; followed no further"); }
+    if (bits.length) { this.info.appendChild(document.createTextNode(" · " + bits.join(" · "))); }
+    if (n.href) {
+      this.info.appendChild(document.createTextNode(" · "));
+      var a = document.createElement("a"); a.href = n.href; a.textContent = "open its dossier"; this.info.appendChild(a);
+    }
+    if (this.mode === "connections" && !this.opened[id] && n.kind !== "parcel") {
+      this.load(id, 0, id);              // a click adds the node's own step
+    } else if (this.mode === "ownership" && n.more) {
+      this.info.appendChild(document.createTextNode(" · "));
+      var more = document.createElement("button"); more.type = "button"; more.textContent = "one more level";
+      more.addEventListener("click", function () { self.load(id, 1, id); });
+      this.info.appendChild(more);
+    }
+    this.draw();
+  };
+
+  document.querySelectorAll("section.pg-graph").forEach(function (box) {
+    if (box.getAttribute("data-ref")) { new Graph(box); }
+  });
+})();
