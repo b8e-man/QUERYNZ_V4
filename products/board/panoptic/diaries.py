@@ -184,12 +184,14 @@ def _inspect(conn, ref: str):
 
 
 def _domain() -> Domain:
-    """The page: who gets access first; rounds, the grid across the ministers, connections and the diary as tabs."""
+    """The page: the grid across the ministers first (Arthur, 5 December 2026: "make the Across the ministers the
+    default view"); who gets access, rounds, connections and the diary as tabs."""
     from products.board.panoptic import diary_views as V
-    tabs = (("rounds", "Rounds", V.ROUNDS), ("grid", "Across the ministers", V.GRID),
+    tabs = (("access", "Who gets access", Domain(**V.ACCESS)), ("rounds", "Rounds", V.ROUNDS),
             ("connections", "Connections", V.CONNECTIONS), ("diary", "Diary", DIARY))
     tabs = tuple((k, label, dataclasses.replace(d, inspect=_inspect)) for k, label, d in tabs)
-    return Domain(**V.ACCESS, inspect=_inspect, tab_label="Who gets access", tabs=tabs)
+    return dataclasses.replace(V.GRID, label="Ministers' diaries", inspect=_inspect, tab_label="Across the ministers",
+                               tabs=tabs)
 
 
 DOMAIN = _domain()

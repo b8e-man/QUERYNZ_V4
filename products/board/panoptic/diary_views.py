@@ -22,6 +22,7 @@ the body. Nothing here reads a location, and an entry whose meeting or attendees
 from __future__ import annotations
 
 import datetime as dt
+import re
 import html as _html
 
 from products.board import db
@@ -171,6 +172,44 @@ def _monday(d: dt.date) -> dt.date:
     return d - dt.timedelta(days=d.weekday())
 
 
+#: what a diary prints in its portfolio column that is not a portfolio
+NOT_PORTFOLIO = {"ministerial", "minister", "ministers", "all", "attend", "attendees", "with", "officials", "general",
+                 "electorate", "mp", "local mp", "nzf", "cross-portfolio", "party", "personal", "private", "other",
+                 "n/a", "na", "-"}
+PORTFOLIOS_SHOWN = 4
+
+
+def portfolio_parts(text) -> list:
+    """The portfolios one entry names: "Biosecurity, Food Safety & Assoc Agriculture" is three; "Assoc" is
+    "Associate"; a word the diaries print that is not a portfolio ("Ministerial", "All") is none."""
+    t = re.sub(r"\s*\?\s*$", "", (text or "").strip())
+    if not t or t.lower().startswith("withheld"):
+        return []
+    out = []
+    for p in re.split(r"\s*(?:,|&|/|;|\.\s|\band\b(?=\s+(?:assoc|associate)\b))\s*", t, flags=re.I):
+        p = re.sub(r"^(?:assoc|aasociate|āssociate)\.?\s+", "Associate ", p.strip(), flags=re.I)
+        p = re.sub(r"\s*\?$", "", p)
+        if p and p.lower() not in NOT_PORTFOLIO and len(p) > 2:
+            out.append(p)
+    return out
+
+
+def portfolios(conn, since, until) -> dict:
+    """{minister: [portfolio, ...]}: the portfolios a minister's entries in the window name, most entries first,
+    those named at least twice (one stray line is not a portfolio), at most PORTFOLIOS_SHOWN."""
+    n: dict = {}
+    for r in db.rows(conn, "select minister, portfolio, count(*) as n from pub.minister_diary_entries "
+                           "where entry_on between %s and %s and coalesce(portfolio, '') <> '' group by 1, 2",
+                     [since, until]):
+        for p in portfolio_parts(r["portfolio"]):
+            got = n.setdefault(r["minister"], {})
+            k = p.lower()
+            name, c = got.get(k, (p, 0))
+            got[k] = (name, c + r["n"])
+    return {m: [name for name, c in sorted(ps.values(), key=lambda x: (-x[1], x[0])) if c >= 2][:PORTFOLIOS_SHOWN]
+            for m, ps in n.items()}
+
+
 def grid(conn, since, until, f: dict, open_href) -> str:
     """A minister a row, a week a column; a cell the outside meetings (a party named, media left out), its title the
     week's whole count; a week after the minister's newest released day grey. A cell opens the Diary tab on that
@@ -186,6 +225,7 @@ def grid(conn, since, until, f: dict, open_href) -> str:
                           "count(*) filter (where m.activity = 'media') as media "
                           "from pub.minister_diary_meetings m where m.entry_on between %s and %s" + where +
                           " group by 1, 2", [weeks[0], until] + params)
+    held = portfolios(conn, weeks[0], until)
     released = {r["minister"]: r["last"] for r in db.rows(
         conn, "select minister, max(entry_on) as last from pub.minister_diary_entries group by 1")}
     by: dict = {}
@@ -198,7 +238,9 @@ def grid(conn, since, until, f: dict, open_href) -> str:
     head = "".join(f'<th title="week of {d:%-d %B %Y}">{d:%-d %b}</th>' for d in weeks)
     body = []
     for m in order:
-        row = [f'<th class="dg-who">{esc(bare(m))}</th>']
+        what = held.get(m) or []
+        row = [f'<th class="dg-who">{esc(bare(m))}' + (f'<span class="dg-port">{esc(", ".join(what))}</span>' if what else "")
+               + "</th>"]
         last = released.get(m)
         for d in weeks:
             c = by[m].get(d)
@@ -219,9 +261,10 @@ def grid(conn, since, until, f: dict, open_href) -> str:
            ".dg th.dg-who{text-align:left;white-space:nowrap;font-weight:500}.dg td a{color:inherit;text-decoration:none;"
            "display:block}.dg-none{color:#6b665c;background:#24221e}.dg-l0{background:#1c1b18}.dg-l1{background:#3b3524}"
            ".dg-l2{background:#5e5130}.dg-l3{background:#8a7238;color:#fff}.dg-l4{background:#b8933b;color:#111}"
-           ".dg-sum{font-weight:600}</style>")
+           ".dg-sum{font-weight:600}.dg-port{display:block;font-weight:400;font-size:11px;color:#9a948a;white-space:normal;"
+           "max-width:22rem}</style>")
     key = ('<p class="pp-filter">Each cell: the minister\'s meetings that week with a named outside party (media left '
-           'out); darker is more. "·" is a week after the minister\'s newest released diary. A cell opens that week '
+           'out); darker is more. Beside each minister, the portfolios their entries in this window name, most first. "·" is a week after the minister\'s newest released diary. A cell opens that week '
            'of the diary.</p>')
     return (css + key + '<div class="dg-wrap"><table class="dg"><thead><tr><th></th>' + head + "<th>total</th></tr></thead>"
             "<tbody>" + "".join(body) + "</tbody></table></div>")

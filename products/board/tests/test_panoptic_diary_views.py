@@ -35,6 +35,11 @@ def fake(monkeypatch):
             wk = dt.date(2026, 8, 17)
             return [{"minister": "Hon Nicola Willis", "wk": wk, "total": 30, "outside": 6, "media": 4},
                     {"minister": "Hon Todd McClay", "wk": wk - dt.timedelta(days=7), "total": 10, "outside": 2, "media": 1}]
+        if "select minister, portfolio, count(*) as n" in sql:
+            return [{"minister": "Hon Nicola Willis", "portfolio": "Finance", "n": 20},
+                    {"minister": "Hon Nicola Willis", "portfolio": "Finance & Social Investment", "n": 3},
+                    {"minister": "Hon Nicola Willis", "portfolio": "Ministerial", "n": 9},
+                    {"minister": "Hon Todd McClay", "portfolio": "Trade", "n": 1}]
         if "max(entry_on) as last from pub.minister_diary_entries group by 1" in sql:
             return [{"minister": "Hon Nicola Willis", "last": D}, {"minister": "Hon Todd McClay", "last": dt.date(2026, 8, 14)}]
         if "where p.folded = %s" in sql:
@@ -62,6 +67,8 @@ def test_the_grid_greys_a_week_after_the_ministers_newest_release_and_links_each
     html = V.grid(None, dt.date(2026, 8, 3), D, {}, lambda **k: "/x?" + "&".join(f"{a}={b}" for a, b in sorted(k.items())))
     assert html.index("Nicola Willis") < html.index("Todd McClay"), "most outside meetings first"
     assert '/x?minister=Hon Nicola Willis&amp;since=2026-08-17&amp;tab=diary&amp;until=2026-08-23">6<' in html
+    assert 'Nicola Willis<span class="dg-port">Finance, Social Investment</span>' in html, "most named first"
+    assert "Todd McClay</th>" in html, "a portfolio named once is not shown"
     mcclay = html[html.index("Todd McClay"):]
     assert mcclay.count('title="not released yet"') == 1, "the week of 17 August is after 14 August"
 
@@ -82,9 +89,19 @@ def test_a_party_whole_lists_every_meeting_newest_first_naming_the_minister_and_
     assert V.inspect(None, "court_judgments:j1") is None
 
 
-def test_the_diaries_page_is_who_gets_access_with_four_tabs():
+def test_the_diaries_page_is_the_grid_across_the_ministers_with_four_tabs():
     d = diaries.DOMAIN
-    assert d.tab_label == "Who gets access" and [k for k, _, _ in d.tabs] == ["rounds", "grid", "connections", "diary"]
+    assert d.tab_label == "Across the ministers" and d.page is V.grid
+    assert [k for k, _, _ in d.tabs] == ["access", "rounds", "connections", "diary"]
     assert all(t.key == "diaries" and t.inspect is not None for _, _, t in d.tabs)
-    assert dict((k, t) for k, _, t in d.tabs)["grid"].page is V.grid
     assert "diary_party" in P.OWN_REFS
+
+
+def test_a_ministers_portfolios_are_read_from_the_printed_column():
+    assert V.portfolio_parts("Biosecurity, Food Safety & Assoc Agriculture") == ["Biosecurity", "Food Safety", "Associate Agriculture"]
+    assert V.portfolio_parts("Customs / Associate Police") == ["Customs", "Associate Police"]
+    assert V.portfolio_parts("Biosecurity and Associate Environment") == ["Biosecurity", "Associate Environment"]
+    assert V.portfolio_parts("Workplace Relations and Safety") == ["Workplace Relations and Safety"]
+    assert V.portfolio_parts("Associate Agriculture ?") == ["Associate Agriculture"]
+    for none in ("Ministerial", "All", "Withheld under OIA", "", None):
+        assert V.portfolio_parts(none) == [], none
