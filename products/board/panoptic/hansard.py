@@ -28,6 +28,7 @@ import datetime as dt
 import re
 
 from products.board import db
+from products.board.panoptic import members as politicians
 from products.board.panoptic.domain import Domain, Filter, Name, Story
 
 #: a section's inspector address: Panoptic's own, read by `inspect` below (no catalogued row carries the text)
@@ -150,22 +151,33 @@ def seats_on_day(conn, roster_names: list, day) -> dict:
     ("JONES, Shane Geoffrey") and whose term holds the day (from_on to ended_on), the latest such seat; one seat only,
     never a guess between two. The register holds the 2020 and 2023 Parliaments: an earlier day links nobody. The
     links lane's member-on-the-day links join the old copy's turns, whose keys the split's do not share."""
-    names = sorted(set(n for n in roster_names if n))
-    if not names or day is None:
+    if day is None:
+        return {}
+    return {n: k for (_, n), k in seats_on_days(conn, {day: roster_names}).items()}
+
+
+def seats_on_days(conn, by_day: dict) -> dict:
+    """{(day, roster name): pub.members key} for {day: [roster name]}, as seats_on_day reads each day; one query for
+    every day given."""
+    by_day = {d: sorted(set(n for n in ns if n)) for d, ns in by_day.items() if d is not None}
+    by_day = {d: ns for d, ns in by_day.items() if ns}
+    if not by_day:
         return {}
     rows = db.rows(conn, "select key, name, from_on, ended_on from pub.members where from_on <= %s "
-                         "and (ended_on is null or ended_on >= %s)", (day, day))
-    by: dict = {}
-    for m in rows:
-        by.setdefault(_surname_first(m["name"]), []).append(m)
+                         "and (ended_on is null or ended_on >= %s)", (max(by_day), min(by_day)))
     out = {}
-    for n in names:
-        got = by.get(_surname_first(n), [])
-        if got:
-            latest = max(m["from_on"] for m in got)
-            best = [m for m in got if m["from_on"] == latest]
-            if len(best) == 1:
-                out[n] = best[0]["key"]
+    for day, names in by_day.items():
+        by: dict = {}
+        for m in rows:
+            if m["from_on"] <= day and (m["ended_on"] is None or m["ended_on"] >= day):
+                by.setdefault(_surname_first(m["name"]), []).append(m)
+        for n in names:
+            got = by.get(_surname_first(n), [])
+            if got:
+                latest = max(m["from_on"] for m in got)
+                best = [m for m in got if m["from_on"] == latest]
+                if len(best) == 1:
+                    out[(day, n)] = best[0]["key"]
     return out
 
 
@@ -245,8 +257,17 @@ def debates(conn, since: dt.date, until: dt.date, f: dict) -> list:
             turns.setdefault((t["sitting_on"], t["section_index"]), []).append(t)
     pdfs = {r["sitting_on"]: r for r in db.rows(conn, "select sitting_on, document from pub.hansard_days "
                                                       "where sitting_on = any(%s) and document <> ''", (days,))}
-    refs = [f"hansard:{t['key']}" for ts in turns.values() for t in ts]
-    seats = _seats(conn, refs)
+    # a turn's seat is the seat held that day by the roster name (seats_on_day, as the inspector reads it), for every
+    # day of the page at once. Never the links lane's member-on-the-day links: they join the old copy's turns, whose
+    # keys the split's reuse for other turns ("2026-09-23/10/1" is Ryan Hamilton in the split, Chris Hipkins in the
+    # old copy), so a link would name the wrong member
+    by_day: dict = {}
+    for ts in turns.values():
+        for t in ts:
+            by_day.setdefault(t["sitting_on"], []).append(t["member_name"])
+    on_day = seats_on_days(conn, by_day)
+    seats = {f"hansard:{t['key']}": on_day[(t["sitting_on"], t["member_name"])] for ts in turns.values() for t in ts
+             if (t["sitting_on"], t["member_name"]) in on_day}
     members = _members(conn, seats.values())
     out = []
     for s in sections:
@@ -368,11 +389,27 @@ def _share(groups: list, limit: int) -> list:
     return chosen
 
 
+def named(found: list, conn) -> list:
+    """The stories with each member who holds a seat named as Panoptic names a politician (members.labels: "Chris
+    Bishop · Minister of Housing, Transport · Hutt South"), on the newest day the page's stories hold; one read of the
+    roll and one of the questions register for the page."""
+    days = [st.on for g in found for st, _, _ in g if st.on]
+    printed = {p["seat"]: p["as_read"] for g in found for _, people, _ in g for p in people if p["seat"]}
+    if not days or not printed:
+        return found
+    said = politicians.labels(conn, printed, max(days), printed)
+
+    def relabel(n):
+        return dataclasses.replace(n, text=said[n.ref[6:]]) if n.ref.startswith("house:") and n.ref[6:] in said else n
+    return [[(dataclasses.replace(st, names=tuple(relabel(n) for n in st.names)), people, i) for st, people, i in g]
+            for g in found]
+
+
 def stories(conn, since: dt.date, until: dt.date, f: dict, limit: int) -> list:
     """Sitting days newest first, each in the House's order, then the written questions newest first. The limit is
     shared between the kinds of business (each kind's newest kept), so one busy kind does not crowd out the rest."""
     f = f or {}
-    found = [debates(conn, since, until, f), written(conn, since, until, f)]
+    found = named([debates(conn, since, until, f), written(conn, since, until, f)], conn)
     refs = {f"house:{p['seat']}" for g in found for _, people, _ in g for p in people if p["seat"]}
     counts = connections(conn, refs)
     by_kind = {key: [] for key, _ in KINDS}
@@ -465,10 +502,22 @@ def section_text(conn, row: dict) -> list:
     return [" ".join(_paragraphs(sec.lines[a:b])) for a, b in zip(cuts, cuts[1:]) if _paragraphs(sec.lines[a:b])]
 
 
+def member(conn, key: str):
+    """A House seat's own inspector (`members:<key>`): the row whole (record.inspect), titled as Panoptic names a
+    politician on the seat's newest day (members.label); the rows it names open in the Hansard inspector."""
+    from products.board.panoptic import href, record
+    x = record.inspect(conn, f"members:{key}", lambda r: href(DOMAIN.key, {}, open=r))
+    got = db.rows(conn, "select from_on, to_by, ended_on from pub.members where key = %s", (key,))
+    said = politicians.label(conn, key, politicians.last_day(got[0], dt.date.today())) if got else ""
+    return dataclasses.replace(x, title=said) if said else x
+
+
 def inspect(conn, ref: str):
     """`hansard_day:<section key>`: the section's heading, its speakers in order and its text."""
     from products.board.panoptic.domain import Inspection, Line
     view, _, key = ref.partition(":")
+    if view == "members" and key:
+        return member(conn, key)
     if view != OWN_REF or not key:
         return None
     rows = db.rows(conn, "select key, sitting_on, section_index, heading, proceeding, subject, bill_title, turns, url, "
@@ -492,8 +541,14 @@ def inspect(conn, ref: str):
         x["n"] += 1
         x["role"] = x["role"] or (t["role_text"] or "")
         x["seat"] = x["seat"] or seats.get(t["member_name"] or "", "")
-    speakers = tuple(Line(who, " · ".join(y for y in (x["role"], f"{x['n']} turn{'s' if x['n'] != 1 else ''}",
-                                                      "as printed" if x["printed"] else "") if y),
+    # a member holding a seat named as Panoptic names a politician (members.py) on the day; the role the record prints
+    # over the turn stays beside it ("as printed: Minister of Finance")
+    printed = {x["seat"]: who for who, x in who_spoke.items() if x["seat"]}
+    said = politicians.labels(conn, printed, r["sitting_on"], printed)
+    speakers = tuple(Line(said.get(x["seat"], who),
+                          " · ".join(y for y in (f"as printed: {x['role']}" if x["role"] and x["seat"] in said else x["role"],
+                                                 f"{x['n']} turn{'s' if x['n'] != 1 else ''}",
+                                                 "as printed" if x["printed"] else "") if y),
                           ref=f"house:{x['seat']}" if x["seat"] else "") for who, x in who_spoke.items())
     try:
         text = tuple(Line(p) for p in section_text(conn, r))

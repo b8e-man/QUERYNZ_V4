@@ -51,6 +51,8 @@ def fake(monkeypatch):
                      "person": None, "activity": "meeting", "minister": "Hon Nicola Willis", "portfolio": "Finance",
                      "entry_on": D - dt.timedelta(days=30), "time": "", "meeting": "SECRET STREET 12",
                      "meeting_names_address": True}]
+        if "from pub.members m left join pub.electorates" in sql:
+            return []                   # the roll holds nobody here: the grid keeps the diaries' own portfolios
         raise AssertionError(sql)
     monkeypatch.setattr(db, "rows", rows)
 

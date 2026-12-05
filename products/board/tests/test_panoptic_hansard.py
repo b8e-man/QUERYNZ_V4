@@ -46,7 +46,10 @@ QUESTIONS = [
          reply_present=True, question_text="Old.", question_text_names_address=False, document="", citation_url=""),
 ]
 SEAT = {"Alpha, Hon Ann": "ge-2023/seat/alpha", "Beta, Bob": "ge-2023/seat/beta", "Gamma, Hon Cy": "ge-2023/seat/gamma"}
-LINKS = [dict(row_a=f"hansard:{s['key']}", row_b=f"house:{SEAT[s['member_name']]}", rule="member-on-the-day@1",
+#: the links lane's member-on-the-day links join the old copy's turns, whose keys the split reuses for other turns: each
+#: speech key here links to another member's seat, and the page must still name the member the roster prints
+WRONG = {"Alpha, Hon Ann": "ge-2023/seat/gamma", "Beta, Bob": "ge-2023/seat/alpha", "Gamma, Hon Cy": "ge-2023/seat/beta"}
+LINKS = [dict(row_a=f"hansard:{s['key']}", row_b=f"house:{WRONG[s['member_name']]}", rule="member-on-the-day@1",
               grade="confirmed") for s in SPEECHES]
 LINKS += [dict(row_a="house:ge-2023/seat/beta", row_b="parliament:q1#asker", rule="member-on-the-day@1", grade="confirmed"),
           dict(row_a="house:ge-2023/seat/gamma", row_b="parliament:q1#minister", rule="member-on-the-day@1", grade="confirmed"),
@@ -55,12 +58,15 @@ LINKS += [dict(row_a="house:ge-2023/seat/beta", row_b="parliament:q1#asker", rul
           *[dict(row_a="companies:c%d" % i, row_b="house:ge-2023/seat/gamma", rule="r", grade="confirmed") for i in range(3)],
           dict(row_a="expenses:e1", row_b="house:ge-2023/seat/beta", rule="r", grade="confirmed"),
           dict(row_a="beehive:x", row_b="house:ge-2023/seat/beta", rule="r", grade="near")]
-MEMBERS = [dict(key="ge-2023/seat/alpha", display_name="Ann ALPHA", name_key="ann alpha", party="Orange Party",
-                electorate="ge-2023/riverside", to_by=None, ended_on=None),
-           dict(key="ge-2023/seat/beta", display_name="Bob BETA", name_key="bob beta", party="Teal Party",
-                electorate="ge-2023/hilltop", to_by=None, ended_on=None),
-           dict(key="ge-2023/seat/gamma", display_name="Cy GAMMA", name_key="cy gamma", party="Orange Party",
-                electorate="", to_by=None, ended_on=None)]
+TERM = dt.date(2023, 10, 14)
+MEMBERS = [dict(key="ge-2023/seat/alpha", name="ALPHA, Ann Maree", display_name="Ann ALPHA", name_key="ann alpha",
+                party="Orange Party", route="electorate", electorate="ge-2023/riverside", from_on=TERM, to_by=None,
+                ended_on=None),
+           dict(key="ge-2023/seat/beta", name="BETA, Bob", display_name="Bob BETA", name_key="bob beta", party="Teal Party",
+                route="electorate", electorate="ge-2023/hilltop", from_on=TERM, to_by=None, ended_on=None),
+           dict(key="ge-2023/seat/gamma", name="GAMMA, Cy", display_name="Cy GAMMA", name_key="cy gamma",
+                party="Orange Party", route="list", electorate="", from_on=TERM, to_by=None, ended_on=None)]
+ELECTORATES = {"ge-2023/riverside": "Riverside", "ge-2023/hilltop": "Hilltop"}
 
 
 class Cur:
@@ -78,7 +84,18 @@ class Fake:
 
     def execute(self, sql, params=()):
         self.sql.append(sql)
-        cols = [c.split(" as ")[-1].strip() for c in re.match(r"select (?:distinct )?(.*?) from ", sql, re.S).group(1).split(", ")] \
+        if "left join pub.electorates" in sql:              # members.labels: the seats asked and those sitting
+            cols = ["key", "name", "display_name", "route", "from_on", "to_by", "ended_on", "electorate_name"]
+            rows = [dict(m, electorate_name=ELECTORATES.get(m["electorate"])) for m in MEMBERS]
+            return Cur(rows, cols)
+        if sql.startswith("select office, holder, n from ("):   # members.offices_on: the newest holder of each office
+            lo, hi = params
+            got: dict = {}
+            for q in sorted(self.questions, key=lambda q: q["question_released_on"]):
+                if lo < q["question_released_on"] <= hi:
+                    got[q["ministerial_display_name"]] = q["minister_name"]
+            return Cur([{"office": o, "holder": h, "n": 1} for o, h in got.items()], ["office", "holder", "n"])
+        cols =[c.split(" as ")[-1].strip() for c in re.match(r"select (?:distinct )?(.*?) from ", sql, re.S).group(1).split(", ")] \
             if not sql.startswith("select ref") and "as sitting" not in sql else None
         if "from pub.hansard_day_sections" in sql and "max(" not in sql:
             rows = [s for s in self.sections if params[0] <= s["sitting_on"] <= params[1]]
@@ -137,7 +154,7 @@ def test_window_and_stories():
     assert bill.headline == "Widget Levy Bill" and bill.section == "Wednesday 23 September 2026"
     assert ("kind", "bills") in bill.tags
     assert "2 members spoke in 3 turns" in bill.blurb
-    assert [n.text for n in bill.names] == ["Hon Ann Alpha", "Bob Beta"]
+    assert [n.text for n in bill.names] == ["Ann Alpha · Riverside", "Bob Beta · Hilltop"], "name · electorate"
     assert bill.names[0].ref == "house:ge-2023/seat/alpha"
     assert bill.source == "/doc/" + "a" * 64 and "daily PDF" in bill.source_label
     debate = next(s for s in got if s.key == "hansard:2026-09-22/1")
@@ -153,7 +170,8 @@ def test_written_questions():
     q1 = got["parliament:q1"]
     assert q1.headline == "Bob Beta asked the Minister of Widgets: How many widgets were levied?"
     assert q1.section == "Written questions" and "101 (2026)" in q1.blurb and "reply is held" in q1.blurb
-    assert [(n.text, n.ref) for n in q1.names] == [("Bob Beta", "house:ge-2023/seat/beta"), ("Hon Cy Gamma", "house:ge-2023/seat/gamma")]
+    assert [(n.text, n.ref) for n in q1.names] == [("Bob Beta · Hilltop", "house:ge-2023/seat/beta"),
+                                                   ("Cy Gamma · Minister for Lanes, Widgets · list", "house:ge-2023/seat/gamma")]
     assert q1.source == "/doc/" + "b" * 64
     q2 = got["parliament:q2"]
     assert "Example Street" not in q2.headline + q2.blurb and P.NOT_SHOWN in q2.headline
