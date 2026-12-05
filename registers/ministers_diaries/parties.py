@@ -15,6 +15,11 @@ The parties, each once per entry by its folded name, kept in the order found:
     (attendees.split); a piece counts when it names a body (a body's word, initials, a legal ending), when an attendee
     of the same entry names the same body (one folded name the start of the other: "Wenita Forest Products" and
     "Wenita Forest representatives"), or when the engagement is media (the outlet: "MEDIA: Newstalk ZB");
+  - and, for a meeting, visit, event, speech or call, a piece whose folded core (a trailing Site, Plant, Office,
+    Factory, HQ or Headquarters dropped) is the folded name, legal ending off, of exactly one current organisation of
+    the registers (`registry_of`: pub.companies registered and not removed, the public sector's left out, and
+    pub.charities registered): "VISIT: DB Breweries Site" → DB Breweries, its record carried as `register_ref`
+    ("companies:<key>" or "charities:<key>"); never a piece of only generic, portfolio, place or group words;
   - from the attendees: each organisation part the splitter gave (attendees.organisation), and each person
     attendee, with the person's organisation where the release prints one;
   - never the Crown's own ("MBIE Officials", "Ministers", "Cabinet Committee"), a group with no body ("Officials",
@@ -31,7 +36,9 @@ import re
 
 from registers.ministers_diaries import attendees as A
 
-READER = "registers.ministers_diaries.parties 2"
+#: 3 (5 December 2026, Arthur: "save it for overnight work"): a title's piece that is exactly one current register
+#: organisation's name is a party, its record carried as `register_ref`
+READER = "registers.ministers_diaries.parties 3"
 
 ACTIVITIES = ("meeting", "media", "event", "visit", "speech", "call", "cabinet", "officials", "travel", "house", "other")
 #: a title's label → its activity; a label not here is read by its words (LABEL_WORDS)
@@ -204,15 +211,117 @@ def house_of(members: list, ministers: list = ()) -> frozenset:
     return frozenset(x for x in out if len(x) >= 3)
 
 
-def read(meeting: str, attendee_rows: list, house: frozenset = frozenset()) -> tuple:
-    """(activity, subject, parties): parties [(name, folded, kind, sector, via, person)], `person` the attendee's
-    name as printed where the party is a body met through a named person ("Lucy Waterreus, Clubs NZ Chief
-    Executive" → Clubs NZ, with Lucy Waterreus), else "". `house` (house_of): the House's people, never a party; a
-    person named by one word is never one either. Every party of a media engagement is media."""
+#: the engagements whose title may name a register organisation (never cabinet, officials, the House, travel)
+REGISTER_ACTS = ("meeting", "visit", "event", "speech", "call")
+#: a trailing word that names a place of the body, not the body ("DB Breweries Site")
+SITE = re.compile(r"\s+(?:site|plant|office|factory|hq|headquarters)\s*$", re.I)
+#: words that alone are never a register organisation's name, however a company is named
+_PLAIN = A.GENERIC | A.PORTFOLIO | A.PLACES | A.GROUP_WORDS | A.ROLE_WORDS | A.CROWN_GROUP | A.GROUP_LEAD | frozenset(
+    "council board group trust society association foundation company limited ltd the of and for".split())
+
+
+def _pieces(act: str, subject: str) -> list:
+    """The title's pieces, as attendees.split gives them (the whole subject where it cannot split), each with `soft`:
+    true where an "and", "&" or "+" borders it, which may sit inside a body's name ("Home and Community Health
+    Association" is no "Home")."""
+    if not subject or act in ("cabinet", "officials", "house", "travel"):
+        return []
+    pieces, why = A.split(subject)
+    if why:
+        return [{"attendee": subject, "kind": A.kind_of(subject), "soft": False}]
+    soft = [bool(re.search(r"(?:^|\s)(?:and|&|\+)\s*$", p.get("sep_before") or "", re.I)) for p in pieces]
+    return [{**p, "soft": soft[i] or (i + 1 < len(pieces) and soft[i + 1])} for i, p in enumerate(pieces)]
+
+
+def register_core(piece: str) -> str:
+    """A piece's folded core for the register lookup, a trailing place word dropped; "" where it may name none: the
+    Crown's, a group, a role, a person, a piece of only generic, portfolio, place or group words, or a core of under
+    four letters (initials are a namesake's as often as not: "SWA" is no "S W A Limited")."""
+    p = SITE.sub("", " ".join((piece or "").split()).strip(" ,;:.-–—")).strip()
+    p = LEADING.sub("", p).strip()
+    if not p or A.is_crown(p) or A.is_group(p) or A.is_role(p) or A.is_person(p) or A.WITHHELD.search(p):
+        return ""
+    if NOT_A_PARTY.match(p) or NUMBER.match(p):
+        return ""
+    words = [w for w in re.split(r"[^a-z0-9āēīōū]+", p.lower()) if w]
+    if not words or all(w in _PLAIN for w in words):
+        return ""
+    f = A.fold(A.core(p))
+    return f if len(f) >= 4 else ""
+
+
+def _lookups(act: str, subject: str):
+    """(piece, its register_core) for each piece of a title the registers may name."""
+    if act not in REGISTER_ACTS:
+        return
+    for p in _pieces(act, subject):
+        if p["kind"] != "person" and not p["soft"]:
+            org = A.organisation_of_part(p["attendee"]) if p["kind"] in ("role", "group") else None
+            core = register_core(org or p["attendee"])
+            if core:
+                yield p, core
+
+
+def title_cores(meeting: str) -> set:
+    """Every register_core a title could look up: what the load reads the registers' names for, in one pass."""
+    return {core for _, core in _lookups(*activity(meeting))}
+
+
+def common_words(texts) -> frozenset:
+    """Words the titles print in lower case at least twice ("home", "city", "data", "law"): a one-word title piece
+    that is one of these is a common word, never a register organisation's name, however a company is called."""
+    n = {}
+    for t in texts:
+        for w in re.findall(r"(?<![\w’'])[a-zāēīōū]{3,}(?![\w’'])", t or ""):
+            n[w] = n.get(w, 0) + 1
+    return frozenset(A.fold(w) for w, k in n.items() if k >= 2)
+
+
+#: a Crown body's name the public sector register does not hold, whose namesake company a title never means
+CROWN_NAMES = frozenset({"tepukenga"})
+#: where a public sector body's name gives its short name first ("Te Pūkenga – New Zealand Institute of …")
+HEAD = re.compile(r"\s+[–—-]\s+|\s*[–—]\s*|,\s+")
+
+
+def registry_of(rows, common: frozenset = frozenset(), places: frozenset = frozenset()) -> dict:
+    """folded name → (name, ref, sector) for a folded name exactly one organisation has, from rows (register, key,
+    nzbn, name): register 'companies' (pub.companies, ref "companies:<key>") or 'charities' (pub.charities); a row of
+    register 'public_sector' (the Crown's) is a name no party's record may have, by its whole name or its short name
+    (HEAD). One organisation is one NZBN where it has one (an incorporated charity in both registers), else one key;
+    its ref is the companies record where both hold it. Never a name that folds to a common word (common_words) or a
+    place's name (`places`, folded: LINZ's gazetteer), nor the Crown's (attendees.is_crown, CROWN_NAMES)."""
+    rows = list(rows)
+    crown = set(CROWN_NAMES)
+    for register, key, nzbn, name in rows:
+        if register == "public_sector":
+            crown |= {A.fold(name or ""), A.fold(HEAD.split(name or "")[0])}
+    by = {}
+    for register, key, nzbn, name in rows:
+        f = A.fold(name or "")
+        if (register == "public_sector" or len(f) < 4 or f in common or f in places or f in crown
+                or A.is_crown(name or "")):
+            continue
+        by.setdefault(f, {}).setdefault(nzbn or f"{register}:{key}", []).append((register, key, name))
+    out = {}
+    for f, orgs in by.items():
+        if len(orgs) != 1:
+            continue
+        register, key, name = sorted(next(iter(orgs.values())), key=lambda r: r[0] != "companies")[0]
+        business = register == "companies" and not key.startswith(("charitable_trust_board/", "other_incorporated/"))
+        out[f] = (name, f"{register}:{key}", "business" if business else "community")
+    return out
+
+
+def read(meeting: str, attendee_rows: list, house: frozenset = frozenset(), registry: dict = None) -> tuple:
+    """(activity, subject, parties): parties [(name, folded, kind, sector, via, person, register_ref)], `person` the
+    attendee's name as printed where the party is a body met through a named person ("Lucy Waterreus, Clubs NZ Chief
+    Executive" → Clubs NZ, with Lucy Waterreus), else ""; `register_ref` the register record a title's piece is
+    (registry_of), else None. `house` (house_of): the House's people, never a party; a person named by one word is
+    never one either. Every party of a media engagement is media."""
     act, subject = activity(meeting)
     out, seen = [], set()
 
-    def add(name, kind, via, person=""):
+    def add(name, kind, via, person="", ref=None, ref_sector=None):
         name = LEADING.sub("", " ".join((name or "").split()).strip(" ,;:.-–—")).strip()
         f = A.fold(A.core(name))
         if not name or len(f) < 2 or f in seen or NOT_A_PARTY.match(name) or (act != "media" and NUMBER.match(name)):
@@ -227,23 +336,29 @@ def read(meeting: str, attendee_rows: list, house: frozenset = frozenset()) -> t
         s = "media" if act == "media" else sector(name, kind)
         if s == "government" or (s == "parliament" and kind != "person"):
             return                               # the Crown's and the House's own: not an outside party
+        if s == "other" and ref_sector:
+            s = ref_sector                       # a body the words cannot place, placed by its register
         seen.add(f)
-        out.append((name, f, kind, s, via, person))
+        out.append((name, f, kind, s, via, person, ref))
 
     orgs = [A.fold(r["organisation"]) for r in attendee_rows if r.get("organisation") and not r.get("crown")]
     orgs += [r["folded"] for r in attendee_rows if r.get("kind") == "organisation"]
-    if subject and act not in ("cabinet", "officials", "house", "travel"):
-        pieces, why = A.split(subject)
-        for p in (pieces if not why else [{"attendee": subject, "kind": A.kind_of(subject)}]):
-            text = p["attendee"]
-            org = A.organisation_of_part(text) if p["kind"] in ("role", "group") else None
-            cand = org or text
-            f = A.fold(A.core(cand))
-            if act == "media" or _named(cand) or any(_same(f, o) for o in orgs):
-                if p["kind"] == "person" and act != "media":
-                    add(cand, "person", "meeting")
-                else:
-                    add(cand, "organisation", "meeting")
+    for p in _pieces(act, subject):
+        text = p["attendee"]
+        org = A.organisation_of_part(text) if p["kind"] in ("role", "group") else None
+        cand = org or text
+        f = A.fold(A.core(cand))
+        hit = None
+        if registry and act in REGISTER_ACTS and p["kind"] != "person" and not p["soft"]:
+            core = register_core(cand)
+            hit = registry.get(core) if core else None
+        if hit:
+            add(SITE.sub("", cand.strip()).strip(), "organisation", "meeting", ref=hit[1], ref_sector=hit[2])
+        elif act == "media" or _named(cand) or any(_same(f, o) for o in orgs):
+            if p["kind"] == "person" and act != "media":
+                add(cand, "person", "meeting")
+            else:
+                add(cand, "organisation", "meeting")
     for r in attendee_rows:
         if r.get("crown") or r.get("kind") in ("crown", "withheld"):
             continue
@@ -257,22 +372,23 @@ def read(meeting: str, attendee_rows: list, house: frozenset = frozenset()) -> t
     return act, subject, out
 
 
-PARTY_COLUMNS = ("key", "entry", "position", "name", "folded", "kind", "sector", "via", "person", "document", "page",
-                 "place", "read_from", "reader", "profile", "profile_version", "loaded_at")
+PARTY_COLUMNS = ("key", "entry", "position", "name", "folded", "kind", "sector", "via", "person", "register_ref",
+                 "document", "page", "place", "read_from", "reader", "profile", "profile_version", "loaded_at")
 MEETING_COLUMNS = ("entry", "activity", "subject", "parties", "document", "page", "place", "read_from", "reader",
                    "profile", "profile_version", "loaded_at")
 
 
-def rows(entry: dict, attendee_rows: list, house: frozenset = frozenset()) -> tuple:
+def rows(entry: dict, attendee_rows: list, house: frozenset = frozenset(), registry: dict = None) -> tuple:
     """(the entry's meetings row, its party rows), as tuples in MEETING_COLUMNS' and PARTY_COLUMNS' order, cited to
     the entry's document. An entry whose title or attendees name an address (the flags) gives its activity only."""
     flagged = entry.get("meeting_names_address") or entry.get("attendees_names_address")
-    act, subject, parties = read(entry.get("meeting") or "", [] if flagged else attendee_rows, house)
+    act, subject, parties = read(entry.get("meeting") or "", [] if flagged else attendee_rows, house, registry)
     if flagged:
         parties, subject = [], ""
     stamp = (entry["document"], entry.get("page") or 1)
     tail = (entry.get("read_from") or "text", READER, entry["profile"], entry["profile_version"], entry["loaded_at"])
     meeting = (entry["key"], act, subject[:300], len(parties)) + stamp + ("record: meeting and attendees",) + tail
-    out = [(f"{entry['key']}/party/{i}", entry["key"], i, name, f, kind, s, via, person or None) + stamp
-           + (f"record: {via}",) + tail for i, (name, f, kind, s, via, person) in enumerate(parties, 1)]
+    out = [(f"{entry['key']}/party/{i}", entry["key"], i, name, f, kind, s, via, person or None, ref) + stamp
+           + (f"record: {via}" + (" and the register" if ref else ""),) + tail
+           for i, (name, f, kind, s, via, person, ref) in enumerate(parties, 1)]
     return meeting, out

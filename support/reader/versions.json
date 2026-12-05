@@ -310,8 +310,8 @@
    "registers/ministers_diaries/attendees.py",
    "registers/ministers_diaries/parties.py"
   ],
-  "reader": "registers.ministers_diaries.parties 2",
-  "sha256": "cc2928ec079f102ec54f7802800dc1658135ccf6edc65d04806fab35f9a7bb56"
+  "reader": "registers.ministers_diaries.parties 3",
+  "sha256": "664cfa3e87c745b94191f75c12b3bb8f5a0fbf277e789a1375b4590c67fbc135"
  },
  "registers/ministers_diaries/read.py": {
   "files": [

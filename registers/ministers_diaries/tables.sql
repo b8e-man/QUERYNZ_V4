@@ -166,6 +166,8 @@ CREATE TABLE IF NOT EXISTS ministers_diaries.parties (
     sector           text NOT NULL,
     via              text NOT NULL CHECK (via IN ('meeting', 'attendees')),
     person           text,                                  -- the person a body was met through, as released
+    register_ref     text CHECK (register_ref ~ '^(?:companies|charities):'),  -- the register record a title's
+                                                            -- piece names exactly (the board's row: view:key)
     document         text NOT NULL CHECK (document ~ '^[0-9a-f]{64}$'),
     page             integer NOT NULL DEFAULT 1,
     place            text NOT NULL,
