@@ -51,7 +51,9 @@ def test_a_record_shows_every_field_every_other_column_its_parent_its_document_a
     assert ("the captured document", "/doc/" + "d" * 64) in x.links
     assert "The captured document" not in s and "How it was read" not in s, "Arthur, 5 December 2026: not in the inspector"
     link = s["Confirmed links to other registers"][0]
-    assert link.href == "/open?company_lookups:companies/1" and "nzbn@1" in link.note
+    # a count opening the dossier, not the list (Arthur, 5 December 2026: "61 confirmed links: open the dossier")
+    assert link.text == "1 confirmed link: open the dossier"
+    assert link.href == "/panoptic/dossier?d=company_changes%3Ac1"
     assert "effective on 1 December 2026" in x.when
 
 

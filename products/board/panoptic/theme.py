@@ -255,8 +255,29 @@ body.ask-open .paper.civic .pp-ask{right:27.2rem}
 .paper.civic .dg-l4{background:var(--dom);color:#fff}
 .paper.civic .dg td a{color:var(--ink)}
 .paper.civic .dg-l3 a,.paper.civic .dg-l4 a{color:#fff}
+/* the dossier inside Panoptic: the board's pane, flowed as a page in the paper's colours */
+.paper.civic .pp-dossier .pane.dossier{flex:none;width:auto;max-width:60rem;max-height:none;overflow:visible;
+  background:var(--paper);color:var(--ink);border:0;padding:.4rem 0 2rem;font:14px/1.5 var(--body)}
+.paper.civic .pp-dossier h2{font:600 28px/1.2 var(--head);color:var(--ink);margin:.2rem 0 .6rem}
+.paper.civic .pp-dossier h3{font:600 13px var(--body);color:var(--ink);border-bottom:1px solid var(--line);
+  padding-bottom:.2rem;margin:1.4rem 0 .5rem}
+.paper.civic .pp-dossier h4{font:600 14px var(--body);color:var(--ink);margin:1rem 0 .3rem}
+.paper.civic .pp-dossier a{color:var(--ink);text-decoration-color:var(--line)}
+.paper.civic .pp-dossier a:hover{text-decoration-color:var(--ink)}
+.paper.civic .pp-dossier .reg,.paper.civic .pp-dossier .meta,.paper.civic .pp-dossier .note,
+.paper.civic .pp-dossier .small,.paper.civic .pp-dossier .cite{color:var(--mute)}
+.paper.civic:has(.dz-find){width:100%;box-sizing:border-box}
+.paper.civic .dz-find input[type=search]{min-width:22rem}
+.paper.civic .dz-found{max-width:48rem;margin:.6rem 0 1rem;padding:0;list-style:none}
+.paper.civic .dz-found li{padding:.4rem 0;border-bottom:1px solid var(--line);font-size:15px}
+.paper.civic .dz-found a{color:var(--ink);font-weight:500}
+.paper.civic .dz-what{color:var(--mute);font-size:12px;margin-left:.4rem}
+.paper.civic .dz-tones{margin:.6rem 0 1rem}
+.paper.civic .pp-feed-tones{margin:.4rem 0 1rem}
+.paper.civic .pp-feed-tones h3{font:600 13px var(--body);margin:.2rem 0}
 """
 
 
 def css() -> str:
-    return font_faces() + "\n" + domain_rules() + "\n" + CSS
+    from products.board.panoptic import tones
+    return font_faces() + "\n" + domain_rules() + "\n" + CSS + tones.CSS

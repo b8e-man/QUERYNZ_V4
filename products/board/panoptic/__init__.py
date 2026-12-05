@@ -31,7 +31,7 @@ PATH = "/panoptic"
 #: an old domain key and the domain it is now (Parliament became Hansard, 4 December 2026): a link to the old one opens the new
 MOVED = {"parliament": "hansard"}
 #: Panoptic's own pages in the row after the domains: the watchlist and the feed of what it watches (watch.py, feed.py)
-OWN_PAGES = (("watchlist", "Watchlist"), ("feed", "Feed"))
+OWN_PAGES = (("watchlist", "Watchlist"), ("feed", "Feed"), ("dossier", "Dossier"))
 ORDER = ("courts", "hansard", "councils", "diaries", "gazette", "companies", "news")
 
 CSS = """
@@ -479,6 +479,7 @@ def inspector(d: Domain, conn, ref: str, f: dict, names=()) -> str:
     close = f'<a class="close" href="{esc(href(d.key, f))}" title="close">×</a>'
     board = ("" if ref.partition(":")[0] in OWN_REFS
              else f'<a href="{esc(panes.dossier_href(ref))}">open on the board, with its graph</a>')
+    board = " · ".join(x for x in (dossier_link(ref), board) if x)
     try:
         x = d.inspect(conn, ref) if d.inspect is not None else None
         if x is None:
@@ -649,6 +650,20 @@ def feed_line(h, f: dict) -> str:
             f'{s.on:%-d %b}</time><span class="hb">{head}<span class="org">{esc(h.label)} · {esc(why)}</span></span></li>')
 
 
+def dossier_href(ref: str) -> str:
+    """The Dossier page of a row (`view:key`) or an entity (`entity:<group>`): panoptic/dossier.py."""
+    return f"{PATH}/dossier?" + urllib.parse.urlencode({"d": ref})
+
+
+def dossier_link(ref: str) -> str:
+    """"open the dossier" for an inspector's header, where the row is a person or an organisation; else ""."""
+    from products.board import catalogue as cat
+    v = cat.BY_NAME.get((ref or "").partition(":")[0])
+    if v is None or v.kind not in ("person", "organisation"):
+        return ""
+    return f'<a href="{esc(dossier_href(ref))}">open the dossier</a>'
+
+
 WATCH_FOUND = 12
 #: the views whose row is the thing itself, offered first
 WATCH_FIRST = ("companies", "members", "candidates", "charities", "court_judges", "directors")
@@ -725,6 +740,11 @@ def own_page(key: str, ds: list, conn, qs: dict, today: dt.date = None) -> str:
     def draw(h, _):
         drawn[h.story.inspect] = h.story.names
         return feed_line(h, keep)
+    from products.board.panoptic import tones
+    followed = [i for i in watch.watched(list_id=lid) if not only or i["id"] == only]
+    # the tones toward each watched person or organisation over the window (Arthur, 5 December 2026: "a sentiment
+    # bar ... in a feed based on the selected display period"): the news tones already read, no new reading
+    toned = tones.feed_part(conn, followed, since, until) if followed else ""
     try:
         chosen = [d for d in readable if d.key in types]
         # one list, newest first, no lead and no sections (Arthur, 5 December 2026: "I like the list format in the
@@ -737,7 +757,7 @@ def own_page(key: str, ds: list, conn, qs: dict, today: dt.date = None) -> str:
     d = next((x for x in ds if x.key == ((qs.get("in") or [""])[0] or "")), None)
     if ref and d is not None:
         body = f'<div class="pp-split open"><div>{body}</div>{feed_inspector(d, conn, ref, keep, drawn.get(ref, ()))}</div>'
-    return (front.mast("Panoptic · Feed", f"{since:%-d %b} to {until:%-d %b %Y}", "QueryNZ") + form + body
+    return (front.mast("Panoptic · Feed", f"{since:%-d %b} to {until:%-d %b %Y}", "QueryNZ") + form + toned + body
             + '<p class="po-limits">Known limits: Ministers\' diaries are a weekly grid, not stories, and are not followed; a domain is read to its newest 3,000 stories in the window; Hansard and '
               'council minutes are matched on their headlines\' words, not a subject reading; a news article by its '
               'reading only.</p>')
@@ -753,7 +773,8 @@ def feed_inspector(d: Domain, conn, ref: str, f: dict, names=()) -> str:
         if x is None:
             x = record.inspect(conn, ref, lambda r: front.query(f"{PATH}/feed", {**f, "open": r, "in": d.key}))
         x = with_names(x, names)
-        body = inspection(conn, x, "", lambda r: front.query(f"{PATH}/feed", {**f, "open": r, "in": d.key}), back=back)
+        body = inspection(conn, x, dossier_link(ref), lambda r: front.query(f"{PATH}/feed", {**f, "open": r, "in": d.key}),
+                          back=back)
     except Exception as e:
         body = f'<p class="po-why">the inspector could not be read: {esc(error_line(e))}</p>'
     return f'<aside class="pp-insp">{close}{body}</aside>'
@@ -768,6 +789,9 @@ def render(conn, path: str, qs: dict, today: dt.date = None) -> str:
     d = next((x for x in ds if x.key == key), None)
     if not key:
         inner = row(ds, "-") + index_page(ds, conn, asked(qs), today)
+    elif key == "dossier":
+        from products.board.panoptic import dossier
+        inner = row(ds, key) + dossier.page(conn, qs, today)
     elif key in dict(OWN_PAGES):
         inner = row(ds, key) + own_page(key, ds, conn, qs, today)
     elif d is None:
