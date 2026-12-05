@@ -327,8 +327,12 @@ CREATE INDEX IF NOT EXISTS holder_conflicts_ref ON links.holder_conflicts (ref);
 -- now"; WAL ran 157 GB a day against a budget of 64, the build rewriting tens of millions of rows a day). Every
 -- table a build wipes and refills is UNLOGGED: its writes skip the WAL, the standby holds it empty, and after a
 -- crash or a takeover it is empty until the next build (07:45, or queued by hand). Kept logged, because no build
--- makes them again: decisions, old_decisions, measurements, test_pairs, model_name_checks, sightings,
--- sightings_done. A table not made yet (build.py and sightings.py make four of these) is set when it exists.
+-- makes them again: decisions, old_decisions, measurements, test_pairs, model_name_checks (a verdict per name and
+-- document, written once and never deleted: it already writes only what changed). links.sightings and
+-- links.sightings_done are UNLOGGED too (6 December 2026, workplan R3), made so by sightings.py's DDL; every change of
+-- the forms rescanned every lane, so they were rewritten whole about 11 times in five weeks; qv4-links-empty's build
+-- makes the forms and the forms every lane's pass again. A table not made yet (build.py and sightings.py make some
+-- of these) is set when it exists.
 DO $$
 DECLARE t text;
 BEGIN

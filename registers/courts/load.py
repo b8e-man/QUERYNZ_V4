@@ -22,6 +22,7 @@ import time
 
 from support import jobrun
 from registers.courts import capture, identifiers, read, textitems
+from support.staging import unlog as unlog_staging
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCHEMA = "courts"
@@ -99,6 +100,7 @@ def create_tables(conn, schema: str, shared: bool = False) -> None:
     for t in PRIVATE_TABLES:
         conn.execute(remove.format(table(private_of(schema), t, shared)))
     conn.execute(sql("tables.sql", schema, shared))
+    unlog_staging(conn, schema)   # a staging build writes no WAL; the lane's own schema stays logged (R2, 6 December 2026)
 
 
 def _copy(conn, name: str, cols: tuple, rows) -> None:

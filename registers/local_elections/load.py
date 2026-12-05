@@ -26,12 +26,13 @@ import time
 from support import jobrun
 from support.docstore.landing import read_bytes
 from registers.local_elections import capture, read
+from support.staging import unlog as unlog_staging
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCHEMA = "local_elections"
 JOB = "qv4-local-elections-load"
 STAGING = "staging_local_elections_load"
-READER = "registers/local_elections/read.py read_listing"
+READER = "registers/local_elections/read.py read_listing 2"   # 2: the staging build unlogged (R2, 6 December 2026); the reading unchanged
 TABLES = ("read_pages", "returns", "read_set_aside")
 #: profile slug → version (profiles-proposed.jsonl)
 PROFILES = {"council-returns-listing": 1, "council-returns-results-table": 1, "council-returns-hub": 1,
@@ -61,6 +62,7 @@ def create_tables(conn, schema: str) -> None:
     for t in TABLES:
         conn.execute(f"DROP TABLE IF EXISTS {table(schema, t)} CASCADE")
     conn.execute(sql("tables.sql", schema))
+    unlog_staging(conn, schema)   # a staging build writes no WAL; the lane's own schema stays logged (R2, 6 December 2026)
 
 
 def _copy(conn, name: str, cols: tuple, rows) -> int:
