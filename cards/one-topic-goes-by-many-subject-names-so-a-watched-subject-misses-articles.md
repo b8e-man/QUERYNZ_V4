@@ -40,3 +40,30 @@ Nothing built. The board's subject matching stays as it is until Arthur rules on
 6 December 2026: research done (Arthur: "please do some deep research into subject analysis for cases like this"). Report: /home/user/querynzv4-work/reports/News subject tagging methods.md; notes beside it in research_notes/. Measured: 634,571 specific names, 79% once; simple folding merges 9.4%; tag recall on headline/opening samples 34% (mussel farming), 40% (salmon farming), 54% (Fisheries Act); the live subjects prompt is s1; 36,895 reader 4/5 articles carry no specific subject; the three board matchers disagree. Recommended: a reviewed subject register (names, parents, children) with raw tags mapped onto it, and each watch also a local hybrid search with a scoring model; staged, stages 1-4 no reading task. Waits on Arthur.
 
 6 December 2026: the subject-tag work is parked on Arthur's word (idea card a-subject-register-the-news-reader-chooses-from). This card stays for finding a watched subject's articles by search: a full-text keyword index over the news first (no reading task), vector search after with his word. Nothing built.
+
+6 December 2026, the plan (Arthur: "we want this across all documents not just news but also courts, gazette, council,
+hansard, etc"; "update the plan to use 1"). Nothing built yet.
+
+Keyword search across every document, processors only, no model, not a reading task:
+1. One search table for the estate, LOGGED (it replicates to the standby, so a failover keeps it; an unlogged table
+   would be empty on the standby and after a crash), marked regenerable so the off-site dumps skip it
+   (ops backup classes). It holds a word index per document (and per passage of a long one), keyed by document sha256
+   and its reading's key, never a copy of the text: a hit's snippet is read from the reading file by key, for the few
+   on screen. Withdrawn documents are left out; a new reading of a document refreshes its row.
+2. Where a lane already holds its text in a table (news_private.articles, Hansard sections, council minutes bodies),
+   that text is indexed in place, not copied.
+3. New documents: a step after each document profile's reader writes the row. Backfill: lane by lane (news first,
+   then courts, Hansard, Gazette, council minutes, the rest), each lane measured (size, build time, WAL volume) before
+   the next; the readings read by key in small paced batches, off-peak, on node2 (its disk), never a scan of the store.
+   The backfill's WAL is spread over days to stay inside the standby's daily budget; the index built after a lane's
+   bulk load.
+4. The search is the board's only: a home address or a suppressed name in a text is never shown by a product from it;
+   any product applies the flags at its own surface.
+5. The board's three subject matchers (feed, tone bars, related subjects) become one, reading this search; a watched
+   subject may carry other words Arthur adds.
+
+Meaning search (embedding) after, only with Arthur's word: each profile updated (a reading task), the pgvector add-on
+on the database server, the backfill in one scheduled card window (one profile per card, the swap recorded), new
+documents embedded on processors, the vectors regenerable and kept out of the dumps the same way.
+
+First step owed: measure news alone (index size, build time, WAL) before anything wider.
