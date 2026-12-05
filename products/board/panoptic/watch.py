@@ -14,10 +14,19 @@ Three kinds of thing are watched:
            minutes by its words (Arthur: "we want to go past news. adding hansard and council minutes is a good
            start").
 
-The watchlist is `<live>/board/watch.jsonl`, append-only: a watch or an unwatch is a line, the newest line of an item
-counts, nothing is erased (the feeds tab's ledger, products/board/feeds.py, the same way).
+Watchlists (Arthur, 5 December 2026: "allow the selection of a watchlist to add a watch subject/entity to ... the
+watchlist page has a list of watchlists which can be clicked on and viewed"): a thing may sit on several lists; a list
+is made by typing its name in the Watch control, and is renamed or retired on its own page.
 
-    POST /panoptic/watch     kind, ref, label, role, org, org_ref, subject, back, off=1 to unwatch
+The ledger is `<live>/board/watch.jsonl`, append-only, nothing erased (the feeds tab's ledger, products/board/feeds.py,
+the same way); the newest line of a thing on a list counts, and the newest line of a list:
+    a list    {"type": "list", "list": id, "name", "on", "at"}
+    a member  the item's fields, "list": id, "on", "at", "since"; a line without "list" (before lists, 5 December
+              2026) is on MAIN, the list named "Watchlist" until it is renamed
+
+    POST /panoptic/watch     do=watch: kind, ref, label, role, org, org_ref, subject, lists (each list ticked), new
+                             (a new list's name), back
+                             do=rename: list, name, back      do=retire: list, back
 """
 from __future__ import annotations
 
@@ -33,6 +42,7 @@ from products.board.panes import esc
 PATH = "/panoptic/watch"
 LIVE = os.environ.get("QV4_LIVE") or "/home/user/querynzv4-work/live"
 LEDGER = os.path.join(LIVE, "board", "watch.jsonl")
+MAIN, MAIN_NAME = "main", "Watchlist"
 KINDS = (("entity", "People and organisations"), ("role", "Roles at an organisation"), ("subject", "Subjects"))
 _LOCK = threading.Lock()
 
@@ -78,82 +88,207 @@ def item_of(kind: str, ref: str = "", label: str = "", role: str = "", org: str 
     return what
 
 
-def watched(path: str = None) -> list:
-    """The items watched now, oldest first (an unwatched one left out)."""
-    newest = {}
+def _lines(path: str = None) -> list:
     try:
         with open(path or LEDGER, encoding="utf-8") as f:
-            for line in f:
-                if line.strip():
-                    r = json.loads(line)
-                    newest[r["id"]] = r
+            return [json.loads(x) for x in f if x.strip()]
     except FileNotFoundError:
-        pass
-    return sorted((r for r in newest.values() if r.get("on")), key=lambda r: r.get("since") or r.get("at") or "")
+        return []
 
 
-def save(item: dict, on: bool, path: str = None) -> dict:
+def lists(path: str = None) -> list:
+    """The watchlists that stand, in the order they were made: [{"list", "name", "at"}]. MAIN stands while it holds a
+    line and no line retires it."""
+    rows = _lines(path)
+    named, first = {}, {}
+    for r in rows:
+        if r.get("type") == "list":
+            named[r["list"]] = r
+            first.setdefault(r["list"], r.get("at") or "")
+        elif (r.get("list") or MAIN) == MAIN:
+            first.setdefault(MAIN, r.get("at") or "")
+    out = []
+    for lid, at in first.items():
+        r = named.get(lid, {"list": lid, "name": MAIN_NAME, "on": True})
+        if r.get("on", True):
+            out.append({"list": lid, "name": r.get("name") or MAIN_NAME, "at": at})
+    return sorted(out, key=lambda x: x["at"])
+
+
+def members(path: str = None) -> dict:
+    """{(list id, item id): its newest line} for every thing on a standing list."""
+    standing = {x["list"] for x in lists(path)}
+    newest = {}
+    for r in _lines(path):
+        if r.get("type") != "list" and "id" in r:
+            newest[(r.get("list") or MAIN, r["id"])] = r
+    return {k: r for k, r in newest.items() if r.get("on") and k[0] in standing}
+
+
+def watched(path: str = None, list_id: str = "") -> list:
+    """The things watched now, each once, oldest first; on one list when `list_id` is given."""
+    seen = {}
+    for (lid, iid), r in members(path).items():
+        if not list_id or lid == list_id:
+            if iid not in seen or (r.get("since") or "") < (seen[iid].get("since") or ""):
+                seen[iid] = r
+    return sorted(seen.values(), key=lambda r: r.get("since") or r.get("at") or "")
+
+
+def state(path: str = None) -> dict:
+    """What the buttons need: the standing lists and, for each thing, the lists it is on."""
+    on = {}
+    for lid, iid in members(path):
+        on.setdefault(iid, set()).add(lid)
+    return {"lists": lists(path), "on": on}
+
+
+def ids(path: str = None) -> set:
+    return set(state(path)["on"])
+
+
+def _now() -> str:
+    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+
+
+def _append(rec: dict, path: str = None) -> dict:
     from support import appendline
     p = path or LEDGER
     os.makedirs(os.path.dirname(p), exist_ok=True)
-    now = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
-    since = next((r.get("since") for r in watched(p) if r["id"] == item["id"]), None) if on else None
-    rec = {**item, "on": on, "at": now, "since": since or now}
     with _LOCK:
         appendline.append_json(p, rec, ensure_ascii=False)
     return rec
 
 
+def save(item: dict, on: bool, list_id: str = MAIN, path: str = None) -> dict:
+    was = members(path).get((list_id, item["id"]))
+    now = _now()
+    return _append({**item, "list": list_id, "on": on, "at": now, "since": (was or {}).get("since") or now}, path)
+
+
+def make_list(name: str, path: str = None) -> str:
+    """A standing list of that name (the same name, folded, is the same list), made if there is none; its id."""
+    name = " ".join((name or "").split())[:80]
+    if not name:
+        raise ValueError("a watchlist has a name")
+    for x in lists(path):
+        if fold(x["name"]) == fold(name):
+            return x["list"]
+    lid = hashlib.sha256(f"{name}|{_now()}|{os.getpid()}".encode()).hexdigest()[:10]
+    _append({"type": "list", "list": lid, "name": name, "on": True, "at": _now()}, path)
+    return lid
+
+
+def _list_line(lid: str, path: str = None, **change) -> None:
+    x = next((x for x in lists(path) if x["list"] == lid), None)
+    if x is None:
+        raise ValueError("no such watchlist")
+    _append({"type": "list", "list": lid, "name": x["name"], "on": True, "at": _now(), **change}, path)
+
+
 def take(form: dict, path: str = None) -> str:
-    """A watch or an unwatch from the inspector's button; the address to go back to."""
+    """A watch from the inspector's control, or a list renamed or retired; the address to go back to."""
     get = lambda k: (form.get(k) or [""])[0][:500]          # noqa: E731
-    item = item_of(get("kind"), get("ref"), get("label"), get("role"), get("org"), get("org_ref"), get("subject"))
-    save(item, on=get("off") != "1", path=path)
     back = get("back")
-    return back if back.startswith("/panoptic") else "/panoptic/watchlist"
+    back = back if back.startswith("/panoptic") else "/panoptic/watchlist"
+    do = get("do") or "watch"
+    if do == "rename":
+        name = " ".join(get("name").split())[:80]
+        if not name:
+            raise ValueError("a watchlist has a name")
+        _list_line(get("list"), path, name=name)
+        return back
+    if do == "retire":
+        _list_line(get("list"), path, on=False)
+        return "/panoptic/watchlist"
+    item = item_of(get("kind"), get("ref"), get("label"), get("role"), get("org"), get("org_ref"), get("subject"))
+    standing = {x["list"] for x in lists(path)}
+    wanted = {v for v in (form.get("lists") or []) if v in standing}
+    if get("new").strip():
+        wanted.add(make_list(get("new"), path))
+    if get("off") == "1":                       # the old one-button form: off every list
+        wanted = set()
+    now_on = state(path)["on"].get(item["id"], set())
+    for lid in sorted(wanted - now_on):
+        save(item, True, lid, path)
+    for lid in sorted(now_on - wanted):
+        save(item, False, lid, path)
+    return back
 
 
-def ids(path: str = None) -> set:
-    return {r["id"] for r in watched(path)}
-
-
-def button(kind: str, back: str, on_now: set, **fields) -> str:
-    """The inspector's Watch (or Unwatch) button for one thing, a form posting to PATH; "" when it cannot be watched."""
+def button(kind: str, back: str, st, **fields) -> str:
+    """The inspector's Watch control for one thing: a fold with a tick per watchlist and a box for a new one; "" when
+    the thing cannot be watched. `st` is state() (a set of watched ids is taken as no lists)."""
     try:
         item = item_of(kind, **fields)
     except ValueError:
         return ""
-    off = item["id"] in on_now
+    st = st if isinstance(st, dict) else {"lists": [], "on": {i: {MAIN} for i in (st or ())}}
+    on = st["on"].get(item["id"], set())
     hidden = "".join(f'<input type="hidden" name="{esc(k)}" value="{esc(v)}">' for k, v in
-                     (("kind", kind), *fields.items(), ("back", back), ("off", "1" if off else "")) if v)
-    return (f'<form class="watch" method="post" action="{PATH}">{hidden}<button type="submit" '
-            f'class="{"on" if off else ""}" title="{"stop watching" if off else "add to the watchlist"}">'
-            f'{"Watching" if off else "Watch"}</button></form>')
+                     (("do", "watch"), ("kind", kind), *fields.items(), ("back", back)) if v)
+    ticks = "".join(f'<label><input type="checkbox" name="lists" value="{esc(x["list"])}"'
+                    f'{" checked" if x["list"] in on else ""}> {esc(x["name"])}</label>' for x in st["lists"])
+    say = f"Watching · {len(on)}" if len(on) > 1 else ("Watching" if on else "Watch")
+    new = "" if st["lists"] else MAIN_NAME
+    return (f'<details class="watch"><summary class="{"on" if on else ""}" title="choose the watchlists">{say}</summary>'
+            f'<form method="post" action="{PATH}">{hidden}{ticks}'
+            f'<label class="new">new watchlist <input type="text" name="new" value="{esc(new)}" maxlength="80"></label>'
+            f'<button type="submit">Save</button></form></details>')
 
 
-def page(back: str, path: str = None) -> str:
-    """The Watchlist: each kind's items, each with its Unwatch, the newest first."""
-    items = watched(path)
+def page(back: str, list_id: str = "", path: str = None) -> str:
+    """The Watchlist page: every watchlist, each opening its own page; or one list's things, its rename and retire."""
+    st = state(path)
+    if not st["lists"]:
+        return ('<p class="why">No watchlist yet. Open a story, press Watch beside a person, an organisation, a role or a '
+                'subject in the inspector, and choose or name a watchlist.</p>')
+    mem = members(path)
+    if not list_id:
+        rows = []
+        for x in st["lists"]:
+            mine = [r for (lid, _), r in mem.items() if lid == x["list"]]
+            count = ", ".join(f"{n} {h.lower()}" for k, h in KINDS if (n := sum(r["kind"] == k for r in mine))) or "empty"
+            rows.append(f'<li class="pp-line"><time>{esc((x["at"] or "")[:10])}</time><span class="hb"><a class="h" '
+                        f'href="/panoptic/watchlist?l={urllib.parse.quote(x["list"])}">{esc(x["name"])}</a>'
+                        f'<span class="org">{esc(count)}</span></span>'
+                        f'<a class="feedlink" href="/panoptic/feed?l={urllib.parse.quote(x["list"])}">its feed</a></li>')
+        return (f'<section class="pp-sec"><h2><span>Watchlists</span><span class="n">{len(rows)}</span></h2>'
+                f'<ul class="pp-lines watchlist">{"".join(rows)}</ul></section>')
+    x = next((x for x in st["lists"] if x["list"] == list_id), None)
+    if x is None:
+        return '<p class="why">No such watchlist. <a href="/panoptic/watchlist">Every watchlist</a></p>'
+    q = urllib.parse.quote(list_id)
+    tools = (f'<div class="wl-tools"><a href="/panoptic/watchlist">every watchlist</a>'
+             f'<a href="/panoptic/feed?l={q}">its feed</a>'
+             f'<form method="post" action="{PATH}"><input type="hidden" name="do" value="rename">'
+             f'<input type="hidden" name="list" value="{esc(list_id)}"><input type="hidden" name="back" value="{esc(back)}">'
+             f'<input type="text" name="name" value="{esc(x["name"])}" maxlength="80"><button type="submit">Rename</button></form>'
+             f'<form method="post" action="{PATH}"><input type="hidden" name="do" value="retire">'
+             f'<input type="hidden" name="list" value="{esc(list_id)}"><button type="submit" title="the list leaves the '
+             f'page; its lines stay in the ledger">Retire this list</button></form></div>')
+    items = [r for (lid, _), r in mem.items() if lid == list_id]
     if not items:
-        return ('<p class="why">Nothing is watched yet. Open a story, and in the inspector press Watch beside a person, '
-                'an organisation, a role or a subject.</p>')
+        return tools + '<p class="why">Nothing on this watchlist. Add to it from the Watch control in an inspector.</p>'
     out = []
-    on_now = {r["id"] for r in items}
     for kind, heading in KINDS:
-        mine = [r for r in reversed(items) if r["kind"] == kind]
+        mine = sorted((r for r in items if r["kind"] == kind), key=lambda r: r.get("since") or "", reverse=True)
         if not mine:
             continue
         lines = []
         for r in mine:
             fields = {k: r.get(k, "") for k in ("ref", "label", "role", "org", "org_ref", "subject") if r.get(k)}
-            since = (r.get("since") or "")[:10]
-            feed = f'/panoptic/feed?w={urllib.parse.quote(r["id"])}'
-            lines.append(f'<li class="pp-line"><time>{esc(since)}</time><span class="hb"><a class="h" href="{esc(feed)}">'
-                         f'{esc(r["label"])}</a><span class="org">{esc(_what(r))}</span></span>'
-                         f'{button(kind, back, on_now, **fields)}</li>')
+            feed = f'/panoptic/feed?l={q}&w={urllib.parse.quote(r["id"])}'
+            lines.append(f'<li class="pp-line"><time>{esc((r.get("since") or "")[:10])}</time><span class="hb">'
+                         f'<a class="h" href="{esc(feed)}">{esc(r["label"])}</a><span class="org">{esc(_what(r))}</span>'
+                         f'</span>{button(kind, back, st, **fields)}</li>')
         out.append(f'<section class="pp-sec"><h2><span>{esc(heading)}</span><span class="n">{len(mine)}</span></h2>'
                    f'<ul class="pp-lines watchlist">{"".join(lines)}</ul></section>')
-    return "".join(out)
+    return tools + "".join(out)
+
+
+def name_of(list_id: str, path: str = None) -> str:
+    return next((x["name"] for x in lists(path) if x["list"] == list_id), "")
 
 
 def _what(r: dict) -> str:

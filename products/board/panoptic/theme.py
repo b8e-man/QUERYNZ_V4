@@ -154,12 +154,33 @@ body.ask-open .paper.civic .pp-ask{right:27.2rem}
 .paper.civic .pp-insp button.cite{font:500 12.5px var(--body);color:var(--ink);background:var(--chip);border:1px solid var(--line);
   border-radius:6px;padding:.3rem .7rem;cursor:pointer;margin:0 0 .4rem}
 .paper.civic .pp-insp button.cite:hover{border-color:var(--accent)}
-/* the watchlist: a small Watch button after a line; Watching is filled */
-.paper.civic form.watch{display:inline;margin:0 0 0 .45rem}
-.paper.civic form.watch button{font:600 11px var(--body);color:var(--accent);background:transparent;border:1px solid var(--line);
-  border-radius:999px;padding:.05rem .5rem;cursor:pointer;vertical-align:1px}
-.paper.civic form.watch button:hover{border-color:var(--accent)}
-.paper.civic form.watch button.on{background:var(--accent);border-color:var(--accent);color:var(--paper)}
+/* the watchlist: a small Watch control after a line, opening to a tick per watchlist; Watching is filled */
+.paper.civic details.watch{display:inline-block;position:relative;margin:0 0 0 .45rem;vertical-align:1px}
+.paper.civic details.watch summary{list-style:none;font:600 11px var(--body);color:var(--accent);border:1px solid var(--line);
+  border-radius:999px;padding:.05rem .5rem;cursor:pointer;white-space:nowrap}
+.paper.civic details.watch summary::-webkit-details-marker{display:none}
+.paper.civic details.watch summary:hover,.paper.civic details.watch[open] summary{border-color:var(--accent)}
+.paper.civic details.watch summary.on{background:var(--accent);border-color:var(--accent);color:var(--paper)}
+.paper.civic details.watch form{position:absolute;z-index:5;left:0;top:calc(100% + 4px);min-width:15rem;display:grid;gap:.35rem;
+  background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:.6rem .7rem;box-shadow:0 6px 20px rgba(0,0,0,.12);
+  font:13px var(--body);color:var(--ink)}
+.paper.civic details.watch label{display:flex;gap:.4rem;align-items:center}
+.paper.civic details.watch label.new{display:grid;gap:.2rem;font-size:12px;color:var(--mute)}
+.paper.civic details.watch input[type=text]{font:13px var(--body);background:var(--paper);color:var(--ink);padding:.25rem .4rem;border:1px solid var(--line);border-radius:5px}
+.paper.civic details.watch button{justify-self:start;font:600 12px var(--body);color:var(--paper);background:var(--accent);
+  border:0;border-radius:5px;padding:.3rem .8rem;cursor:pointer}
+.paper.civic .wl-tools{display:flex;flex-wrap:wrap;gap:.6rem 1.2rem;align-items:center;margin:0 0 1rem;font:13px var(--body)}
+.paper.civic .wl-tools form{display:flex;gap:.4rem}
+.paper.civic .wl-tools input{font:13px var(--body);background:var(--paper);color:var(--ink);padding:.25rem .4rem;border:1px solid var(--line);border-radius:5px}
+.paper.civic .wl-tools button{font:500 12.5px var(--body);color:var(--ink);background:var(--chip);border:1px solid var(--line);border-radius:6px;
+  padding:.25rem .7rem;cursor:pointer}
+.paper.civic .watchlist details.watch form{left:auto;right:0}
+.paper.civic .watchlist .feedlink{font:13px var(--body);align-self:center}
+.paper.civic .feed-bar{flex-wrap:wrap}
+.paper.civic .feed-bar fieldset.types{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.3rem .8rem;align-items:center;
+  flex-basis:100%}
+.paper.civic .feed-bar fieldset.types legend{float:left;margin-right:.4rem;font-size:12px;color:var(--mute)}
+.paper.civic .feed-bar label.tick{display:inline-flex;gap:.3rem;align-items:center;flex-direction:row;font-size:13px}
 .paper.civic .watchlist .pp-line{grid-template-columns:5.6rem minmax(0,1fr) auto}
 .paper.civic .po-row a.own::before{background:var(--accent);border-radius:2px}
 .paper.civic .po-row a.own[data-d="watchlist"]{margin-left:auto}

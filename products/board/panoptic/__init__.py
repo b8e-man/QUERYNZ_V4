@@ -527,7 +527,7 @@ def inspection(conn, x, board: str, open_href: Callable = None, back: str = "") 
     on_now = set()
     if back:
         from products.board.panoptic import watch
-        on_now = watch.ids()
+        on_now = watch.state()
     for heading, lines in x.sections:
         items = []
         for ln in lines:
@@ -653,19 +653,35 @@ def own_page(key: str, ds: list, conn, qs: dict, today: dt.date = None) -> str:
     """The Watchlist, or the Feed with its window and, opened, the inspector of the story's own domain."""
     from products.board.panoptic import feed, watch
     if key == "watchlist":
-        return (front.mast("Panoptic · Watchlist", "what the feed follows", "QueryNZ")
-                + watch.page(href("watchlist")))
+        lid = ((qs.get("l") or [""])[0] or "").strip()[:40]
+        name = watch.name_of(lid) if lid else ""
+        return (front.mast(f"Panoptic · {name or 'Watchlists'}", "a watchlist" if name else "what the feed follows",
+                           "QueryNZ") + watch.page(href("watchlist", l=lid), lid))
     today = today or dt.date.today()
     f = asked(qs)
     if not f.get("since"):
         f["since"] = (today - dt.timedelta(days=feed.DAYS)).isoformat()
     since, until = window(f, today)
     only = ((qs.get("w") or [""])[0] or "").strip()[:40]
-    keep = {**f, **({"w": only} if only else {})}
-    form = (f'<form class="po-bar" method="get" action="{PATH}/feed">'
+    lists = watch.lists()
+    lid = ((qs.get("l") or [""])[0] or "").strip()[:40]
+    lid = lid if any(x["list"] == lid for x in lists) else ""
+    readable = [d for d in ds if d.page is None]          # a drawn page (the diaries' grid) has no stories to follow
+    asked_types = {t for v in (qs.get("t") or []) for t in v.split(",") if t}
+    types = [d.key for d in readable if d.key in asked_types] or [d.key for d in readable]
+    partial = len(types) < len(readable)
+    keep = {**f, **({"w": only} if only else {}), **({"l": lid} if lid else {}),
+            **({"t": ",".join(types)} if partial else {})}
+    pick = "".join(f'<option value="{esc(x["list"])}"{" selected" if x["list"] == lid else ""}>{esc(x["name"])}</option>'
+                   for x in lists)
+    ticks = "".join(f'<label class="tick"><input type="checkbox" name="t" value="{esc(d.key)}"'
+                    f'{" checked" if d.key in types else ""}> {esc(d.label)}</label>' for d in readable)
+    form = (f'<form class="po-bar feed-bar" method="get" action="{PATH}/feed">'
+            f'<label>watchlist<select name="l"><option value="">every watchlist</option>{pick}</select></label>'
             f'<label>since<input type="date" name="since" value="{since.isoformat()}"></label>'
             f'<label>until<input type="date" name="until" value="{until.isoformat()}"></label>'
             + (f'<input type="hidden" name="w" value="{esc(only)}">' if only else "")
+            + f'<fieldset class="types"><legend>types</legend>{ticks}</fieldset>'
             + '<button type="submit">show</button></form>')
 
     def read(d, a, b):
@@ -676,7 +692,8 @@ def own_page(key: str, ds: list, conn, qs: dict, today: dt.date = None) -> str:
         drawn[h.story.inspect] = h.story.names
         return feed_line(h, keep)
     try:
-        body = feed.page(conn, ds, watch.watched(), since, until, read, draw, only)
+        body = feed.page(conn, [d for d in readable if d.key in types], watch.watched(list_id=lid), since, until,
+                         read, draw, only, list_name=watch.name_of(lid) if lid else "")
     except Exception as e:                      # the feed that cannot be read says so
         body = f'<p class="po-why">the feed could not be read: {esc(error_line(e))}</p>'
     ref = opened(qs)
@@ -684,7 +701,7 @@ def own_page(key: str, ds: list, conn, qs: dict, today: dt.date = None) -> str:
     if ref and d is not None:
         body = f'<div class="pp-split open"><div>{body}</div>{feed_inspector(d, conn, ref, keep, drawn.get(ref, ()))}</div>'
     return (front.mast("Panoptic · Feed", f"{since:%-d %b} to {until:%-d %b %Y}", "QueryNZ") + form + body
-            + '<p class="po-limits">Known limits: a domain is read to its newest 3,000 stories in the window; Hansard and '
+            + '<p class="po-limits">Known limits: Ministers\' diaries are a weekly grid, not stories, and are not followed; a domain is read to its newest 3,000 stories in the window; Hansard and '
               'council minutes are matched on their headlines\' words, not a subject reading; a news article by its '
               'reading only.</p>')
 

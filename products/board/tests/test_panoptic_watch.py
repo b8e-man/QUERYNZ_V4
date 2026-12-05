@@ -24,24 +24,77 @@ def test_an_item_is_what_it_is_and_a_second_watch_is_the_same_item():
 
 def test_the_ledger_only_grows_and_the_newest_line_counts(tmp_path):
     p = str(tmp_path / "watch.jsonl")
-    back = W.take({"kind": ["subject"], "subject": ["3D printing"], "back": ["/panoptic/feed"]}, path=p)
+    back = W.take({"kind": ["subject"], "subject": ["3D printing"], "new": ["Tech"], "back": ["/panoptic/feed"]}, path=p)
     assert back == "/panoptic/feed" and [x["label"] for x in W.watched(p)] == ["3D printing"]
-    assert W.take({"kind": ["subject"], "subject": ["3d  Printing"], "off": ["1"], "back": ["https://elsewhere"]}, path=p) \
-        == "/panoptic/watchlist", "an address off Panoptic is never followed"
-    assert W.watched(p) == [] and len(open(p).read().splitlines()) == 2
+    assert W.take({"kind": ["subject"], "subject": ["3d  Printing"], "back": ["https://elsewhere"]}, path=p) \
+        == "/panoptic/watchlist", "an address off Panoptic is never followed; no list ticked takes it off every list"
+    assert W.watched(p) == [] and len(open(p).read().splitlines()) == 3
 
 
-def test_a_button_says_watch_or_watching_and_posts_what_it_is():
+def test_a_thing_sits_on_several_lists_and_a_typed_name_makes_one(tmp_path):
+    p = str(tmp_path / "watch.jsonl")
+    acme = {"kind": ["entity"], "ref": ["companies:companies/1"], "label": ["Acme"], "back": ["/panoptic/x"]}
+    W.take({**acme, "new": ["Clients"]}, path=p)
+    clients = W.lists(p)[0]["list"]
+    W.take({**acme, "lists": [clients], "new": ["property"]}, path=p)
+    W.take({"kind": ["subject"], "subject": ["Dairy"], "new": ["Clients "], "back": ["/panoptic/x"]}, path=p)
+    names = {x["name"]: x["list"] for x in W.lists(p)}
+    assert list(names) == ["Clients", "property"], "the same name, folded, is the same list"
+    assert W.state(p)["on"][W.item_of("entity", ref="companies:companies/1")["id"]] == set(names.values())
+    assert [r["label"] for r in W.watched(p, names["property"])] == ["Acme"]
+    assert [r["label"] for r in W.watched(p, clients)] == ["Acme", "Dairy"] and len(W.watched(p)) == 2
+    W.take({**acme, "lists": [names["property"]]}, path=p)          # untick Clients
+    assert [r["label"] for r in W.watched(p, clients)] == ["Dairy"]
+
+
+def test_a_list_is_renamed_or_retired_and_its_lines_stay(tmp_path):
+    p = str(tmp_path / "watch.jsonl")
+    W.take({"kind": ["subject"], "subject": ["Dairy"], "new": ["Farm"], "back": ["/panoptic/x"]}, path=p)
+    lid = W.lists(p)[0]["list"]
+    W.take({"do": ["rename"], "list": [lid], "name": ["Farming"], "back": ["/panoptic/watchlist?l=" + lid]}, path=p)
+    assert W.name_of(lid, p) == "Farming" and len(W.watched(p, lid)) == 1
+    assert W.take({"do": ["retire"], "list": [lid]}, path=p) == "/panoptic/watchlist"
+    assert W.lists(p) == [] and W.watched(p) == [] and len(open(p).read().splitlines()) == 4
+    with pytest.raises(ValueError):
+        W.take({"do": ["rename"], "list": [lid], "name": ["x"]}, path=p)
+
+
+def test_a_line_from_before_lists_is_on_the_first_watchlist(tmp_path):
+    p = tmp_path / "watch.jsonl"
+    p.write_text('{"kind": "subject", "subject": "Dairy", "label": "Dairy", "id": "abc", "on": true, '
+                 '"at": "2026-12-05T00:00:00+00:00", "since": "2026-12-05T00:00:00+00:00"}\n')
+    assert W.lists(str(p)) == [{"list": W.MAIN, "name": "Watchlist", "at": "2026-12-05T00:00:00+00:00"}]
+    assert [r["id"] for r in W.watched(str(p), W.MAIN)] == ["abc"]
+
+
+def test_the_control_ticks_each_list_the_thing_is_on():
     item = W.item_of("entity", ref="companies:companies/1", label="Acme")
-    off = W.button("entity", "/panoptic/x", set(), ref="companies:companies/1", label="Acme")
-    on = W.button("entity", "/panoptic/x", {item["id"]}, ref="companies:companies/1", label="Acme")
-    assert ">Watch</button>" in off and 'name="off"' not in off and ">Watching</button>" in on and 'name="off" value="1"' in on
-    assert W.button("role", "/p", set(), role="director", org="") == "", "a role needs its organisation"
+    st = {"lists": [{"list": "a", "name": "Clients", "at": ""}, {"list": "b", "name": "Property", "at": ""}],
+          "on": {item["id"]: {"a", "b"}}}
+    on = W.button("entity", "/panoptic/x", st, ref="companies:companies/1", label="Acme")
+    off = W.button("entity", "/panoptic/x", {"lists": st["lists"], "on": {}}, ref="companies:companies/1", label="Acme")
+    assert "Watching · 2</summary>" in on and on.count(" checked>") == 2 and 'name="new" value=""' in on
+    assert ">Watch</summary>" in off and " checked" not in off
+    first = W.button("entity", "/p", {"lists": [], "on": {}}, ref="companies:companies/1", label="Acme")
+    assert 'name="new" value="Watchlist"' in first, "with no list yet, the first is named for you"
+    assert W.button("role", "/p", st, role="director", org="") == "", "a role needs its organisation"
+
+
+def test_the_watchlist_page_lists_the_lists_and_opens_one(tmp_path):
+    p = str(tmp_path / "watch.jsonl")
+    assert "No watchlist yet" in W.page("/panoptic/watchlist", path=p)
+    W.take({"kind": ["subject"], "subject": ["Dairy"], "new": ["Farm <b>"], "back": ["/panoptic/x"]}, path=p)
+    lid = W.lists(p)[0]["list"]
+    every = W.page("/panoptic/watchlist", path=p)
+    assert f'href="/panoptic/watchlist?l={lid}"' in every and "Farm &lt;b&gt;" in every and "1 subjects" in every
+    one = W.page(f"/panoptic/watchlist?l={lid}", lid, path=p)
+    assert "Rename" in one and "Retire this list" in one and f"/panoptic/feed?l={lid}&amp;w=" in one
+    assert "No such watchlist" in W.page("/p", "nope", path=p)
 
 
 def test_an_inspector_line_is_watchable_by_its_record_or_its_watch():
     from products.board import panoptic
-    assert ">Watch<" in panoptic.watch_of(Line("Acme", ref="companies:companies/1"), "/panoptic/x", set())
+    assert ">Watch</summary>" in panoptic.watch_of(Line("Acme", ref="companies:companies/1"), "/panoptic/x", set())
     assert 'name="subject" value="Dairy prices"' in panoptic.watch_of(Line("dairy", watch=("subject", "Dairy prices")), "/p", set())
     assert 'name="role" value="chair"' in panoptic.watch_of(Line("x", watch=("role", "chair", "Acme", "")), "/p", set())
     assert panoptic.watch_of(Line("plain"), "/p", set()) == ""

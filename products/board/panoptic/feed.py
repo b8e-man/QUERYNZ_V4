@@ -146,12 +146,17 @@ def news_hits(conn, d, got, ents, reach, by_ref, roles, subjects, hit) -> None:
                     hit(d, story[r["url_key"]], item, f"{item['role']} of {item['org']}")
 
 
-def page(conn, ds: list, items: list, since: dt.date, until: dt.date, read, line, only: str = "") -> str:
-    """The feed's list: a line a story, its domain and why beneath; `only` one watched item's id."""
+def page(conn, ds: list, items: list, since: dt.date, until: dt.date, read, line, only: str = "",
+         list_name: str = "") -> str:
+    """The feed's list: a line a story, its domain and why beneath; `only` one watched item's id; `list_name` the
+    watchlist the items came from ("" for every watchlist); `ds` the types chosen."""
     from products.board.panes import esc
     if not items:
-        return ('<p class="why">Nothing is watched yet. Open a story, and in the inspector press Watch beside a person, '
+        return (f'<p class="why">Nothing is on {esc(list_name)} yet.</p>' if list_name else
+                '<p class="why">Nothing is watched yet. Open a story, and in the inspector press Watch beside a person, '
                 'an organisation, a role or a subject.</p>')
+    if not ds:
+        return '<p class="why">No type is chosen.</p>'
     chosen = [i for i in items if not only or i["id"] == only]
     hits = items_found(conn, ds, chosen, since, until, read)
     label = {i["id"]: i["label"] for i in items}

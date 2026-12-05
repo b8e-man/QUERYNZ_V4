@@ -284,3 +284,4 @@ marked), roles at an organisation, subjects (news by its subjects; Hansard and c
 reading task). Fixed two faults of the receipts and Civic commits: receipts queried docs.* (now landing.addresses_on)
 and the outside check scanned the font licences. Live test reds left: search speed 2.2 s under load, name_sightings
 count moving while the sightings scans write. Lesson.
+- 2026-12-05: Panoptic watchlists (Arthur): a Watch control with a tick per watchlist and a new-list box; the Watchlist page lists the lists, each opening its own page (rename, retire); the Feed picks one watchlist or every one and ticks the types of Panoptic's row. Old lines sit on "Watchlist". Committed, release held for a batch (Arthur: test in batches). Lesson.
