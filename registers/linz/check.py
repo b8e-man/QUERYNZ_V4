@@ -1,6 +1,7 @@
 """The lane's checks (step 8.3). Outside: each source's rows read against the count the LINZ Data Service stated for
-the pull (WFS `numberMatched`, read at the pull's start), within `TOLERANCE` (the service changes while a pull pages
-through it). Inside: every landed row read or set aside, at most `SET_ASIDE_SHARE` set aside, a title number once in
+the pull (WFS `numberMatched`, read at the pull's start and again at its finish), within `TOLERANCE` of the two (the
+service changes while a pull pages through it; a pull of tens of millions of rows takes nights, and one finished before
+the count at its finish was recorded is allowed `TOLERANCE` of growth a day of its length: `count_problem`). Inside: every landed row read or set aside, at most `SET_ASIDE_SHARE` set aside, a title number once in
 the titles, every owner's title present among the titles once titles are loaded, and no column of an address in the lane's public schema or in any published
 `pub.linz_*` view. Private (each title's street address, `linz_private`): the reader login cannot see the private
 schema; every title address joins a title the titles carry (`TITLE_ADDRESS_ORPHAN_SHARE`); at least
@@ -16,6 +17,9 @@ import re
 import sys
 
 TOLERANCE = 0.001
+#: the published titles and spine, read by a check when this load did not stage them (a source with no new pull is not)
+PUBLISHED_TITLES = "linz.titles"
+PUBLISHED_SPINE = "linz_private.title_addresses"
 SET_ASIDE_SHARE = 0.001
 #: owners whose title the titles layer does not carry: LINZ's two products are cut on different days
 OWNERS_WITHOUT_TITLE_SHARE = 0.01
@@ -30,28 +34,56 @@ TITLE_ADDRESS_FLOOR = 0.85
 PRIVATE_SOURCES = ("property_titles", "property_addresses", "addresses")
 
 
+def count_problem(source: str, pull_id: str, stated, landed: int, stated_end=None, days=None):
+    """The rows landed against the service's count: within TOLERANCE of the counts at the pull's start and finish (the
+    source may grow or shrink between them). A pull with no count at its finish (finished before it was recorded, or its
+    last ask failed) is allowed TOLERANCE more a day of its length above the count at its start; under it, TOLERANCE
+    only. 1-5 December 2026: lol_title_memorial_text's pull ran 11 nights, landed 61,343 rows (0.12%) over the count
+    at its start, and every night's load was red and threw its staging away."""
+    if not stated:
+        return None
+    ends = (stated, stated_end) if stated_end else (stated,)
+    lo, hi = min(ends), max(ends)
+    up = TOLERANCE if stated_end else TOLERANCE * max(1.0, float(days or 0))
+    if landed < lo - TOLERANCE * lo or landed > hi + up * hi:
+        end = f" ({stated_end:,} as it finished)" if stated_end else (f" (a pull of {days:.1f} days)" if days else "")
+        return f"{source}: {landed:,} rows landed against {stated:,} the service stated for {pull_id}{end}"
+    return None
+
+
+def titles_table(schema: str, sources: set) -> str:
+    """The titles a check holds the others to: this load's, when it staged them; else the published ones."""
+    return f"{schema}.titles" if "titles" in sources else PUBLISHED_TITLES
+
+
 def reading(conn, schema: str) -> list:
     one = lambda q, *a: conn.execute(q, a).fetchone()[0]
     out = []
-    loaded = conn.execute(f"SELECT source, pull_id, stated, landed, read, aside FROM {schema}.loaded_pulls").fetchall()
-    for source, pull_id, stated, landed, read_n, aside in loaded:
+    # the pull's count at its finish and its length; through to_jsonb, so a pulls table without the column reads too
+    loaded = conn.execute(
+        f"SELECT l.source, l.pull_id, l.stated, l.landed, l.read, l.aside, (to_jsonb(p) ->> 'stated_end')::bigint, "
+        f"extract(epoch FROM p.finished_at - p.started_at) / 86400.0 "
+        f"FROM {schema}.loaded_pulls l LEFT JOIN linz.pulls p ON p.pull_id = l.pull_id").fetchall()
+    for source, pull_id, stated, landed, read_n, aside, stated_end, days in loaded:
         if read_n + aside != landed:
             out.append(f"{source}: {landed} rows landed in {pull_id}, {read_n} read and {aside} set aside")
-        if stated and abs(landed - stated) > TOLERANCE * stated:
-            out.append(f"{source}: {landed:,} rows landed against {stated:,} the service stated for {pull_id}")
+        bad = count_problem(source, pull_id, stated, landed, stated_end, float(days) if days is not None else None)
+        if bad:
+            out.append(bad)
         if landed and aside > SET_ASIDE_SHARE * landed:
             out.append(f"{source}: {aside} of {landed} rows set aside, over {SET_ASIDE_SHARE:.1%}")
     sources = {r[0] for r in loaded}
+    titles = titles_table(schema, sources)
     if "titles" in sources:
         dup = one(f"SELECT count(*) FROM (SELECT title_no FROM {schema}.titles GROUP BY title_no HAVING count(*) > 1) d")
         if dup:
             out.append(f"titles: {dup} title numbers carried more than once")
-        if "owners" in sources:
-            n = one(f"SELECT count(*) FROM {schema}.owners")
-            orphans = one(f"SELECT count(*) FROM {schema}.owners o WHERE NOT EXISTS "
-                          f"(SELECT 1 FROM {schema}.titles t WHERE t.title_no = o.title_no)")
-            if n and orphans > OWNERS_WITHOUT_TITLE_SHARE * n:
-                out.append(f"owners: {orphans:,} of {n:,} owners name a title the titles layer does not carry")
+    if "owners" in sources and ("titles" in sources or one(f"SELECT to_regclass('{titles}') IS NOT NULL")):
+        n = one(f"SELECT count(*) FROM {schema}.owners")
+        orphans = one(f"SELECT count(*) FROM {schema}.owners o WHERE NOT EXISTS "
+                      f"(SELECT 1 FROM {titles} t WHERE t.title_no = o.title_no)")
+        if n and orphans > OWNERS_WITHOUT_TITLE_SHARE * n:
+            out.append(f"owners: {orphans:,} of {n:,} owners name a title the titles layer does not carry")
     cols = [r[0] for r in conn.execute(
         "SELECT column_name FROM information_schema.columns WHERE table_schema = %s", (schema,))]
     bad = [c for c in cols if ADDRESSY.search(c)]
@@ -59,7 +91,7 @@ def reading(conn, schema: str) -> list:
         out.append(f"columns that may carry an address or a geometry: {bad}")
     out += published_views(conn)
     out += private(conn, schema, sources)
-    out += geometry(conn, schema)
+    out += geometry(conn, schema, sources)
     out += whole(conn, schema, sources)
     out += alignment(conn, schema)
     return out
@@ -90,10 +122,11 @@ def private(conn, schema: str, sources: set) -> list:
     one = lambda q: conn.execute(q).fetchone()[0]  # noqa: E731
     rows = one(f"SELECT count(*) FROM {priv}.title_addresses")
     with_address = one(f"SELECT count(DISTINCT title_no) FROM {priv}.title_addresses")
-    if "titles" in sources:
-        titles = one(f"SELECT count(*) FROM {schema}.titles")
+    tt = titles_table(schema, sources)
+    if "titles" in sources or one(f"SELECT to_regclass('{tt}') IS NOT NULL"):
+        titles = one(f"SELECT count(*) FROM {tt}")
         orphans = one(f"SELECT count(DISTINCT a.title_no) FROM {priv}.title_addresses a WHERE NOT EXISTS "
-                      f"(SELECT 1 FROM {schema}.titles t WHERE t.title_no = a.title_no)")
+                      f"(SELECT 1 FROM {tt} t WHERE t.title_no = a.title_no)")
         if with_address and orphans > TITLE_ADDRESS_ORPHAN_SHARE * with_address:
             out.append(f"title_addresses: {orphans:,} of {with_address:,} titles with an address are not among the titles")
         if titles and (with_address - orphans) < TITLE_ADDRESS_FLOOR * titles:
@@ -104,7 +137,7 @@ def private(conn, schema: str, sources: set) -> list:
     return out
 
 
-def geometry(conn, schema: str) -> list:
+def geometry(conn, schema: str, sources: set = frozenset()) -> list:
     """The geometry join, where this load made it (`<private>.title_address_points`): not empty, its titles among the
     titles, and none of them a title the spine already gives an address (it reaches the rest only)."""
     from registers.linz import load
@@ -116,13 +149,13 @@ def geometry(conn, schema: str) -> list:
     if not reached:
         return ["title_address_points: the geometry join ran and reached no title"]
     out = []
-    titles = f"{schema}.titles" if one(f"SELECT to_regclass('{schema}.titles') IS NOT NULL") else "linz.titles"
+    # what the join read: this load's titles and spine where it staged them, else the published ones
+    titles = titles_table(schema, sources)
     orphans = one(f"SELECT count(DISTINCT g.title_no) FROM {priv}.title_address_points g WHERE NOT EXISTS "
                   f"(SELECT 1 FROM {titles} t WHERE t.title_no = g.title_no)")
     if orphans > TITLE_ADDRESS_ORPHAN_SHARE * reached:
         out.append(f"title_address_points: {orphans:,} of {reached:,} titles reached by geometry are not among the titles")
-    spine = f"{priv}.title_addresses" if one(f"SELECT to_regclass('{priv}.title_addresses') IS NOT NULL") \
-        else "linz_private.title_addresses"
+    spine = f"{priv}.title_addresses" if set(PRIVATE_SOURCES) <= sources else PUBLISHED_SPINE
     both = one(f"SELECT count(DISTINCT g.title_no) FROM {priv}.title_address_points g WHERE EXISTS "
                f"(SELECT 1 FROM {spine} s WHERE s.title_no = g.title_no)")
     if both:

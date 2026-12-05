@@ -211,6 +211,10 @@ CREATE TABLE IF NOT EXISTS {schema}.pulls (
     finished_at  timestamptz,                           -- set when the last page (fewer rows than asked) is landed
     licence      text NOT NULL
 );
+-- the service's numberMatched again as the pull finished: a pull of tens of millions of rows takes nights, and the
+-- source grows under it (lol_title_memorial_text, 21 November to 2 December 2026: 49,596,236 stated at the start,
+-- 49,657,579 landed), so the check holds the rows landed to the count at either end (check.count_problem)
+ALTER TABLE {schema}.pulls ADD COLUMN IF NOT EXISTS stated_end integer;
 -- one row per page landed: its place in the pull and its hash
 CREATE TABLE IF NOT EXISTS {schema}.pages (
     pull_id      text NOT NULL REFERENCES {schema}.pulls (pull_id),
@@ -295,6 +299,18 @@ class Puller:
         self.conn.commit()
         return pull_id, 0, stated
 
+    def stated_end(self, source: str, pull_id: str):
+        """The service's count as the pull finished, recorded beside the count at its start; a failed read in transport
+        leaves it unknown (the check then allows for the pull's length instead)."""
+        try:
+            n = number_matched(self.get(wfs_url(source, hits=True)).body)
+        except (Transient, OSError):
+            return None
+        if n is not None:
+            self.conn.execute(f"UPDATE {SCHEMA}.pulls SET stated_end = %s WHERE pull_id = %s", (n, pull_id))
+            self.conn.commit()
+        return n
+
     def pull(self, source: str, *, budget_s: float = DEFAULT_BUDGET_S, anytime: bool = False) -> dict:
         t0 = time.monotonic()
         pull_id, start, stated = self.open_pull(source)
@@ -328,6 +344,7 @@ class Puller:
                 self.conn.execute(f"UPDATE {SCHEMA}.pulls SET finished_at = now() WHERE pull_id = %s", (pull_id,))
                 self.conn.commit()
                 counts["finished"] = True
+                counts["stated_end"] = self.stated_end(source, pull_id)
                 break
             self.conn.commit()
         return counts

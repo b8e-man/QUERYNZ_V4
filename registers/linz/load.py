@@ -2,7 +2,18 @@
 tables under `schema`; `publish(conn, staging)` moves them into `linz` and makes the views, in one transaction. A source
 with no finished pull yet is not loaded, and its view stays as it was published (or empty).
 
-Rebuilt whole every load (regenerable). Rows landed equal rows read plus set aside; the check holds it.
+A source is staged only when its newest finished pull is not the one published (`--full` stages them all); the three
+spine sources are staged together when any one has a new pull, so the join reads one cut; the geometry join is made
+again only when one of its sources is staged. Rows landed equal rows read plus set aside; the check holds it.
+
+The staging tables are UNLOGGED (workplan R1, 6 December 2026): they are rebuilt by the next load, so a crash means only
+that the load starts again, while a logged staging wrote its whole load into the change log the standby replays (about
+120 GB a night while the load was red, 1-5 December 2026). The published tables stay logged. A public table is replaced
+whole (its views show each row's citation as this pull read it); a private table already published with the same
+columns has only the differences applied (`apply_sql`: rows gone or changed deleted, new or changed inserted, a row
+compared on everything but where it was read from, `VOLATILE`), so a new pull of a 49-million-row source writes its
+changes, not its 31 GB; an unchanged private row keeps the citation of the landed page that first gave it as it stands.
+A private table published empty, or whose columns changed, is made logged and moved in whole.
 
 The private sources (capture.PRIVATE_SOURCES) are read into the lane's private schema (`linz_private`; a staging
 schema's is `<staging>_private`), and once all three have a finished pull each title's street address is joined there,
@@ -131,19 +142,23 @@ _GEOMETRY_DDL = "CREATE TABLE linz_private.title_address_points"
 
 def tables_sql(schema: str, part: str = "reading") -> str:
     """tables.sql for `schema`: the reading (every table but title_address_points, which only the geometry join makes,
-    so a load that could not join leaves the published one alone), or the geometry join's own table."""
+    so a load that could not join leaves the published one alone), or the geometry join's own table. A staging or
+    scratch schema's tables are UNLOGGED (rebuilt by the next load); the lane's own stay logged."""
     with open(os.path.join(HERE, "tables.sql"), encoding="utf-8") as f:
         sql = f.read()
     i = sql.index(_GEOMETRY_DDL)
     sql = sql[:i] if part == "reading" else sql[i:]
-    return (sql.replace("CREATE TABLE linz_private.", f"CREATE TABLE {private_of(schema)}.")
-            .replace("CREATE TABLE linz.", f"CREATE TABLE {schema}."))
+    create = "CREATE TABLE" if schema == SCHEMA else "CREATE UNLOGGED TABLE"
+    return (sql.replace("CREATE TABLE linz_private.", f"{create} {private_of(schema)}.")
+            .replace("CREATE TABLE linz.", f"{create} {schema}."))
 
 
-def whole_sql(table: str, if_not_exists: bool = False) -> str:
-    """A whole source's table: the row's id, every attribute as JSON, its geometry and box, the citation stamp."""
+def whole_sql(table: str, if_not_exists: bool = False, unlogged: bool = False) -> str:
+    """A whole source's table: the row's id, every attribute as JSON, its geometry and box, the citation stamp;
+    `unlogged` for a staging copy."""
     ine = "IF NOT EXISTS " if if_not_exists else ""
-    return f"""CREATE TABLE {ine}{table} (
+    kind = "UNLOGGED TABLE" if unlogged else "TABLE"
+    return f"""CREATE {kind} {ine}{table} (
     key text NOT NULL, fid text NOT NULL, props jsonb NOT NULL, geom_type text, geom text,
     west double precision, south double precision, east double precision, north double precision,
     document text NOT NULL, page integer, place text, read_from text, reader text, profile text, profile_version integer,
@@ -179,30 +194,56 @@ def _copy(conn, name: str, cols: tuple, rows) -> int:
     return n
 
 
+#: the sources the geometry join reads: it is made again only when one of them is staged
+GEOMETRY_SOURCES = frozenset({"titles", ASSOCIATION, PARCELS}) | capture.SPINE
+
+
+def staging_plan(newest: dict, published: dict, full: bool = False) -> set:
+    """The sources to stage: each whose newest finished pull (`newest`: source → pull id) is not the one published
+    (`published`: source → pull id), or every one with `full`; and the three spine sources together when any one is,
+    since the join reads them as one cut."""
+    out = {s for s, pull in newest.items() if full or published.get(s) != pull}
+    if out & capture.SPINE and capture.SPINE <= set(newest):
+        out |= capture.SPINE
+    return out
+
+
 def build(conn, schema: str, read_bytes=read_bytes, version: int = None, sources=SOURCES, log=print, full: bool = False,
           free_fn=None) -> dict:
+    if schema in (SCHEMA, PRIVATE):
+        raise ValueError(f"{schema}: a load builds in a staging or scratch schema, never in the lane's own")
     t0 = time.monotonic()
     version = version or profile_version()
     free_fn = free_fn or db_free
     create_tables(conn, schema)
     ensure_private(conn)
-    counts, read_pages = {"seconds": 0}, []
+    counts, read_pages, latest = {"seconds": 0}, [], {}
     for source in sources:
         pages = capture.latest_pages(conn, source)
-        if not pages:
+        if pages:
+            latest[source] = pages
+        else:
             counts[f"{source}.pull"] = "none finished"
+    plan = staging_plan({s: p[0][3] for s, p in latest.items()}, {s: published_pull(conn, s) for s in latest}, full)
+    # a whole source's staging copy an earlier load left and this one does not stage: regenerable, and it holds the disk
+    for w in WHOLE:
+        if w not in plan:
+            conn.execute(f"DROP TABLE IF EXISTS {table_of(schema, w)}")
+    for source in sources:
+        if source not in latest:
             continue
+        pages = latest[source]
         pull_id = pages[0][3]
+        if source not in plan:
+            counts[f"{source}.pull"] = "published"
+            continue
         if source in capture.WHOLE:
-            if not full and published_pull(conn, source) == pull_id:
-                counts[f"{source}.pull"] = "published"
-                continue
             if free_fn() < DB_FLOOR_BYTES:
                 counts[f"{source}.pull"] = f"held: the database's disk has under {DB_FLOOR_BYTES / 1e9:.0f} GB free"
                 log(f"{SCHEMA}: {source}: {counts[f'{source}.pull']}")
                 continue
             conn.execute(f"DROP TABLE IF EXISTS {table_of(schema, source)}")
-            conn.execute(whole_sql(table_of(schema, source)))
+            conn.execute(whole_sql(table_of(schema, source), unlogged=True))
         stated = conn.execute(f"SELECT stated FROM {capture.SCHEMA}.pulls WHERE pull_id = %s", (pull_id,)).fetchone()[0]
         landed = read_n = aside_n = 0
         for document, start_index, n_rows, _ in pages:
@@ -225,7 +266,10 @@ def build(conn, schema: str, read_bytes=read_bytes, version: int = None, sources
         log(f"{SCHEMA}: title_addresses: {counts['title_addresses.rows']:,} rows, "
             f"{counts['title_addresses.titles']:,} titles with an address")
     staged = {s for s in sources if f"{s}.read" in counts}
-    counts.update(geometry_join(conn, schema, staged, log=log))
+    if full or staged & GEOMETRY_SOURCES:
+        counts.update(geometry_join(conn, schema, staged, log=log))
+    else:
+        counts["title_address_points"] = "kept: none of its sources has a new pull"
     # what each page has had extracted, by field (docs.extractions, a ledger: never wiped)
     from support.docstore import extraction
     from registers.linz import extracts
@@ -396,8 +440,9 @@ def private_views(conn) -> list:
 
 def publish_plan(staged: set, geometry: bool) -> list:
     """What publishing a staging does, in order: ("copy", table) for a public table (its views stand on it), ("move",
-    table) for a private one (the staged table replaces the published one whole: a whole source may be tens of millions
-    of rows, and a typed private table's columns may have grown)."""
+    table) for a private one (`publish_private`: its differences applied to the published one, or, published empty or
+    with other columns, the staged table moved in whole: a whole source may be tens of millions of rows, and a typed
+    private table's columns may have grown)."""
     joined = capture.SPINE <= staged
     out = []
     for source in sorted(staged):
@@ -425,6 +470,55 @@ def lock_views_first(conn) -> list:
     return views
 
 
+#: what a private row is not compared on: where it was read from (a landed page's hash, the row's place in its pull) and
+#: when; a page's bytes change every pull, so a row compared on them would differ every time
+VOLATILE = ("document", "page", "place", "loaded_at")
+#: a private table's row identity where it is not `key`
+ROW_KEYS = {"title_addresses": ("title_no", "address_id"), "title_address_points": ("title_no", "address_id")}
+
+
+def volatile(column: str) -> bool:
+    return column in VOLATILE or column.endswith("_document")
+
+
+def apply_sql(src: str, dst: str, columns: list, keys: tuple) -> tuple:
+    """The two statements that make `dst` hold what `src` holds, writing only the differences: (delete, insert). A row
+    of `dst` whose key `src` lacks, or whose compared columns differ, is deleted; a row of `src` not then in `dst` is
+    inserted. Rows are compared by the md5 of their compared columns (every column but the VOLATILE), so the anti-joins
+    hash a key and a digest, not the rows."""
+    cmp = [c for c in columns if not volatile(c)]
+    digest = lambda a: f"md5(ROW({', '.join(f'{a}.{c}' for c in cmp)})::text)"  # noqa: E731
+    match = " AND ".join([f"s.{k} = d.{k}" for k in keys] + [f"{digest('s')} = {digest('d')}"])
+    cols = ", ".join(columns)
+    return (f"DELETE FROM {dst} d WHERE NOT EXISTS (SELECT 1 FROM {src} s WHERE {match})",
+            f"INSERT INTO {dst} ({cols}) SELECT {', '.join(f's.{c}' for c in columns)} FROM {src} s "
+            f"WHERE NOT EXISTS (SELECT 1 FROM {dst} d WHERE {match})")
+
+
+_COLUMNS_SQL = ("SELECT attname, format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = to_regclass(%s) "
+                "AND attnum > 0 AND NOT attisdropped ORDER BY attnum")
+
+
+def publish_private(conn, staging: str, table: str) -> str:
+    """One private table from the staging into `linz_private`. Published already, with rows and the same columns: only
+    the differences applied (apply_sql), and the staging copy dropped. Else the staging copy is made logged and moved in
+    whole (CASCADE takes the lane's own pub_private views with it; publish makes them again in the same transaction)."""
+    src, dst = f"{private_of(staging)}.{table}", f"{PRIVATE}.{table}"
+    have = conn.execute(_COLUMNS_SQL, (src,)).fetchall()
+    published = conn.execute(_COLUMNS_SQL, (dst,)).fetchall()
+    if have and [tuple(r) for r in have] == [tuple(r) for r in published] and _exists_with_rows(conn, dst):
+        delete, insert = apply_sql(src, dst, [r[0] for r in have], ROW_KEYS.get(table, ("key",)))
+        gone = conn.execute(delete).rowcount
+        new = conn.execute(insert).rowcount
+        conn.execute(f"DROP TABLE {src}")
+        return f"{table} {gone:,} out, {new:,} in"
+    if conn.execute("SELECT relpersistence FROM pg_class WHERE oid = to_regclass(%s)", (src,)).fetchone()[0] == "u":
+        conn.execute(f"ALTER TABLE {src} SET LOGGED")
+    conn.execute(f"DROP TABLE IF EXISTS {dst} CASCADE")
+    conn.execute(f"ALTER TABLE {src} SET SCHEMA {PRIVATE}")
+    return f"{table} moved in whole"
+
+
 def publish(conn, staging: str, log=print) -> None:
     """The staged sources replace the lane's; a source the staging did not load keeps what is published, and so does
     the geometry join's table when this load could not join."""
@@ -443,20 +537,20 @@ def publish(conn, staging: str, log=print) -> None:
         for t in ("read_set_aside", "loaded_pulls"):
             conn.execute(f"DELETE FROM {SCHEMA}.{t} WHERE source = ANY(%s)", (sorted(staged),))
             conn.execute(f"INSERT INTO {SCHEMA}.{t} SELECT * FROM {staging}.{t}")
+        applied = []
         for how, table in plan:
             if how == "copy":
                 conn.execute(f"TRUNCATE {SCHEMA}.{table}")
                 conn.execute(f"INSERT INTO {SCHEMA}.{table} SELECT * FROM {staging}.{table}")
             else:
-                # CASCADE takes the lane's own pub_private views with it (the links lane's reading of it); they are
-                # made again below, in the same transaction
-                conn.execute(f"DROP TABLE IF EXISTS {PRIVATE}.{table} CASCADE")
-                conn.execute(f"ALTER TABLE {private_of(staging)}.{table} SET SCHEMA {PRIVATE}")
+                applied.append(publish_private(conn, staging, table))
         for q in INDEXES:
             conn.execute(q)
         private_views(conn)
         with open(os.path.join(HERE, "publish.sql"), encoding="utf-8") as f:
             conn.execute(f.read())
+    if applied:
+        log(f"{SCHEMA}: private tables: " + "; ".join(applied))
     log(f"{SCHEMA}: published {', '.join(sorted(staged)) or 'nothing'} from {staging}"
         + ("; title_addresses joined, kept private" if capture.SPINE <= staged else "")
         + ("; title_address_points joined by geometry, kept private" if geometry else ""))

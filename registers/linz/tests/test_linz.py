@@ -175,6 +175,8 @@ class FakeDB:
             self.pages.setdefault((params[0], params[1]), (params[2], params[3]))
         elif s.startswith("UPDATE linz.pulls SET finished_at"):
             self.pulls[params[0]]["finished"] = True
+        elif s.startswith("UPDATE linz.pulls SET stated_end"):
+            self.pulls[params[1]]["stated_end"] = params[0]
         elif s.startswith("INSERT INTO linz.surveys"):
             self.surveys.append(params)
         else:
@@ -249,7 +251,14 @@ class CheckConn:
         from registers.linz import extracts
         s = " ".join(sql.split())
         if "FROM s.loaded_pulls" in s:
-            return All(self.loaded)
+            # each row: source, pull, stated, landed, read, aside[, the count at the pull's finish, its length in days]
+            return All([tuple(r) + (None, None)[:8 - len(r)] for r in self.loaded])
+        if s.startswith("SELECT to_regclass('linz.titles')"):
+            return All([(True,)])
+        if s.startswith("SELECT count(*) FROM linz.titles"):
+            return All([(self.titles,)])
+        if "FROM linz_private.title_addresses s" in s:
+            return All([(self.geometry[2],)])
         if "table_schema = 'pub'" in s:
             return All(list(self.pub_cols))
         if s.startswith("SELECT to_regclass(%s) IS NOT NULL"):
@@ -532,7 +541,7 @@ def test_publishing_moves_a_private_table_whole_and_keeps_the_geometry_join_unle
         "addresses": "linz_private.addresses"}, "an input not staged now is read as published"
     assert "CREATE TABLE linz_private.title_address_points" not in L.tables_sql("s"), \
         "only the geometry join makes its table, so a load that could not join leaves the published one"
-    assert "CREATE TABLE s_private.title_address_points" in L.tables_sql("s", "geometry")
+    assert "CREATE UNLOGGED TABLE s_private.title_address_points" in L.tables_sql("s", "geometry")
 
 
 def test_the_geometry_join_is_held_to_the_titles_and_the_spine():
@@ -630,3 +639,124 @@ def test_a_server_error_or_a_lost_route_stops_the_pull_quietly_and_the_next_run_
     assert not out["finished"] and out["rows"] == 4 and "resumes next run" in out["stopped"]
     out = puller(db, FakeService(10), landed).pull("owners")
     assert out["finished"] and out["rows"] == 6
+
+
+# ── workplan R1 (6 December 2026): the count over a long pull, unlogged staging, only new pulls, changes only ────────
+
+def test_a_pull_of_many_nights_is_held_to_the_count_at_either_end_not_only_its_start():
+    # 1-5 December 2026: lol_title_memorial_text's pull ran from 21 November to 2 December; the service stated
+    # 49,596,236 rows at its start and 49,657,579 were landed (no row id twice): every night's load was red on it
+    stated, landed = 49_596_236, 49_657_579
+    assert check.count_problem("m", "p", stated, landed, None, 10.95) is None, "0.1% of growth a day of the pull"
+    assert "49,657,579 rows landed against 49,596,236" in check.count_problem("m", "p", stated, landed, None, 0.4)
+    assert check.count_problem("m", "p", stated, landed, 49_660_000) is None, "within the counts at its two ends"
+    assert check.count_problem("m", "p", stated, landed, 49_596_300, 10.95), "the count at its finish is the bound"
+    assert check.count_problem("m", "p", stated, int(stated * 0.998), None, 10.95), "a short landing is never excused"
+    assert check.count_problem("m", "p", None, 5) is None
+    red = CheckConn([("lol_title_memorial_text", "p", stated, landed, landed, 0, None, 0.5)])
+    assert any("against 49,596,236" in p for p in check.reading(red, "s"))
+    assert check.reading(CheckConn([("lol_title_memorial_text", "p", stated, landed, landed, 0, None, 10.95)]), "s") == []
+
+
+def test_a_finished_pull_records_the_count_as_it_finished_and_a_lost_last_ask_leaves_it_unknown(monkeypatch):
+    monkeypatch.setattr(C, "PAGE", 4)
+    db, landed = FakeDB(), []
+    svc = FakeService(10)
+    out = puller(db, svc, landed).pull("owners")
+    assert out["finished"] and out["stated_end"] == 10 and "resultType=hits" in svc.asked[-1]
+    assert next(iter(db.pulls.values()))["stated_end"] == 10
+
+    db2, svc2 = FakeDB(), FakeService(10)
+    real = svc2.__call__
+
+    def lost_last(url, timeout=300, headers=None, pacer=None):
+        if "resultType=hits" in url and svc2.asked:
+            svc2.asked.append(url)
+            return Fetched(502, b"bad gateway")
+        return real(url, timeout, headers, pacer)
+    out = puller(db2, lost_last, []).pull("owners")
+    assert out["finished"] and out["stated_end"] is None and "stated_end" not in next(iter(db2.pulls.values()))
+    assert "ADD COLUMN IF NOT EXISTS stated_end" in C.capture_sql()
+
+
+def test_a_staging_is_unlogged_and_the_lane_s_own_tables_are_not():
+    from registers.linz import load as L
+    staged = L.tables_sql("staging_linz_load") + L.tables_sql("staging_linz_load", "geometry")
+    assert "CREATE TABLE" not in staged.replace("CREATE UNLOGGED TABLE", "")
+    assert staged.count("CREATE UNLOGGED TABLE") == 10
+    own = L.tables_sql("linz") + L.tables_sql("linz", "geometry")
+    assert "UNLOGGED" not in own and own.count("CREATE TABLE") == 10
+    assert L.whole_sql("s_private.parcels", unlogged=True).startswith("CREATE UNLOGGED TABLE s_private.parcels")
+    assert "UNLOGGED" not in L.whole_sql("linz_private.parcels", if_not_exists=True)
+    with pytest.raises(ValueError):
+        L.build(None, "linz")
+
+
+def test_only_a_source_with_a_new_pull_is_staged_and_the_spine_goes_together():
+    from registers.linz import load as L
+    newest = {"titles": "t2", "owners": "o1", "place_names": "n1", "property_titles": "pt2", "property_addresses": "pa1",
+              "addresses": "a1", "parcels": "p1", "lol_title_memorial_text": "m2"}
+    published = {"titles": "t1", "owners": "o1", "place_names": "n1", "property_titles": "pt1", "property_addresses": "pa1",
+                 "addresses": "a1", "parcels": "p1", "lol_title_memorial_text": "m1"}
+    assert L.staging_plan(newest, published) == {"titles", "property_titles", "property_addresses", "addresses",
+                                                 "lol_title_memorial_text"}
+    assert L.staging_plan(newest, newest) == set(), "a night with no new pull stages nothing"
+    assert L.staging_plan(newest, newest, full=True) == set(newest)
+    assert L.staging_plan({"addresses": "a2", "parcels": "p1"}, {"parcels": "p1"}) == {"addresses"}, \
+        "the spine is staged together only when all three have a pull"
+    assert "lol_title_memorial_text" not in L.GEOMETRY_SOURCES and {"titles", "parcels"} <= L.GEOMETRY_SOURCES
+
+
+def test_a_private_row_is_compared_on_its_reading_not_on_where_it_was_read_from():
+    from registers.linz import load as L
+    delete, insert = L.apply_sql("s_private.parcels", "linz_private.parcels", list(L.WHOLE_COLUMNS) + ["loaded_at"],
+                                 ("key",))
+    digest = delete.split("md5(ROW(")[1].split(")")[0]
+    for c in ("s.fid", "s.props", "s.geom", "s.profile_version"):
+        assert c in digest
+    for c in ("document", "page", "place", "loaded_at"):
+        assert f"s.{c}" not in digest.replace("s.profile", "")
+    assert delete.startswith("DELETE FROM linz_private.parcels d WHERE NOT EXISTS")
+    assert insert.startswith("INSERT INTO linz_private.parcels (key, fid") and "s.key = d.key" in insert
+    d2, _ = L.apply_sql("s_private.title_addresses", "linz_private.title_addresses",
+                        ["title_no", "address_id", "full_address", "address_document"], L.ROW_KEYS["title_addresses"])
+    assert "s.title_no = d.title_no AND s.address_id = d.address_id" in d2 and "address_document" not in d2
+
+
+def test_publishing_a_private_table_applies_only_its_differences_and_moves_a_new_one_in_logged(monkeypatch):
+    """On the sample database, in scratch schemas rolled back: a private table published with rows takes only what
+    changed (a row gone, one changed, one new; a row whose only change is its page is not rewritten and keeps its
+    citation); one published empty is made logged and moved in."""
+    import support.db as db
+    from registers.linz import load as L
+    if not os.path.exists(os.path.join(db.CRED_DIR, "v4.env")):
+        pytest.skip("no credential file on this box")
+    pub, stage = "scratch_linz_r1_pub", "scratch_linz_r1"
+    monkeypatch.setattr(L, "PRIVATE", pub)
+    with db.connect(db.OWNER_KEY, "querynz_v4_sample") as conn:
+        try:
+            for s in (pub, stage, f"{stage}_private"):
+                conn.execute(f"CREATE SCHEMA {s}")
+            conn.execute(L.whole_sql(f"{pub}.parcels"))
+            conn.execute(L.whole_sql(f"{stage}_private.parcels", unlogged=True))
+            row = "INSERT INTO {} (key, fid, props, document, place) VALUES (%s, %s, %s, %s, %s)"
+            for k, props, doc in (("1", '{"a": 1}', "d1"), ("2", '{"a": 2}', "d1"), ("3", '{"a": 3}', "d1")):
+                conn.execute(row.format(f"{pub}.parcels"), (f"linz/parcels/{k}", k, props, doc, f"row {k}"))
+            for k, props, doc in (("1", '{"a": 1}', "d2"), ("2", '{"a": 22}', "d2"), ("4", '{"a": 4}', "d2")):
+                conn.execute(row.format(f"{stage}_private.parcels"), (f"linz/parcels/{k}", k, props, doc, f"row {k}"))
+            ctid_1 = conn.execute(f"SELECT ctid FROM {pub}.parcels WHERE fid = '1'").fetchone()[0]
+            assert L.publish_private(conn, stage, "parcels") == "parcels 2 out, 2 in"
+            got = conn.execute(f"SELECT fid, props->>'a', document FROM {pub}.parcels ORDER BY fid").fetchall()
+            assert got == [("1", "1", "d1"), ("2", "22", "d2"), ("4", "4", "d2")], "an unchanged row keeps its citation"
+            assert conn.execute(f"SELECT ctid FROM {pub}.parcels WHERE fid = '1'").fetchone()[0] == ctid_1, "not rewritten"
+            assert conn.execute(f"SELECT to_regclass('{stage}_private.parcels')").fetchone()[0] is None
+            # published empty: moved in whole, and logged
+            conn.execute(L.whole_sql(f"{pub}.lol_node"))
+            conn.execute(L.whole_sql(f"{stage}_private.lol_node", unlogged=True))
+            conn.execute(row.format(f"{stage}_private.lol_node"), ("linz/lol_node/1", "1", "{}", "d", "row 1"))
+            assert L.publish_private(conn, stage, "lol_node") == "lol_node moved in whole"
+            assert conn.execute(f"SELECT relpersistence FROM pg_class WHERE oid = '{pub}.lol_node'::regclass"
+                                ).fetchone()[0] == "p"
+            assert conn.execute(f"SELECT count(*) FROM {pub}.lol_node").fetchone()[0] == 1
+        finally:
+            conn.rollback()
