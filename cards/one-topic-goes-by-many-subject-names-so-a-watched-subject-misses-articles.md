@@ -36,3 +36,5 @@ Research owed before anything is built:
    told before it runs (his standing rule, 5 December 2026).
 
 Nothing built. The board's subject matching stays as it is until Arthur rules on the options.
+
+6 December 2026: research done (Arthur: "please do some deep research into subject analysis for cases like this"). Report: /home/user/querynzv4-work/reports/News subject tagging methods.md; notes beside it in research_notes/. Measured: 634,571 specific names, 79% once; simple folding merges 9.4%; tag recall on headline/opening samples 34% (mussel farming), 40% (salmon farming), 54% (Fisheries Act); the live subjects prompt is s1; 36,895 reader 4/5 articles carry no specific subject; the three board matchers disagree. Recommended: a reviewed subject register (names, parents, children) with raw tags mapped onto it, and each watch also a local hybrid search with a scoring model; staged, stages 1-4 no reading task. Waits on Arthur.
