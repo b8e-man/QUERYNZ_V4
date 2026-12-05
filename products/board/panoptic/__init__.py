@@ -760,25 +760,58 @@ def watch_registers() -> list:
     return [(r, label) for r, label in cat.REGISTERS if r in has]
 
 
+def is_removed(v, r: dict) -> bool:
+    """A company no longer on the register (ruling 93: its status, folded, in catalogue.REMOVED_STATUS); a row of a
+    view with no status column never is."""
+    from products.board import catalogue as cat
+    col = cat.REMOVED_OF.get(v.name)
+    return bool(col) and (r.get(col) or "").strip().lower() in cat.REMOVED_STATUS
+
+
 def watch_found(conn, term: str, register: str = "") -> dict:
-    """The search of the Dossier and of a watchlist, in two parts so nothing is out of sight (Arthur, 6 December 2026:
-    "I want to make sure I am not missing anything"): `whole`, the names holding the term as whole words, closest
-    first, and `whole_rows`, how many rows match so in all; `part`, the names holding it only as the beginnings of
-    words (rank in RANKIN), and `part_rows`. At most WATCH_FOUND each; `failed` when the search could not run.
-    `register`, when given, searches that register's views only."""
+    """The search of the Dossier and of a watchlist, in parts so nothing is out of sight (Arthur, 6 December 2026:
+    "I want to make sure I am not missing anything"; "divide the results between current and removed companies"):
+    `whole`, the names holding the term as whole words, closest first, a removed company never, and `whole_rows`, how
+    many rows match so in all, the removed companies not counted; `whole_removed` and `whole_removed_rows`, the
+    removed companies that match so; `part`, `part_rows`, `part_removed`, `part_removed_rows` the same for the names
+    holding it only as the beginnings of words (rank in RANKIN). At most WATCH_FOUND a list; `failed` when the search
+    could not run. `register`, when given, searches that register's views only."""
     from products.board import catalogue as cat
     from products.board import search
     views = [v for v in cat.VIEWS if v.kind in ("person", "organisation") and v.searched
              and (not register or v.register == register)]
+    statused = [v for v in views if v.name in cat.REMOVED_OF]
+    empty = {"whole": [], "whole_rows": 0, "whole_removed": [], "whole_removed_rows": 0,
+             "part": [], "part_rows": 0, "part_removed": [], "part_removed_rows": 0}
     try:
         asked = _search_term(term)
-        whole, n_whole = _hits(search.search(conn, asked, limit=WATCH_SCAN, views=views, whole=True))
-        part, n_any = _hits(search.search(conn, asked, limit=WATCH_SCAN, views=views))
+
+        def run(whole: bool) -> tuple:
+            """(rows of every view, rows in all, removed rows in all): the views with a status asked a second time
+            for their current rows alone, so a page of removed companies cannot crowd the current ones out."""
+            rows, n = _hits(search.search(conn, asked, limit=WATCH_SCAN, views=views, whole=whole))
+            gone = 0
+            if statused:
+                got = search.search(conn, asked, limit=WATCH_SCAN, views=statused, whole=whole, removed=False)
+                cur, _ = _hits(got)
+                have = {(v.name, r.get("key")) for v, r in rows}
+                rows += [(v, r) for v, r in cur if (v.name, r.get("key")) not in have]
+                gone = sum(int(x) for x in (got.get("hidden") or {}).values())
+            return rows, n, gone
+        whole, n_whole, gone_whole = run(True)
+        part, n_any, gone_any = run(False)
     except Exception:                           # a failed search is an empty one, said by the page
-        return {"whole": [], "whole_rows": 0, "part": [], "part_rows": 0, "failed": True}
-    return {"whole": _ranked(whole, term, lambda c: c < 3)[:WATCH_FOUND], "whole_rows": n_whole,
-            "part": _ranked(part, term, lambda c: c == 3)[:WATCH_FOUND], "part_rows": max(0, n_any - n_whole),
-            "failed": False}
+        return {**empty, "failed": True}
+    here = lambda vr: not is_removed(*vr)       # noqa: E731
+    gone = lambda vr: is_removed(*vr)           # noqa: E731
+    return {"whole": _ranked([x for x in whole if here(x)], term, lambda c: c < 3)[:WATCH_FOUND],
+            "whole_rows": max(0, n_whole - gone_whole),
+            "whole_removed": _ranked([x for x in whole if gone(x)], term, lambda c: c < 3)[:WATCH_FOUND],
+            "whole_removed_rows": gone_whole,
+            "part": _ranked([x for x in part if here(x)], term, lambda c: c == 3)[:WATCH_FOUND],
+            "part_rows": max(0, (n_any - gone_any) - (n_whole - gone_whole)),
+            "part_removed": _ranked([x for x in part if gone(x)], term, lambda c: c == 3)[:WATCH_FOUND],
+            "part_removed_rows": max(0, gone_any - gone_whole), "failed": False}
 
 
 def watch_search(conn, term: str) -> list:

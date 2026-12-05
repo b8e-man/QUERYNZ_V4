@@ -55,28 +55,40 @@ def search_form(term: str = "", register: str = "", choices=()) -> str:
 
 def results(found, term: str, register: str = "") -> str:
     """The search's names: those holding the term as whole words, then those holding it only as the beginnings of
-    words, each part saying how many rows match in all and where to see every one (the board's own search)."""
+    words; in each, the current names, then the removed companies apart (Arthur, 6 December 2026: "divide the
+    results between current and removed companies"); each list saying how many rows match in all, and a link to
+    every row on the board's own search."""
     if isinstance(found, list):                 # a plain list (the watchlist's finder shape)
         found = {"whole": found, "whole_rows": len(found), "part": [], "part_rows": 0}
     if found.get("failed"):
         return f'<p class="po-why">the search could not run for {esc(term)}</p>'
-    if not found["whole"] and not found["part"]:
+    lists = ("whole", "whole_removed", "part", "part_removed")
+    if not any(found.get(k) for k in lists):
         return f'<p class="po-why">nothing found for {esc(term)}</p>'
     every = "/?" + urllib.parse.urlencode({"q": term, **({"r": register} if register else {})})
 
-    def part(head: str, lines: list, rows: int, more: str) -> str:
-        if not lines:
-            return f'<h4 class="dz-head">{esc(head)}: none</h4>'
-        shown = (f"the {len(lines)} closest names of {rows:,} matching rows" if rows > len(lines)
-                 else f"{len(lines)} {'name' if len(lines) == 1 else 'names'}")
-        return (f'<h4 class="dz-head">{esc(head)}: {esc(shown)}</h4><ul class="dz-found">' + "".join(
+    def lines(xs: list) -> str:
+        return '<ul class="dz-found">' + "".join(
             f'<li><a href="{esc(href(ref))}">{esc(label)}</a> <span class="dz-what">{esc(what)}</span></li>'
-            for ref, label, what in lines) + "</ul>"
-            + (f'<p class="dz-more">{esc(more)}</p>' if rows > len(lines) else ""))
-    return (part(f"\u201c{term}\u201d as a whole word", found["whole"], found["whole_rows"],
-                 "a longer name narrows these")
-            + part(f"words beginning \u201c{term}\u201d", found["part"], found["part_rows"],
-                   "a longer name narrows these")
+            for ref, label, what in xs) + "</ul>"
+
+    def said(xs: list, rows: int) -> str:
+        return (f"the {len(xs)} closest names of {rows:,} matching rows" if rows > len(xs)
+                else f"{len(xs)} {'name' if len(xs) == 1 else 'names'}")
+
+    def part(head: str, key: str) -> str:
+        xs, rows = found.get(key) or [], found.get(f"{key}_rows", 0)
+        gone, gone_rows = found.get(f"{key}_removed") or [], found.get(f"{key}_removed_rows", 0)
+        out = (f'<h4 class="dz-head">{esc(head)}: {esc(said(xs, rows))}</h4>{lines(xs)}' if xs
+               else f'<h4 class="dz-head">{esc(head)}: none current</h4>' if gone else
+               f'<h4 class="dz-head">{esc(head)}: none</h4>')
+        if gone:
+            out += (f'<h5 class="dz-head dz-gone">removed companies: {esc(said(gone, gone_rows))}</h5>'
+                    f'<div class="dz-removed">{lines(gone)}</div>')
+        return out
+    return (part(f"\u201c{term}\u201d as a whole word", "whole")
+            + part(f"words beginning \u201c{term}\u201d", "part")
+            + '<p class="dz-more">a longer name narrows these</p>'
             + f'<p class="dz-more"><a href="{esc(every)}">every matching row, register by register, on the board\'s '
               f'search</a></p>')
 

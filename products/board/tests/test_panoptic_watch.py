@@ -217,8 +217,8 @@ def test_the_search_puts_the_closest_name_first_and_a_short_name_before_a_longer
     companies = next(v for v in cat.VIEWS if v.name == "companies")
     rows = [{"key": k, "name": n} for k, n in (("k1", "ACME PORTS CAPTIVE HOLDINGS LIMITED"), ("k2", "ACMEVILLE LIMITED"),
                                                ("k3", "ACME PORTS LIMITED"), ("k4", "THE ACME PORTS TRUST LIMITED"))]
-    monkeypatch.setattr(search, "search", lambda conn, term, limit=5, views=None, whole=False:
-                        {"companies": [(companies, len(rows), rows)], "held": set()})
+    monkeypatch.setattr(search, "search", lambda conn, term, limit=5, views=None, whole=False, removed=True:
+                        {"companies": [(companies, len(rows), rows)], "held": set(), "hidden": {}})
     monkeypatch.setattr(panes, "title_of", lambda v, r: r["name"])
     monkeypatch.setattr(panes, "is_suppressed", lambda v, r: False)
     got = [label for _, label, _ in P.watch_search(None, "acme ports")]
@@ -246,3 +246,28 @@ def test_a_possessive_is_searched_with_and_without_its_apostrophe():
     assert P.possessive_forms("bus") == ["bus"], "three letters or fewer are left alone"
     assert P._search_term("acmes group") == "acmes|acme's group"
     assert P._closeness("ACME'S GROUP LIMITED", "acme's group") == 0
+
+
+def test_removed_companies_are_listed_apart_and_counted_apart(monkeypatch):
+    from products.board import catalogue as cat, panes, search
+    from products.board import panoptic as P
+    companies = next(v for v in cat.VIEWS if v.name == "companies")
+    rows = [{"key": "k1", "name": "ACME FISHING LIMITED", "status": "Registered"},
+            {"key": "k2", "name": "ACME FISHING (OLD) LIMITED", "status": "Removed"},
+            {"key": "k3", "name": "ACME LIMITED", "status": " removed "}]
+
+    def fake(conn, term, limit=5, views=None, whole=False, removed=True):
+        if not removed:                          # the current rows alone, the removed ones counted as hidden
+            cur = [r for r in rows if r["status"] == "Registered"]
+            return {"companies": [(companies, len(cur), cur)], "held": set(), "hidden": {"companies": 2}}
+        return {"companies": [(companies, len(rows), rows)], "held": set(), "hidden": {}}
+    monkeypatch.setattr(search, "search", fake)
+    monkeypatch.setattr(panes, "title_of", lambda v, r: r["name"])
+    monkeypatch.setattr(panes, "is_suppressed", lambda v, r: False)
+    f = P.watch_found(None, "acme")
+    assert [x[1] for x in f["whole"]] == ["ACME FISHING LIMITED"] and f["whole_rows"] == 1
+    assert [x[1] for x in f["whole_removed"]] == ["ACME LIMITED", "ACME FISHING (OLD) LIMITED"]
+    assert f["whole_removed_rows"] == 2
+    from products.board.panoptic import dossier as D
+    h = D.results(f, "acme")
+    assert h.index("ACME FISHING LIMITED") < h.index("removed companies: 2 names") < h.index("ACME LIMITED")

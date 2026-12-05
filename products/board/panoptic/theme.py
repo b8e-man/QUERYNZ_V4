@@ -272,6 +272,8 @@ body.ask-open .paper.civic .pp-ask{right:27.2rem}
 .paper.civic .dz-found li{padding:.4rem 0;border-bottom:1px solid var(--line);font-size:15px}
 .paper.civic .dz-found a{color:var(--ink);font-weight:500}
 .paper.civic .dz-head{font-size:13px;font-weight:600;color:var(--mute);margin:1rem 0 .2rem}
+.paper.civic .dz-gone{margin:.4rem 0 0;font-size:12.5px}
+.paper.civic .dz-removed .dz-found{opacity:.72}
 .paper.civic .dz-more{font-size:13px;color:var(--mute);margin:.2rem 0 .8rem}
 .paper.civic .dz-what{color:var(--mute);font-size:12px;margin-left:.4rem}
 .paper.civic .dz-tones{margin:.6rem 0 1rem}
