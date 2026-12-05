@@ -512,6 +512,8 @@ def inspection(conn, x, board: str, open_href: Callable = None, back: str = "") 
     to = linker(conn)
 
     def opens(ln) -> str:
+        if open_href is not None and ln.ref.partition(":")[0] in OWN_REFS:
+            return open_href(ln.ref)            # a domain's own row (a diary party whole): opens in this inspector
         c = centre_of(conn, ln.ref) if open_href is not None else ""
         return open_href(c) if c and ":" in c and not c.startswith("entity:") else to(Name(ln.text, "", ln.ref))
     links = " · ".join([f'<a href="{esc(h)}" target="_blank" rel="noopener noreferrer">{esc(t)}</a>' for t, h in x.links
