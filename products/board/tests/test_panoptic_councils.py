@@ -87,6 +87,8 @@ class Fake:
                 rows = [m for m in rows if m["minutes_held"] == "landed"]
             if "and minutes_held is distinct from 'landed'" in sql:
                 rows = [m for m in rows if m["minutes_held"] != "landed"]
+            if "'copied_from', 'infocouncil') = %s" in sql:
+                rows = [m for m in rows if (m.get("copied_from") or "infocouncil") == params[-2]]
             return Cur(rows, cols_of(sql))
         if "from pub.council_meeting_documents" in sql:
             return Cur([d for d in DOCUMENTS if d["meeting_key"] in params[0]], cols_of(sql))
@@ -129,7 +131,7 @@ def run(f=None, since=SINCE, until=UNTIL, limit=domain.LIMIT, conn=None):
 
 def test_contract():
     assert isinstance(C.DOMAIN, domain.Domain) and C.DOMAIN.key == "councils"
-    assert {x.key for x in C.DOMAIN.filters} == {"council", "paper", "kind"}
+    assert {x.key for x in C.DOMAIN.filters} == {"council", "paper", "kind", "source"}
     assert "meeting_date" in C.DOMAIN.date_column and "25 November 2026" in C.DOMAIN.limits
 
 
@@ -213,3 +215,28 @@ def test_a_meeting_with_minutes_is_never_also_an_agenda():
     m1 = got["council_minutes:m1"]
     assert m1.section == "Minutes" and m1.source_label == "minutes PDF"
     assert sum(1 for s in run() if s.key == "council_minutes:m1") == 1
+
+
+PROVIDED = dict(key="provider/fen-regional-council/2026-11-24/rivers-committee", council="Fen Regional Council",
+                body="Rivers Committee", meeting_date=dt.date(2026, 11, 24), kind="meeting", minutes_held="landed",
+                minutes_sha256="7" * 64, minutes_url="https://fen.example/rc.pdf", listing_url=None, document="8" * 64,
+                copied_from="provider")
+
+
+def test_a_council_only_the_provider_s_copy_names_is_shown_its_source_said(monkeypatch):
+    import sys
+    monkeypatch.setattr(sys.modules[__name__], "MEETINGS", MEETINGS + [PROVIDED])
+    got = {s.key: s for s in run()}
+    s = got[f"council_minutes:{PROVIDED['key']}"]
+    assert s.section == "Minutes" and s.blurb == "Minutes held (the provider's copy); not yet read."
+    assert s.source == "/doc/" + "7" * 64 and s.source_label == "minutes PDF (the provider's copy)"
+    assert ("source", "provider") in s.tags and ("council", "Fen Regional Council") in s.tags
+    only = run({"source": "provider"})
+    assert [x.key for x in only] == [s.key], "the Copied from filter keeps the provider's meetings"
+    assert s.key not in {x.key for x in run({"source": "infocouncil"})}, "a meeting with no column counts as the listing's"
+    assert ("Fen Regional Council", "Fen Regional Council") in C.councils_choice(Fake())
+
+
+def test_the_limits_line_no_longer_says_twenty_one_councils_are_all_there_is():
+    assert "all 78" in C.LIMITS and "not read" in C.LIMITS
+    assert [f.key for f in C.DOMAIN.filters][-1] == "source"
