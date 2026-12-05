@@ -81,12 +81,14 @@ def test_a_macron_and_case_do_not_split_a_meeting():
     assert P.fold("Council Meeting") == P.fold("council") and P.fold("Hawke's Bay") == P.fold("Hawkes Bay")
 
 
-def test_the_corpus_is_pulled_and_its_landing_queues_the_lane_s_load():
+def test_the_corpus_is_held_out_of_the_pull_until_arthur_rules_on_storage():
+    """Held by the integrator 6 December 2026: the backfill (1.3-2.2 TB) is about all of /mnt/hdd2's free space.
+    When Arthur rules, the corpus goes back into the command and then_needs and this test flips."""
     import tomllib, os
     jobs = tomllib.load(open(os.path.join(os.path.dirname(load.HERE), "..", "support", "scheduler", "jobs.toml"), "rb"))
     pull = jobs["jobs"]["qv4-mcp-pull"]
-    assert P.CORPUS in [pull["command"][i + 1] for i, x in enumerate(pull["command"]) if x == "--corpus"]
-    assert P.CORPUS in pull["then_needs"]["qv4-council-minutes-load"]
+    assert P.CORPUS not in [pull["command"][i + 1] for i, x in enumerate(pull["command"]) if x == "--corpus"]
+    assert P.CORPUS not in pull["then_needs"]["qv4-council-minutes-load"]
 
 
 def test_the_load_joins_the_provider_s_copy_and_the_reading_reconciles():
