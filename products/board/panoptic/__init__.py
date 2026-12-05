@@ -698,17 +698,41 @@ def _closeness(label: str, want: str) -> int:
     return 3 if re.search(rf"\b{re.escape(want)}", name) else 4      # 4: the row matched on another column, not its name
 
 
+def possessive_forms(term: str) -> list:
+    """The term as typed, and with each word's possessive written the other way: TALLEY'S is filed with the
+    apostrophe, a search types talleys (Arthur, 6 December 2026: "when i search talleys i dont get the result");
+    talley's finds TALLEYS too. Words of three letters or fewer are left alone (bus, gas)."""
+    def other(w: str) -> str:
+        bare = w.replace("\u2019", "'")
+        if bare.lower().endswith("'s"):
+            return bare[:-2] + "s"
+        if len(bare) > 3 and bare.lower().endswith("s") and "'" not in bare:
+            return bare[:-1] + "'s"
+        return w
+    words = term.split()
+    alt = " ".join(other(w) for w in words)
+    return [term] if alt == term else [term, alt]
+
+
+def _search_term(term: str) -> str:
+    """The term for the board's search, each word with its other possessive form as an alternative ("a|b")."""
+    forms = [f.split() for f in possessive_forms(term)]
+    if len(forms) == 1:
+        return term
+    return " ".join(a if a == b else f"{a}|{b}" for a, b in zip(*forms))
+
+
 def _ranked(hits: list, term: str, keep) -> list:
     """[(ref, label, what)]: the closest name first; then a register's own record (a company, a member, a charity)
     before the rows that name one (a shareholder); among those alike the shorter name (RANK GROUP LIMITED before RANK
     GROUP CAPTIVE ...); one line a name a view (DB Breweries as shareholder x5; Hipkins a candidate in three
     elections); a suppressed row never (its name is not shown, so it is not offered). `keep(closeness)` chooses."""
     from products.board import panes, search
-    want = " ".join(search.words_of(term)).lower()
+    wants = [" ".join(search.words_of(f)).lower() for f in possessive_forms(term)]
     rows = []
     for i, (v, r) in enumerate(hits):
         t = panes.title_of(v, r)
-        c = _closeness(t, want)
+        c = min(_closeness(t, w) for w in wants)
         if keep(c):
             rows.append((c, 0 if v.name in WATCH_FIRST else 1, WATCH_FIRST.index(v.name) if v.name in WATCH_FIRST else 0,
                          len(search.words_of(t.split(" · ")[0])), i, v, r, t))
@@ -744,8 +768,9 @@ def watch_found(conn, term: str, register: str = "") -> dict:
     views = [v for v in cat.VIEWS if v.kind in ("person", "organisation") and v.searched
              and (not register or v.register == register)]
     try:
-        whole, n_whole = _hits(search.search(conn, term, limit=WATCH_SCAN, views=views, whole=True))
-        part, n_any = _hits(search.search(conn, term, limit=WATCH_SCAN, views=views))
+        asked = _search_term(term)
+        whole, n_whole = _hits(search.search(conn, asked, limit=WATCH_SCAN, views=views, whole=True))
+        part, n_any = _hits(search.search(conn, asked, limit=WATCH_SCAN, views=views))
     except Exception:                           # a failed search is an empty one, said by the page
         return {"whole": [], "whole_rows": 0, "part": [], "part_rows": 0, "failed": True}
     return {"whole": _ranked(whole, term, lambda c: c < 3)[:WATCH_FOUND], "whole_rows": n_whole,

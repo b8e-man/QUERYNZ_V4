@@ -237,3 +237,12 @@ def test_the_dossier_says_both_parts_of_a_search_and_how_many_rows_match(monkeyp
     h = D.results(found, "acme")
     assert "the 1 closest names of 40 matching rows" in h and "words beginning \u201cacme\u201d: none" in h
     assert 'href="/?q=acme"' in h
+
+
+def test_a_possessive_is_searched_with_and_without_its_apostrophe():
+    from products.board import panoptic as P
+    assert P.possessive_forms("acmes") == ["acmes", "acme's"]
+    assert P.possessive_forms("Acme’s Fisheries") == ["Acme’s Fisheries", "Acmes Fisheries"]
+    assert P.possessive_forms("bus") == ["bus"], "three letters or fewer are left alone"
+    assert P._search_term("acmes group") == "acmes|acme's group"
+    assert P._closeness("ACME'S GROUP LIMITED", "acme's group") == 0
