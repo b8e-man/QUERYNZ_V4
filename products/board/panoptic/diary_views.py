@@ -27,6 +27,7 @@ import html as _html
 
 from products.board import db
 from products.board.panoptic.domain import Domain, Filter, Inspection, Line, Name, Story
+from products.board.panoptic import members
 
 WEEKS = 13
 ROUND_DAYS, ROUND_MINISTERS = 14, 3
@@ -237,9 +238,13 @@ def grid(conn, since, until, f: dict, open_href) -> str:
     top = max((c["outside"] for m in by.values() for c in m.values()), default=1) or 1
     head = "".join(f'<th title="week of {d:%-d %B %Y}">{d:%-d %b}</th>' for d in weeks)
     body = []
+    said = members.by_name(conn, list(by), until)
     for m in order:
-        what = held.get(m) or []
-        row = [f'<th class="dg-who">{esc(bare(m))}' + (f'<span class="dg-port">{esc(", ".join(what))}</span>' if what else "")
+        # the minister as Panoptic names a politician (members.py: name · ministry · electorate, on the window's last
+        # day); a minister the roll cannot place keeps the portfolios their entries name
+        name, _, rest = (said.get(m) or "").partition(members.SEP)
+        what = rest or ", ".join(held.get(m) or [])
+        row = [f'<th class="dg-who">{esc(name or bare(m))}' + (f'<span class="dg-port">{esc(what)}</span>' if what else "")
                + "</th>"]
         last = released.get(m)
         for d in weeks:
@@ -264,7 +269,9 @@ def grid(conn, since, until, f: dict, open_href) -> str:
            ".dg-sum{font-weight:600}.dg-port{display:block;font-weight:400;font-size:11px;color:#9a948a;white-space:normal;"
            "max-width:22rem}</style>")
     key = ('<p class="pp-filter">Each cell: the minister\'s meetings that week with a named outside party (media left '
-           'out); darker is more. Beside each minister, the portfolios their entries in this window name, most first. "·" is a week after the minister\'s newest released diary. A cell opens that week '
+           'out); darker is more. Beside each minister, their offices on the window\'s last day (Parliament\'s written-questions register, '
+           'busiest first) and their electorate or "list"; a minister the roll cannot place shows the portfolios their '
+           'entries name, most first. "·" is a week after the minister\'s newest released diary. A cell opens that week '
            'of the diary.</p>')
     return (css + key + '<div class="dg-wrap"><table class="dg"><thead><tr><th></th>' + head + "<th>total</th></tr></thead>"
             "<tbody>" + "".join(body) + "</tbody></table></div>")
