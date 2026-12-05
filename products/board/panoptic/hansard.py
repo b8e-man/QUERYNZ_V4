@@ -134,6 +134,41 @@ def _seats(conn, refs: list) -> dict:
     return out
 
 
+HONOURS = {"rt", "hon", "right", "honourable", "dr", "sir", "dame", "mr", "mrs", "ms", "miss"}
+
+
+def _surname_first(name: str) -> tuple:
+    """("bishop", "chris") from the roster's "Bishop, Hon Chris" or the register's "BISHOP, Chris"."""
+    surname, _, rest = (name or "").partition(",")
+    given = [w for w in re.sub(r"[.’']", "", rest).lower().split() if w not in HONOURS]
+    return " ".join(surname.lower().split()), (given[0] if given else "")
+
+
+def seats_on_day(conn, roster_names: list, day) -> dict:
+    """{roster name: pub.members key} for the members who sat on `day` (Arthur, 5 December 2026: "why are these names
+    not linked"): the split's roster name ("Jones, Hon Shane") is the seat whose surname and first given name agree
+    ("JONES, Shane Geoffrey") and whose term holds the day (from_on to ended_on), the latest such seat; one seat only,
+    never a guess between two. The register holds the 2020 and 2023 Parliaments: an earlier day links nobody. The
+    links lane's member-on-the-day links join the old copy's turns, whose keys the split's do not share."""
+    names = sorted(set(n for n in roster_names if n))
+    if not names or day is None:
+        return {}
+    rows = db.rows(conn, "select key, name, from_on, ended_on from pub.members where from_on <= %s "
+                         "and (ended_on is null or ended_on >= %s)", (day, day))
+    by: dict = {}
+    for m in rows:
+        by.setdefault(_surname_first(m["name"]), []).append(m)
+    out = {}
+    for n in names:
+        got = by.get(_surname_first(n), [])
+        if got:
+            latest = max(m["from_on"] for m in got)
+            best = [m for m in got if m["from_on"] == latest]
+            if len(best) == 1:
+                out[n] = best[0]["key"]
+    return out
+
+
 def _members(conn, keys) -> dict:
     keys = sorted(set(k for k in keys if k))
     if not keys:
@@ -449,14 +484,14 @@ def inspect(conn, ref: str):
     turns = db.rows(conn, "select key, ordinal, member_name, label_as_read, role_text from pub.hansard_day_turns "
                           "where sitting_on = %s and section_index = %s order by ordinal",
                     (r["sitting_on"], r["section_index"]))
-    seats = _seats(conn, [f"hansard:{t['key']}" for t in turns])
+    seats = seats_on_day(conn, [t["member_name"] for t in turns if t["member_name"]], r["sitting_on"])
     who_spoke: dict = {}                            # each speaker once, in the order of their first turn
     for t in turns:
         who = speaker_name(t["member_name"]) if t["member_name"] else (t["label_as_read"] or "")
         x = who_spoke.setdefault(who, {"n": 0, "role": "", "seat": "", "printed": not t["member_name"]})
         x["n"] += 1
         x["role"] = x["role"] or (t["role_text"] or "")
-        x["seat"] = x["seat"] or seats.get(f"hansard:{t['key']}", "")
+        x["seat"] = x["seat"] or seats.get(t["member_name"] or "", "")
     speakers = tuple(Line(who, " · ".join(y for y in (x["role"], f"{x['n']} turn{'s' if x['n'] != 1 else ''}",
                                                       "as printed" if x["printed"] else "") if y),
                           ref=f"house:{x['seat']}" if x["seat"] else "") for who, x in who_spoke.items())

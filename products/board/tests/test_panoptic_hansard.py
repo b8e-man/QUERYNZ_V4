@@ -236,3 +236,25 @@ def test_a_section_opens_its_own_inspector():
 def test_the_text_is_cut_into_paragraphs():
     assert P._paragraphs(["  Hon ANN ALPHA (Party): Mr  Speaker,", "  I move.", "", "", "BOB BETA: No."]) == \
         ["Hon ANN ALPHA (Party): Mr Speaker, I move.", "BOB BETA: No."]
+
+
+class SeatConn:
+    """pub.members for seats_on_day: two terms of one member, a namesake with another first name, one who left."""
+    ROWS = [dict(key="ge-2020/seat/list/x/jones-sam", name="JONES, Sam Geoffrey", from_on=dt.date(2020, 10, 17), ended_on=None),
+            dict(key="ge-2023/seat/list/x/jones-sam", name="JONES, Sam Geoffrey", from_on=dt.date(2023, 10, 14), ended_on=None),
+            dict(key="ge-2023/seat/hilltop", name="JONES, Kim", from_on=dt.date(2023, 10, 14), ended_on=None),
+            dict(key="ge-2023/seat/gone", name="GONE, Al", from_on=dt.date(2023, 10, 14), ended_on=dt.date(2024, 1, 1))]
+
+    def execute(self, sql, params=()):
+        assert "from pub.members" in sql
+        day = params[0]
+        rows = [r for r in self.ROWS if r["from_on"] <= day and (r["ended_on"] is None or r["ended_on"] >= day)]
+        cols = ["key", "name", "from_on", "ended_on"]
+        return Cur(rows, cols)
+
+
+def test_a_speaker_is_the_seat_held_that_day_by_surname_and_first_name():
+    got = P.seats_on_day(SeatConn(), ["Jones, Hon Sam", "Jones, Kim", "Gone, Al", "Nobody, Dr Lee"], dt.date(2026, 9, 22))
+    assert got == {"Jones, Hon Sam": "ge-2023/seat/list/x/jones-sam", "Jones, Kim": "ge-2023/seat/hilltop"}
+    assert P.seats_on_day(SeatConn(), ["Jones, Hon Sam"], dt.date(2021, 5, 1)) == {"Jones, Hon Sam": "ge-2020/seat/list/x/jones-sam"}
+    assert P.seats_on_day(SeatConn(), ["Jones, Hon Sam"], dt.date(2019, 5, 1)) == {}, "before the register's Parliaments"
