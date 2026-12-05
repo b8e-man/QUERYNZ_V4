@@ -271,3 +271,25 @@ def test_removed_companies_are_listed_apart_and_counted_apart(monkeypatch):
     from products.board.panoptic import dossier as D
     h = D.results(f, "acme")
     assert h.index("ACME FISHING LIMITED") < h.index("removed companies: 2 names") < h.index("ACME LIMITED")
+
+
+def test_a_watched_subject_gets_the_tone_of_its_coverage_said_as_such(monkeypatch):
+    import datetime as dt
+    from products.board import db
+    from products.board.panoptic import tones
+    asked = []
+
+    def rows(conn, sql, params=()):
+        asked.append(params)
+        assert "pub.news_subjects" in sql and "kind = 'sentiment'" in sql
+        return [{"articles": 5, "tone": "negative", "n": 3}, {"articles": 5, "tone": "positive", "n": 1}]
+    monkeypatch.setattr(db, "rows", rows)
+    c = tones.subject_counted(None, "Deep Sea Fishing", dt.date(2026, 11, 1), dt.date(2026, 12, 1))
+    assert c == {"tones": {"negative": 3, "positive": 1}, "articles": 5, "tied": 0, "subject": True}
+    assert asked[0]["like"] == "%deep%sea%fishing%" and "\\mfishing\\M" in asked[0]["words"]
+    h = tones.feed_part(None, [{"id": "s1", "kind": "subject", "subject": "deep sea fishing", "label": "deep sea fishing"}],
+                        dt.date(2026, 11, 1), dt.date(2026, 11, 30))
+    assert "about deep sea fishing" in h and "4 tones in 5 articles about it" in h
+    assert "gives a subject no tone of its own" in h
+    monkeypatch.setattr(db, "rows", lambda conn, sql, params=(): [{"articles": 2, "tone": None, "n": None}])
+    assert "no tone in the news about it" in tones.bar(tones.subject_counted(None, "kelp", None, None), "about kelp")

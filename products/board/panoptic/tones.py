@@ -124,6 +124,10 @@ def bar(c: dict, label: str = "", period: str = "", note: bool = True) -> str:
     total = sum(tones.values())
     head = f'<span class="tb-who">{esc(label)}</span>' if label else ""
     if not total:
+        if c.get("subject"):
+            return (f'<div class="tb tb-none">{head}<span class="tb-say">no tone in the news about it'
+                    f'{" " + esc(period) if period else ""} ({words(c.get("articles", 0), "article", "articles")} '
+                    f'about it)</span></div>')
         return (f'<div class="tb tb-none">{head}<span class="tb-say">no tone toward '
                 f'{"it" if label else "this entity"} in the news{" " + esc(period) if period else ""}</span></div>')
     segs, legend, said_all = [], [], []
@@ -134,9 +138,14 @@ def bar(c: dict, label: str = "", period: str = "", note: bool = True) -> str:
         segs.append(f'<span class="tb-s tb-{esc(value)}" style="flex:{n}" title="{esc(words(n, said + " tone", said + " tones"))}"></span>')
         legend.append(f'<span class="tb-k"><i class="tb-{esc(value)}"></i>{n:,} {esc(said)}</span>')
         said_all.append(f"{n:,} {said}")
-    what = (f'{words(total, "tone", "tones")} from {words(c.get("articles", 0), "article", "articles")}'
-            f'{" " + esc(period) if period else ""}; {c.get("tied", 0):,} of the articles tied to these records by the news lane, '
-            f'the rest by a possible tie or the name')
+    if c.get("subject"):
+        what = (f'{words(total, "tone", "tones")} in {words(c.get("articles", 0), "article", "articles")} about it'
+                f'{" " + esc(period) if period else ""}, toward whoever each article names: the reading gives a subject '
+                f'no tone of its own')
+    else:
+        what = (f'{words(total, "tone", "tones")} from {words(c.get("articles", 0), "article", "articles")}'
+                f'{" " + esc(period) if period else ""}; {c.get("tied", 0):,} of the articles tied to these records by the '
+                f'news lane, the rest by a possible tie or the name')
     return (f'<div class="tb">{head}<div class="tb-bar" role="img" aria-label="{esc("; ".join(said_all))}">'
             + "".join(segs) + f'</div><div class="tb-leg">{"".join(legend)}</div><p class="tb-say">{what}.'
             + (f' {esc(NOTE)}' if note else "") + "</p></div>")
@@ -164,6 +173,35 @@ CSS = """
 
 
 FEED_BARS = 12
+
+SUBJECT_SQL = """
+with arts as (select n.url_key from pub.news_read n join pub.news_subjects s on s.url_key = n.url_key
+               where n.published_at >= %(since)s and n.published_at < %(until)s and lower(s.subject) like %(like)s
+                 and lower(s.subject) ~ %(words)s
+               group by 1),
+  t as (select i.item->>'value' as tone, count(*) as n
+          from arts a join pub.news_read_items i on i.url_key = a.url_key and i.kind = 'sentiment' and i.kept group by 1)
+select (select count(*) from arts) as articles, t.tone, t.n from (select 1) as one left join t on true"""
+
+
+def subject_counted(conn, subject: str, since: dt.date, until: dt.date) -> dict:
+    """{'tones', 'articles', 'subject': True}: every kept tone in the articles the news reader gave this subject
+    (pub.news_subjects, its words whole), published in the window (Arthur, 6 December 2026: "i dont see a sentiment
+    analysis for the subject test watchlist"). A tone is aimed at someone an article names, never at a subject: the
+    bar is the coverage's tone, said so."""
+    import re as _re
+    words = [w for w in _re.split(r"[^\w]+", fold(subject)) if len(w) > 1]
+    out = {"tones": {}, "articles": 0, "tied": 0, "subject": True}
+    if not words:
+        return out
+    params = {"since": since or dt.date(1800, 1, 1), "until": until or dt.date(2200, 1, 1),
+              "like": "%" + "%".join(words) + "%",
+              "words": "".join(f"(?=.*\\m{_re.escape(w)}\\M)" for w in words)}
+    for r in db.rows(conn, SUBJECT_SQL, params):
+        out["articles"] = int(r["articles"] or 0)
+        if r["tone"] is not None:
+            out["tones"][r["tone"]] = out["tones"].get(r["tone"], 0) + int(r["n"])
+    return out
 
 
 def watched_targets(conn, items: list) -> dict:
@@ -195,16 +233,22 @@ def feed_part(conn, items: list, since: dt.date, until: dt.date) -> str:
     """The feed's tones: a bar for each watched person or organisation (at most FEED_BARS), over the feed's window
     (`until` the last day shown), most tones first; roles and subjects have none. One note for them all."""
     ents = {i["id"]: i for i in items if i.get("kind") == "entity" and i.get("ref")}
-    if not ents:
+    subs = [i for i in items if i.get("kind") == "subject" and (i.get("subject") or i.get("label"))][:FEED_BARS]
+    if not ents and not subs:
         return ""
     try:
-        c = counted(conn, watched_targets(conn, list(ents.values())), since, until + dt.timedelta(days=1))
+        c = counted(conn, watched_targets(conn, list(ents.values())), since, until + dt.timedelta(days=1)) if ents else {}
+        sc = {i["id"]: subject_counted(conn, i.get("subject") or i["label"], since, until + dt.timedelta(days=1))
+              for i in subs}
     except Exception as e:                      # the bars that cannot be read are said; the feed stands
         return f'<p class="po-why">the tones could not be read: {esc(type(e).__name__)}</p>'
     order = sorted(c, key=lambda k: (-sum(c[k]["tones"].values()), (ents[k].get("label") or "").lower()))
     bars = "".join(bar(c[k], label=ents[k].get("label") or "", note=False) for k in order)
+    bars += "".join(bar(sc[i["id"]], label=f'about {i.get("subject") or i["label"]}', note=False)
+                    for i in sorted(subs, key=lambda i: -sum(sc[i["id"]]["tones"].values())))
     more = len(ents) - len(c)
-    return (f'<section class="pp-feed-tones"><h3>Tone toward each watched person or organisation in the news, '
+    return (f'<section class="pp-feed-tones"><h3>Tone in the news toward each watched person or organisation, and '
+            f'of the coverage of each watched subject, '
             f'{since:%-d %b} to {until:%-d %b %Y}</h3><div class="tb-list">{bars}</div>'
             + (f'<p class="tb-say">and {more} more watched, not counted here</p>' if more > 0 else "")
             + f'<p class="tb-say">{esc(NOTE)}</p></section>')

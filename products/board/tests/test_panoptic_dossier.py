@@ -173,15 +173,18 @@ def test_the_feed_has_a_bar_per_watched_person_or_organisation_over_its_window(m
         asked.append((since, until))
         return {"i1": {"tones": {"positive": 1}, "articles": 1, "tied": 1}, "i2": dict(SOME)}
     monkeypatch.setattr(tones, "counted", counted)
+    monkeypatch.setattr(tones, "subject_counted", lambda conn, subject, since, until:
+                        {"tones": {}, "articles": 0, "tied": 0, "subject": True})
     items = [{"id": "i1", "kind": "entity", "ref": "house:m1", "label": "Ann EXAMPLE"},
              {"id": "i2", "kind": "entity", "ref": "companies:companies/1", "label": "Example Limited"},
              {"id": "i3", "kind": "subject", "subject": "testing", "label": "testing"}]
     h = tones.feed_part(None, items, dt.date(2026, 11, 5), dt.date(2026, 12, 5))
     assert asked == [(dt.date(2026, 11, 5), dt.date(2026, 12, 6))], "the window's last day is counted"
-    assert "5 Nov to 5 Dec 2026" in h and h.count('class="tb"') == 2 and "testing" not in h
+    assert "5 Nov to 5 Dec 2026" in h and h.count('class="tb"') == 2 and "about testing" in h, "a subject's own bar"
     assert h.index("Example Limited") < h.index("Ann EXAMPLE"), "most tones first"
     assert h.count("a model&#x27;s reading") == 1, "one note for every bar"
-    assert tones.feed_part(None, items[2:], dt.date(2026, 11, 5), dt.date(2026, 12, 5)) == ""
+    assert "about testing" in tones.feed_part(None, items[2:], dt.date(2026, 11, 5), dt.date(2026, 12, 5))
+    assert tones.feed_part(None, [], dt.date(2026, 11, 5), dt.date(2026, 12, 5)) == ""
 
 
 # ── the inspector ───────────────────────────────────────────────────────────
