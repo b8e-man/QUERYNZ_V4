@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as dt
+import re
 
 from products.board.panoptic.domain import Domain, Filter, Name, Story
 
@@ -154,6 +155,11 @@ def _keep(s: Story, e: dict, f: dict, since: dt.date, until: dt.date) -> bool:
 
 
 def stories(conn, since: dt.date, until: dt.date, f: dict, limit: int) -> list[Story]:
+    return [s for s, _ in _pairs(conn, since, until, f, limit)]
+
+
+def _pairs(conn, since: dt.date, until: dt.date, f: dict, limit: int) -> list[tuple]:
+    """[(Story, its entry row)], the filters applied."""
     f = f or {}
     rows = entries(conn, since, until, (f.get("minister") or "").strip(), (f.get("portfolio") or "").strip(),
                    (f.get("name") or "").strip(), (f.get("q") or "").strip(), limit)
@@ -162,7 +168,7 @@ def stories(conn, since: dt.date, until: dt.date, f: dict, limit: int) -> list[S
     for e in rows:
         s = story(e, att.get(e["key"], []))
         if _keep(s, e, f, since, until):
-            out.append(s)
+            out.append((s, e))
     return out[:limit]
 
 
@@ -178,18 +184,62 @@ DIARY = Domain(key="diaries", label="Ministers' diaries · Diary", date_column=D
                limits=LIMITS, empty=empty, common=("name", "q"))
 
 
+#: the default page, every minister's meetings day by day (Arthur, 5 December 2026: "change the sections in minister
+#: diaries to days and list the meetings by day including all ministers"): about 70 meetings a released weekday
+DAY_WINDOW, DAY_LIMIT = 7, 1500
+TIME = re.compile(r"(\d{1,2})(?:[:.](\d{2}))?\s*([ap])\.?m\b", re.I)
+TIME24 = re.compile(r"\b([01]?\d|2[0-3])[:.]?([0-5]\d)\b")
+
+
+def minutes(time) -> int:
+    """The meeting's start as minutes after midnight, from the release's printed time ("9:30am", "2.15 pm - 3pm",
+    "14:00", "0800 - 0830"); a time that cannot be read sorts after every read one."""
+    t = (time or "").strip()
+    m = TIME.search(t)
+    if m:
+        h = int(m.group(1)) % 12 + (12 if m.group(3).lower() == "p" else 0)
+        return h * 60 + int(m.group(2) or 0)
+    m = TIME24.search(t)
+    if m and int(m.group(1)) < 24:
+        return int(m.group(1)) * 60 + int(m.group(2))
+    return 24 * 60
+
+
+def day_heading(d: dt.date) -> str:
+    return f"{d:%A} {d.day} {d:%B %Y}"
+
+
+def by_day(conn, since: dt.date, until: dt.date, f: dict, limit: int) -> list[Story]:
+    """The diary's meetings, one section a day, newest day first, each day's meetings by their start time then the
+    minister: every minister unless the minister filter names one. Reads up to DAY_LIMIT meetings, not the page's
+    usual limit, so that a week is whole."""
+    got = [(dataclasses.replace(s, section=day_heading(s.on)), minutes(e.get("time")), e.get("minister") or "")
+           for s, e in _pairs(conn, since, until, f, DAY_LIMIT)]
+    return [s for s, _, _ in sorted(got, key=lambda x: (-x[0].on.toordinal(), x[1], x[2], x[0].key))]
+
+
+def day_window(conn, today: dt.date) -> tuple:
+    """The DAY_WINDOW days ending on the newest released day (today where nothing is released)."""
+    d = newest(conn)
+    until = min(d or today, today)
+    return until - dt.timedelta(days=DAY_WINDOW - 1), until
+
+
 def _inspect(conn, ref: str):
     from products.board.panoptic import diary_views
     return diary_views.inspect(conn, ref)
 
 
 def _domain() -> Domain:
-    """The page: who gets access first; rounds, the grid across the ministers, connections and the diary as tabs."""
+    """The page: every minister's meetings day by day first (Arthur, 5 December 2026); who gets access, rounds, the
+    grid across the ministers and connections as tabs."""
     from products.board.panoptic import diary_views as V
-    tabs = (("rounds", "Rounds", V.ROUNDS), ("grid", "Across the ministers", V.GRID),
-            ("connections", "Connections", V.CONNECTIONS), ("diary", "Diary", DIARY))
+    tabs = (("access", "Who gets access", Domain(**V.ACCESS)), ("rounds", "Rounds", V.ROUNDS),
+            ("grid", "Across the ministers", V.GRID), ("connections", "Connections", V.CONNECTIONS))
     tabs = tuple((k, label, dataclasses.replace(d, inspect=_inspect)) for k, label, d in tabs)
-    return Domain(**V.ACCESS, inspect=_inspect, tab_label="Who gets access", tabs=tabs)
+    return dataclasses.replace(DIARY, label="Ministers' diaries", stories=by_day, default_window=day_window, lead=False,
+                               ordered=True, inspect=_inspect, tab_label="By day", tabs=tabs,
+                               date_column="minister_diary_entries.entry_on: the meeting's day; a section a day")
 
 
 DOMAIN = _domain()

@@ -61,7 +61,7 @@ def test_who_gets_access_ranks_parties_by_ministers_met_and_opens_the_party(fake
 def test_the_grid_greys_a_week_after_the_ministers_newest_release_and_links_each_cell_to_the_diary(fake):
     html = V.grid(None, dt.date(2026, 8, 3), D, {}, lambda **k: "/x?" + "&".join(f"{a}={b}" for a, b in sorted(k.items())))
     assert html.index("Nicola Willis") < html.index("Todd McClay"), "most outside meetings first"
-    assert '/x?minister=Hon Nicola Willis&amp;since=2026-08-17&amp;tab=diary&amp;until=2026-08-23">6<' in html
+    assert '/x?minister=Hon Nicola Willis&amp;since=2026-08-17&amp;tab=&amp;until=2026-08-23">6<' in html
     mcclay = html[html.index("Todd McClay"):]
     assert mcclay.count('title="not released yet"') == 1, "the week of 17 August is after 14 August"
 
@@ -82,9 +82,10 @@ def test_a_party_whole_lists_every_meeting_newest_first_naming_the_minister_and_
     assert V.inspect(None, "court_judgments:j1") is None
 
 
-def test_the_diaries_page_is_who_gets_access_with_four_tabs():
+def test_the_diaries_page_is_the_meetings_by_day_with_four_tabs():
     d = diaries.DOMAIN
-    assert d.tab_label == "Who gets access" and [k for k, _, _ in d.tabs] == ["rounds", "grid", "connections", "diary"]
+    assert d.tab_label == "By day" and d.stories is diaries.by_day and d.ordered and not d.lead
+    assert [k for k, _, _ in d.tabs] == ["access", "rounds", "grid", "connections"]
     assert all(t.key == "diaries" and t.inspect is not None for _, _, t in d.tabs)
     assert dict((k, t) for k, _, t in d.tabs)["grid"].page is V.grid
     assert "diary_party" in P.OWN_REFS
