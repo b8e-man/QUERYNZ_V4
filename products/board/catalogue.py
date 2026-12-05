@@ -325,6 +325,41 @@ VIEWS: tuple[View, ...] = (
          fields=(("name in that file", "name"), ("type", "entity_type"), ("status", "status")),
          dates=(("registered on", "registered_on"), ("removed on", "removed_on")),
          parent=("Company", "companies", "entity_key")),
+    # ── trusts (registers/trusts, Arthur, 5 December 2026): parcels held jointly or by a trustee, their holders, the
+    # people behind a company holder, the candidate groups (unruled) and the trusts members declared; never an address ──
+    View("trust_parcels", "trusts", "figure", ("name", "company"),
+         search=("name", "company"), numbers=("nzbn", "company_number"),
+         fields=(("company", "company"), ("shares", "shares"), ("of the company's", "issued"), ("holders", "holders"),
+                 ("held jointly", "joint"), ("a trustee, nominee or custodian holds", "trustee"),
+                 ("holders as filed", "holder_names"), ("parcel", "parcel"), ("candidate group", "candidate"),
+                 ("candidate ruling", "candidate_ruling")),
+         dates=(("allocated", "started_on"),),
+         joins=(Join("Holders", "trust_holdings", "parcel_key", order="position"),),
+         parent=("Company", "companies", "entity_key"), default_order="started_on",
+         note="a parcel of shares held jointly or by a trustee, nominee or custodian: who the trust is for is on no "
+              "public register unless a member declared it; a candidate group is unruled"),
+    View("trust_holdings", "trusts", "person", ("name",),
+         search=("name",), searched=False,      # pub.shareholders already searches these holders
+         fields=(("holder type", "holder_type"), ("the name says", "word"), ("shares", "shares"),
+                 ("the company it is", "holder_company"), ("joined by", "basis")),
+         names=("name",), suppressed="suppressed",
+         joins=(Join("The people behind it", "trust_holder_people", "holder_key", "holder_key", order="appointed_on"),),
+         parent=("Parcel", "trust_parcels", "parcel_key")),
+    View("trust_holder_people", "trusts", "person", ("name",),
+         search=("name",), searched=False,      # pub.directors already searches these directors
+         dates=(("appointed on", "appointed_on"),),
+         names=("name",), suppressed="suppressed",
+         note="a current director of a company that holds shares in trust"),
+    View("trust_candidate_groups", "trusts", "figure", ("holder_names",),
+         search=("holder_names",), searched=False,
+         fields=(("holders", "holder_names"), ("parcels", "parcels"), ("companies", "companies"), ("ruling", "ruling")),
+         joins=(Join("Parcels", "trust_parcels", "candidate", order="company"),),
+         note="the same holders in two or more companies: an identity claim the links method has not ruled on"),
+    View("trust_declared", "trusts", "event", ("declared", "member"),
+         search=("declared", "member"),
+         fields=(("member", "member"), ("register", "body"), ("capacity", "capacity"), ("registers naming it", "years"),
+                 ("first", "first_as_at"), ("last", "last_as_at"), ("held as", "holder_company")),
+         note="a trust an MP or a councillor declared, by the name the member gave"),
     # ── companies, the October 2026 package (2 November 2026): each insolvency appointment the file lists, and each
     # retirement village's operator and statutory supervisor; never an address ──
     View("company_insolvencies", "companies", "event", ("entity_name", "insolvency_type"),
@@ -1752,6 +1787,7 @@ REGISTERS = (
     ("ministers_diaries", "Ministers' diaries: who met the minister"),
     ("expenses", "MPs' and ministers' expenses"),
     ("companies", "Companies, directors and shareholders"),
+    ("trusts", "Trusts: shares held jointly or by trustees, and the trusts members declared (derived, no new source)"),
     ("societies", "Incorporated societies and their officers"),
     ("charities", "Charities register and officers"),
     ("candidate_returns", "Candidate donation and expense returns"),
@@ -1792,7 +1828,7 @@ FAMILIES = (
     ("the House", "#00d070", ("house", "parliament", "hansard", "beehive", "ministers_diaries")),
     ("declared interests", "#d0a008", ("mp_interests", "councillor_interests")),
     ("expenses", "#986800", ("expenses",)),
-    ("companies", "#0088b0", ("companies", "limited_partnerships", "linz")),   # LINZ shares it: sixteen families fill the picture's colours (2 November 2026)
+    ("companies", "#0088b0", ("companies", "limited_partnerships", "linz", "trusts")),   # LINZ shares it: sixteen families fill the picture's colours (2 November 2026)
     ("societies and charities", "#009000", ("societies", "charities")),
     ("iwi", "#90f8d0", ("iwi_directory",)),
     ("public money", "#f8e000", ("grants", "tenders", "contract_disclosures")),

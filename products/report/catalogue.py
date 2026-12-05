@@ -493,6 +493,11 @@ def kind_of(v: "View", r: dict) -> str:
 
 
 NOT_READ = {
+    "trust_parcels": "a share parcel held jointly or by a trustee: its holders are read as shareholders already",
+    "trust_holdings": "the holders of a trust parcel, as pub.shareholders files them: no new person or body",
+    "trust_holder_people": "the current directors of a company holder, as pub.directors files them: no new person",
+    "trust_candidate_groups": "parcels with the same holders in two companies: an identity claim not yet ruled on",
+    "trust_declared": "a trust a member declared, as mp_interests and councillor_interests file it: no new party",
     "minister_diary_meetings": "each diary entry's activity and subject read by rules: the entry itself is read as minister_diary_entries",
     "minister_diary_parties": "each diary entry's outside parties read by rules: the attendees are read as minister_diary_attendees",
     "council_meeting_documents": "the documents a council meeting's listing links (agenda, attachments, minutes), listed not read: a document list, no party",

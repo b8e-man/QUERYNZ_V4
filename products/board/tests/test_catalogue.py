@@ -25,7 +25,8 @@ PUBLISHED_AT_20_OCTOBER = {
     "limited_partnerships", "limited_partnership_partners", "building_practitioner_decisions", "building_practitioners",   # sanctions-1 (21 October)
     "court_judgments", "court_judgment_parties",   # courts-1 (21 October), catalogued at the next merge
     "court_documents", "court_cases", "court_case_links", "court_people", "court_text_items",
-    "court_judges", "court_judge_mentions",   # the judges by full name (Arthur, 5 December 2026)   # courts-2 (30 October), catalogued at the next merge (31 October)
+    "court_judges", "court_judge_mentions",   # the judges by full name (Arthur, 5 December 2026)
+    "trust_parcels", "trust_holdings", "trust_holder_people", "trust_candidate_groups", "trust_declared",   # trusts (6 December 2026)   # courts-2 (30 October), catalogued at the next merge (31 October)
     "hansard_sittings", "hansard_sections", "hansard_speeches",   # hansard-1 (26 October, ruling 96), catalogued at fix-products-board-1h
     "beehive_releases", "beehive_release_ministers", "beehive_release_annotations",   # mcp-1 (27 October, ruling 96), catalogued at fix-products-board-1i
     "hansard_days",   # hansard-2 (27 October), catalogued at fix-products-board-1i, which carries it
