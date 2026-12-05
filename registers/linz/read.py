@@ -16,7 +16,7 @@ import json
 from registers.linz import geo
 
 PROFILE = "linz-wfs-page"
-READER = "registers.linz.read 1"
+READER = "registers.linz.read 2"
 #: what a page read whole yields for each row, beside its typed columns (a whole source has no typed columns): the row's
 #: own id (the service's feature id, or its sort key), every attribute as LINZ gives it (`props`, JSON), and its geometry
 #: as GeoJSON text with its type and box (longitude and latitude, NZGD2000)

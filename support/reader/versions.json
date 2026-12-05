@@ -302,8 +302,8 @@
    "registers/linz/geo.py",
    "registers/linz/read.py"
   ],
-  "reader": "registers.linz.read 1",
-  "sha256": "1ea98bb770e6c348f9705923e71e5a7216917e6fcacc9941bff3e711c30dfc4e"
+  "reader": "registers.linz.read 2",
+  "sha256": "291ef7de271ca9de23d9186439148ab7f0ce1225a125362dc26f7c6ff11253ab"
  },
  "registers/local_elections/load.py": {
   "files": [
