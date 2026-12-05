@@ -854,7 +854,7 @@ def pane(x: dict, q: str = "", boxes=None) -> str:
         ['<span class="note">no report server named (QV4_REPORT_URL)</span>']
     if entity:
         links.append(f'<a href="{panes.esc(panes.href(q, [people.entity_id(x["group_id"])], boxes))}">its entity pane</a>')
-    out.append('<p class="small">' + (f"Gathered by the links lane's rules. The {panes.esc(panes.ENTITY_LABEL_NOTE)}. " if entity
+    out.append('<p class="small">' + (f"Gathered by the links lane's rules. The {panes.esc(x.get('label_note') or panes.ENTITY_LABEL_NOTE)}. " if entity
                                       else "In no group: no links rule joins this record to another. ")
                + (f'Opened from {panes.esc(x["via"])}, one of its records. ' if x.get("via") else "") + " · ".join(links) + "</p>")
     out.append(f'<h3 id="d-names">Names as filed <span class="count">{len(x["names"]):,}</span></h3><ul>'

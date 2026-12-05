@@ -29,6 +29,8 @@ MACHINERY = ("key", "reader", "model", "model_reader", "profile", "profile_versi
 #: rows beneath a row, per join, and links per grade, at most
 CHILD_ROWS = 200
 LINK_ROWS = 60
+#: links_view.links_of reads this many links of a row at most
+LINKS_READ = 500
 
 
 def plain(value) -> str:
@@ -133,8 +135,20 @@ def inspect(conn, ref: str, open_href: Callable[[str], str]) -> Inspection:
         got = links_view.links_of(conn, links_view.ref(v, r["key"]))
         if not got["built"]:
             sections.append(("Links to other registers", (Line(got["why"]),)))
-        for grade, heading in (("confirmed", "Confirmed links to other registers"), ("related", "Related rows"),
-                               ("near", "Near links (not confirmed)")):
+        if got["confirmed"]:                    # a count and the dossier, not the list (Arthur, 5 December 2026)
+            from products.board.panoptic import dossier_href
+            n = len(got["confirmed"])
+            if n >= LINKS_READ:                 # links_of reads 500 at most: past it, counted by the two indexes
+                me = links_view.ref(v, r["key"])
+                n = sum(int(x["n"]) for x in db.rows(
+                    conn, "select count(*) as n from pub.links where grade = 'confirmed' and row_a = %s union all "
+                          "select count(*) from pub.links where grade = 'confirmed' and row_b = %s and row_a <> %s",
+                    (me, me, me))) or n
+            sections.append(("Confirmed links to other registers",
+                             (Line(f"{n:,} confirmed link{'s' if n != 1 else ''}: open the dossier",
+                                   "everything the estate holds on this entity, on one page",
+                                   href=dossier_href(f"{v.name}:{r['key']}")),)))
+        for grade, heading in (("related", "Related rows"), ("near", "Near links (not confirmed)")):
             ls = got[grade]
             if not ls:
                 continue
