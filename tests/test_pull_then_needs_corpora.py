@@ -19,7 +19,9 @@ def test_the_shipped_catalogue_declares_the_pulls_corpora_once_and_each_one_it_t
     from registers.courts import capture as courts
     from registers.hansard import capture as hansard
     from registers.parliament import capture as parliament
-    assert held == {"qv4-courts-load": (courts.CORPUS,), "qv4-council-minutes-load": council_minutes.MCP_CORPORA,
+    from registers.council_minutes import provider as council_meetings     # the provider's corpus the load joins (5 December 2026)
+    assert held == {"qv4-courts-load": (courts.CORPUS,),
+                    "qv4-council-minutes-load": council_minutes.MCP_CORPORA + (council_meetings.CORPUS,),
                     "qv4-councillor-interests-load": councillor_interests.MCP_CORPORA,
                     "qv4-beehive-load": (beehive.CORPUS,), "qv4-hansard-load": hansard.CORPORA,
                     "qv4-parliament-load": parliament.CORPORA}
