@@ -44,13 +44,16 @@ def retitled(x: dict) -> dict:
     return {**x, "describe": {**x["describe"], "label": best}, "label_note": MOST_FILED_NOTE}
 
 
-def search_form(term: str = "") -> str:
+def search_form(term: str = "", register: str = "", choices=()) -> str:
+    """The search box, and a register to search (every register unless one is chosen)."""
+    opts = '<option value="">every register</option>' + "".join(
+        f'<option value="{esc(r)}"{" selected" if r == register else ""}>{esc(label)}</option>' for r, label in choices)
     return (f'<form class="po-bar dz-find" method="get" action="{PATH}"><label>person or organisation'
             f'<input type="search" name="s" value="{esc(term)}" placeholder="a name, as a register files it" autofocus>'
-            '</label><button type="submit">find</button></form>')
+            f'</label><label>register<select name="r">{opts}</select></label><button type="submit">find</button></form>')
 
 
-def results(found, term: str) -> str:
+def results(found, term: str, register: str = "") -> str:
     """The search's names: those holding the term as whole words, then those holding it only as the beginnings of
     words, each part saying how many rows match in all and where to see every one (the board's own search)."""
     if isinstance(found, list):                 # a plain list (the watchlist's finder shape)
@@ -59,7 +62,7 @@ def results(found, term: str) -> str:
         return f'<p class="po-why">the search could not run for {esc(term)}</p>'
     if not found["whole"] and not found["part"]:
         return f'<p class="po-why">nothing found for {esc(term)}</p>'
-    every = "/?" + urllib.parse.urlencode({"q": term})
+    every = "/?" + urllib.parse.urlencode({"q": term, **({"r": register} if register else {})})
 
     def part(head: str, lines: list, rows: int, more: str) -> str:
         if not lines:
@@ -125,9 +128,13 @@ def page(conn, qs: dict, today: dt.date = None) -> str:
     term = one(qs, "s", 200)
     d = dossier.parse(one(qs, "d"))
     head = front.mast("Panoptic · Dossier", "everything the estate holds on one person or organisation", "QueryNZ")
-    out = [head, search_form(term)]
+    from products.board.panoptic import watch_registers
+    choices = watch_registers()
+    register = one(qs, "r", 60)
+    register = register if register in {r for r, _ in choices} else ""
+    out = [head, search_form(term, register, choices)]
     if term:
-        out.append(results(watch_found(conn, term), term))
+        out.append(results(watch_found(conn, term, register), term, register))
     if not d:
         if not term:
             out.append('<p class="po-why">Find a person or organisation by name; a register\'s own record is offered '

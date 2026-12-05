@@ -724,14 +724,25 @@ def _ranked(hits: list, term: str, keep) -> list:
     return out
 
 
-def watch_found(conn, term: str) -> dict:
+def watch_registers() -> list:
+    """[(register, label)] the Dossier's search can be narrowed to: every register with a searched person or
+    organisation view, in the catalogue's order (Arthur, 6 December 2026: "a dropdown ... to select the register")."""
+    from products.board import catalogue as cat
+    has = {v.register for v in cat.VIEWS if v.kind in ("person", "organisation") and v.searched
+           and not v.name.startswith("company_lookup")}
+    return [(r, label) for r, label in cat.REGISTERS if r in has]
+
+
+def watch_found(conn, term: str, register: str = "") -> dict:
     """The search of the Dossier and of a watchlist, in two parts so nothing is out of sight (Arthur, 6 December 2026:
     "I want to make sure I am not missing anything"): `whole`, the names holding the term as whole words, closest
     first, and `whole_rows`, how many rows match so in all; `part`, the names holding it only as the beginnings of
-    words (rank in RANKIN), and `part_rows`. At most WATCH_FOUND each; `failed` when the search could not run."""
+    words (rank in RANKIN), and `part_rows`. At most WATCH_FOUND each; `failed` when the search could not run.
+    `register`, when given, searches that register's views only."""
     from products.board import catalogue as cat
     from products.board import search
-    views = [v for v in cat.VIEWS if v.kind in ("person", "organisation") and v.searched]
+    views = [v for v in cat.VIEWS if v.kind in ("person", "organisation") and v.searched
+             and (not register or v.register == register)]
     try:
         whole, n_whole = _hits(search.search(conn, term, limit=WATCH_SCAN, views=views, whole=True))
         part, n_any = _hits(search.search(conn, term, limit=WATCH_SCAN, views=views))

@@ -30,7 +30,7 @@ def board(monkeypatch):
     asked = []
     got = {"x": dict(ENTITY)}
     monkeypatch.setattr(board_dossier, "gather", lambda conn, d, report_url="": got["x"])
-    monkeypatch.setattr(P, "watch_found", lambda conn, term: {"whole": [
+    monkeypatch.setattr(P, "watch_found", lambda conn, term, register="": asked.append(("search", register)) or {"whole": [
         ("members:m1", "Ann EXAMPLE · list", "person · members"), ("companies:companies/1", "Example Limited", "organisation · companies")],
         "whole_rows": 2, "part": [], "part_rows": 0, "failed": False})
 
@@ -237,3 +237,12 @@ def test_the_dossier_carries_the_graph_for_its_own_entity(board):
     h = D.page(None, {"d": ["entity:g1"]}, TODAY)
     assert 'class="pg-graph"' in h and 'data-ref="entity:g1"' in h
     assert 'class="pg-graph"' not in D.page(None, {}, TODAY), "no graph before an entity is chosen"
+
+
+def test_the_search_can_be_narrowed_to_one_register_and_an_unknown_one_is_every_register(board):
+    asked = board[1]
+    h = D.page(None, {"s": ["Ann Example"], "r": ["companies"]}, TODAY)
+    assert '<option value="companies" selected>' in h and '<option value="">every register</option>' in h
+    assert ("search", "companies") in asked and 'href="/?q=Ann+Example&amp;r=companies"' in h
+    D.page(None, {"s": ["Ann Example"], "r": ["no_such_register"]}, TODAY)
+    assert asked[-1] == ("search", "")
