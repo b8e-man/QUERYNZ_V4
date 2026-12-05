@@ -54,11 +54,11 @@ The old estate kept its backups on both boxes; the new estate never did. The old
 
 | Track | What | Gate |
 | --- | --- | --- |
-| M0 | Confirm where node2's standby keeps pg_wal (Arthur runs one `sudo ls` on node2); if on `/mnt/hdd`, the council files go elsewhere or the WAL moves first. | Arthur's one command |
+| M0 | DONE 6 December 2026: node2's standby keeps pg_wal on `/home` (a plain folder, about 48 GB), so `/mnt/hdd/pg/wal` is unused. Arthur deleted the old estate's backups, scratch and rehearsal from both second disks the same day: node2 `/mnt/hdd` 3.6 TB free, node1 `/mnt/hdd1` 3.4 TB free. | done |
 | M1 | A `qv4-` mirror job: node2's `qv4-docs`, `qv4-papers-past` and the readings and other files that cannot be regenerated, copied to node1 at new paths (`/mnt/hdd2/qv4-mirror/...`), new files within minutes, never deleting (a withdrawn document stays), checked by a board light that counts and samples hashes on both sides. First copy off-peak, paced. | none (new-estate files, new-estate job) |
 | M2 | node1's jobs read their local mirror instead of NFS where a job only reads; writes stay on node2's copy, so there is one writer. | M1 proven |
 | M3 | The off-site spool cut back once M1 is proven (a restore then comes from node1's mirror or the bucket). | Arthur's word |
-| M4 | Council meetings, if Arthur rules them in: on the second hard disks (node1 `/mnt/hdd1`, node2 `/mnt/hdd`, 2.8 TB free each), written on one, mirrored to the other. | M0, and Arthur's ruling on the set (years, kinds) |
+| M4 | Council meetings on the second hard disks (Arthur, 6 December 2026: "use these HDDs to store the council documents"): the document store given a second location (node2 `/mnt/hdd/qv4-docs-councils`), written there, mirrored to node1 `/mnt/hdd1`; then the corpus out of hold in `qv4-mcp-pull`. | none; the set (years, kinds) as Arthur rules |
 
 M runs beside R and S: it writes no change log.
 
