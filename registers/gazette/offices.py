@@ -46,7 +46,7 @@ RESERVE = "gazette-reserve-appointment"
 INTERVENTION = "gazette-board-intervention"
 CHANGE = "gazette-office-change"
 PROFILES = (JUDICIAL, JP, MENTAL_HEALTH, RESERVE, INTERVENTION, CHANGE)
-READER = "registers.gazette.offices 4"
+READER = "registers.gazette.offices 5"   # 5: names glued to "to be", "as a" (appointments.unglue, 5 December 2026)
 
 _CORR = r"^\s*(?:Corrigendum\W*)?"
 _JUDICIAL_TITLE = re.compile(

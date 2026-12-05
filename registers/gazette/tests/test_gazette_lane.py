@@ -880,6 +880,14 @@ def test_appointees_whose_lines_the_old_capture_ran_together_are_read_one_by_one
     assert "Exampletown" not in repr(r.people) and "Othertown" not in repr(r.people)
     assert AP.unglue("Ann McDonald and Bo MacKenzie, PhD") == "Ann McDonald and Bo MacKenzie, PhD", "a surname's own capital"
     assert AP.unglue("appointDr.Ann Example") == "appoint\nDr. Ann Example"
+    # a name glued to the words that join it to its office (5 December 2026: "Heathto"); a name that ends so is whole
+    assert [p.name for p in AP.read("Appointment of a Judge", "has been pleased to appoint The Honourable Ann Bea "
+                                    "Exampleto be a Judge of the High Court.").people] == ["The Honourable Ann Bea Example"]
+    assert AP.unglue("appoint Bob Sampleas a member and Cara Sampleto the board") == \
+        "appoint Bob Sample as a member and Cara Sample to the board"
+    for whole in ("appoint Ann Thomas a member", "appoint Bo Pinto a member", "appoint Mrs Cara Maniapoto as commissioner",
+                  "appoint Ann Exampleto act"):
+        assert AP.unglue(whole) == whole, whole
     provisions = AP.read("Appointment to the Example Board", "The Minister hereby reappoints: Ann Example 9(1)(a) Bob Sample "
                          "9(1)(b) as members of the Example Board for terms of office expiring on 1 May 2020.")
     assert [p.name for p in provisions.people] == ["Ann Example", "Bob Sample"]

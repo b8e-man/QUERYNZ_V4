@@ -139,7 +139,24 @@ def unglue(text: str) -> str:
         out.append(left + (" " if stop and stop.group(1)[0].isupper() else "\n"))   # "Dr.Ann", "A.Example": a space
         last = m.start()
     out.append(text[last:])
-    return _GLUED_VERB.sub(" ", "".join(out))
+    return _GLUED_CONNECTOR.sub(_unglue_connector, _GLUED_VERB.sub(" ", "".join(out)))
+
+
+#: the line break the old capture dropped between a name and the lower-case words that join it to its office (5 December
+#: 2026, Arthur on "Heathto": "we want to fix this"): "Paul Robert Heath\nto be a Judge" was stored "Heathto be a Judge",
+#: "Shaun Ogilvie\nas a member" "Ogilvieas a member"; 868 appointees' names ended so in reader 2. "to" or "as" glued to a
+#: capitalised word of three letters or more, before "be", "a", "an" or "the", is such a join; a name that truly ends so
+#: (Thomas, Lucas, Pinto, Maniapoto) is kept whole by KEEP_WHOLE, and anything else ending so before another word is left.
+_GLUED_CONNECTOR = re.compile(r"\b(?P<word>[A-ZĀĒĪŌŪ][\w’'\-]{2,}?)(?P<glue>to|as)(?=\s+(?:be|an?|the)\b)")
+KEEP_WHOLE = {"thomas", "lucas", "douglas", "nicholas", "elias", "tobias", "matthias", "silas", "jonas", "andreas", "barnabas",
+              "atlas", "judas", "zacharias", "marcus", "pinto", "otto", "soto", "prieto", "maniapoto", "esperanto", "toronto",
+              "sacramento", "veneto", "lotto", "ditto", "alberto", "roberto", "ernesto", "gusto", "canto", "manto", "matlas",
+              "dallas", "texas", "kansas", "arkansas", "christmas", "midas", "pallas", "papas", "vegas", "honduras"}
+
+
+def _unglue_connector(m) -> str:
+    whole = m.group("word") + m.group("glue")
+    return whole if whole.lower() in KEEP_WHOLE else f"{m.group('word')} {m.group('glue')}"
 
 
 def read(title: str, text: str) -> Reading:

@@ -66,12 +66,17 @@ def test_the_grid_greys_a_week_after_the_ministers_newest_release_and_links_each
     assert mcclay.count('title="not released yet"') == 1, "the week of 17 August is after 14 August"
 
 
-def test_a_party_whole_lists_every_meeting_by_minister_and_never_a_meeting_naming_an_address(fake):
+def test_a_party_whole_lists_every_meeting_newest_first_naming_the_minister_and_never_a_meeting_naming_an_address(fake):
     x = V.inspect(None, "diary_party:federatedfarmers")
     s = dict(x.sections)
     assert x.title == "Federated Farmers" and "2 meetings with 2 ministers" in s["In short"][0].text
-    mcclay = s["Todd McClay (1)"][0]
+    assert "Todd McClay 1" in s["In short"][-1].text
+    met = s["Meetings, newest first"]
+    days = [dt.datetime.strptime(l.text.split(" · ")[0], "%d %b %Y").date() for l in met]
+    assert days == sorted(days, reverse=True), "most recent to oldest (Arthur, 5 December 2026)"
+    mcclay = next(l for l in met if "Todd McClay" in l.text)
     assert "MEET: Federated Farmers" in mcclay.text and "with Wayne Langford" in mcclay.note
+    assert all(l.watch == ("none",) for l in met), "a meeting is no watch"
     assert mcclay.ref == "minister_diary_entries:e2"
     assert "SECRET" not in repr(x)
     assert V.inspect(None, "court_judgments:j1") is None

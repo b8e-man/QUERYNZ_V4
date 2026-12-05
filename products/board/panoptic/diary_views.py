@@ -285,8 +285,8 @@ def connections(conn, since, until, f: dict, limit: int) -> list:
 # ── a party, whole ────────────────────────────────────────────────────────────────────────────────────────────
 
 def inspect(conn, ref: str):
-    """Every diary meeting with one outside party (`diary_party:<folded>`), all releases, newest first, by minister;
-    each meeting opens its diary entry. A row of another view is left to the record inspector."""
+    """Every diary meeting with one outside party (`diary_party:<folded>`), all releases, in one list newest first,
+    each naming the minister met and opening its diary entry. A row of another view is left to the record inspector."""
     view, _, folded = ref.partition(":")
     if view != "diary_party":
         return None
@@ -304,12 +304,16 @@ def inspect(conn, ref: str):
     sections = [("In short", (Line(f"{len(rows)} meetings with {len(by)} ministers, {first:%-d %B %Y} to {last:%-d %B %Y}"),
                               Line(f"sector (a reading by words): {rows[0]['sector']}"),
                               *((Line("as released: " + "; ".join(names[:8])),) if len(names) > 1 else ())))]
-    for m, rs in sorted(by.items(), key=lambda kv: (-len(kv[1]), kv[0])):
-        sections.append((f"{bare(m)} ({len(rs)})", tuple(
-            Line(f"{r['entry_on']:%-d %b %Y} · {r['activity']}"
-                 + ("" if r["meeting_names_address"] else f" · {r['meeting'] or ''}"),
-                 " · ".join(x for x in (r["portfolio"], r["time"], f"with {r['person']}" if r["person"] else "") if x),
-                 ref=f"minister_diary_entries:{r['entry']}") for r in rs[:200])))
+    # one list, newest first, each meeting naming the minister met (Arthur, 5 December 2026: "list the meetings from
+    # most recent to oldest, noting the minister they met with"); the ministers and their counts in short above
+    sections[0] = (sections[0][0], sections[0][1] + (Line("ministers met: " + "; ".join(
+        f"{bare(m)} {len(rs)}" for m, rs in sorted(by.items(), key=lambda kv: (-len(kv[1]), kv[0])))),))
+    sections.append((f"Meetings, newest first", tuple(
+        Line(f"{r['entry_on']:%-d %b %Y} · {bare(r['minister'])} · {r['activity']}"
+             + ("" if r["meeting_names_address"] else f" · {r['meeting'] or ''}"),
+             " · ".join(x for x in (r["portfolio"], r["time"], f"with {r['person']}" if r["person"] else "") if x),
+             ref=f"minister_diary_entries:{r['entry']}", watch=("none",)) for r in rows[:500])
+        + ((Line(f"and {len(rows) - 500} older"),) if len(rows) > 500 else ())))
     return Inspection(title=names[0], when=f"{len(rows)} diary meetings", sections=tuple(sections))
 
 
