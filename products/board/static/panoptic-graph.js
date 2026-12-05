@@ -235,7 +235,7 @@
     }
     ids.forEach(function (id) { if (!pos[id]) { pos[id] = { x: 0, y: 0, a: 0 }; } });
     var xs = ids.map(function (id) { return pos[id].x; }), ys = ids.map(function (id) { return pos[id].y; });
-    var minX = Math.min.apply(null, xs) - 190, maxX = Math.max.apply(null, xs) + 190;
+    var minX = Math.min.apply(null, xs) - 240, maxX = Math.max.apply(null, xs) + 240;
     var minY = Math.min.apply(null, ys) - 40, maxY = Math.max.apply(null, ys) + 40;
     ids.forEach(function (id) { pos[id].x -= minX; pos[id].y -= minY; });
     return { pos: pos, w: maxX - minX, h: maxY - minY };
