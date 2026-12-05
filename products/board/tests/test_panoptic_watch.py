@@ -209,3 +209,18 @@ def test_a_watchlist_page_shows_the_tone_bars_of_its_people_over_the_last_thirty
     seen.clear()
     P.own_page("watchlist", [], None, {}, today)
     assert not seen, "the page of every watchlist draws no bars"
+
+
+def test_the_search_puts_the_closest_name_first_and_a_short_name_before_a_longer_one(monkeypatch):
+    from products.board import catalogue as cat, panes, search
+    from products.board import panoptic as P
+    companies = next(v for v in cat.VIEWS if v.name == "companies")
+    rows = [{"key": k, "name": n} for k, n in (("k1", "ACME PORTS CAPTIVE HOLDINGS LIMITED"), ("k2", "ACMEVILLE LIMITED"),
+                                               ("k3", "ACME PORTS LIMITED"), ("k4", "THE ACME PORTS TRUST LIMITED"))]
+    monkeypatch.setattr(search, "search", lambda conn, term, limit=5, views=None, whole=False:
+                        {"companies": [(companies, len(rows), rows)], "held": set()})
+    monkeypatch.setattr(panes, "title_of", lambda v, r: r["name"])
+    monkeypatch.setattr(panes, "is_suppressed", lambda v, r: False)
+    got = [label for _, label, _ in P.watch_search(None, "acme ports")]
+    assert got[0] == "ACME PORTS LIMITED", got
+    assert got.index("ACME PORTS CAPTIVE HOLDINGS LIMITED") < got.index("ACMEVILLE LIMITED")

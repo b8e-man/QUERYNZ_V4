@@ -17,6 +17,7 @@ from __future__ import annotations
 import dataclasses
 import datetime as dt
 import importlib
+import re
 import urllib.parse
 from typing import Callable
 
@@ -667,6 +668,7 @@ def dossier_link(ref: str) -> str:
 
 
 WATCH_FOUND = 12
+WATCH_SCAN = 100       # rows a view offers the search before they are ranked by closeness
 WATCH_TONE_DAYS = 30    # a watchlist page's tone bars: the last 30 days, as the dossier opens
 #: the views whose row is the thing itself, offered first
 WATCH_FIRST = ("companies", "members", "candidates", "charities", "court_judges", "directors")
@@ -679,22 +681,46 @@ def watch_search(conn, term: str) -> list:
     from products.board import panes, search
     views = [v for v in cat.VIEWS if v.kind in ("person", "organisation") and v.searched]
     try:
-        got = search.search(conn, term, limit=5, views=views)
+        # whole words first, many a view (Arthur, 6 December 2026: "rank" found Rankin and not RANK GROUP LIMITED);
+        # the beginnings of words only fill what whole words leave
+        got = search.search(conn, term, limit=WATCH_SCAN, views=views, whole=True)
+        if sum(len(rows) for k, xs in got.items() if k not in ("held", "hidden", "tabs") for _, _, rows in xs) < WATCH_FOUND:
+            more = search.search(conn, term, limit=5, views=views)
+            for k, xs in more.items():
+                if k not in ("held", "hidden", "tabs"):
+                    got.setdefault(k, [])
+                    got[k] = list(got[k]) + list(xs)
     except Exception:                           # a failed search is an empty one, said by the page
         return []
     out, seen = [], set()
     hits = [(v, r) for register, xs in got.items() if register not in ("held", "hidden", "tabs") for v, _, rows in xs
             for r in rows if r.get("key") is not None and not v.name.startswith("company_lookup")]
-    # a register's own record first (a company, a member, a charity), then the rows that name one (a shareholder)
-    hits.sort(key=lambda x: (0 if x[0].name in WATCH_FIRST else 1, WATCH_FIRST.index(x[0].name)
-                             if x[0].name in WATCH_FIRST else 0))
-    for v, r in hits:
+    want = " ".join(search.words_of(term)).lower()
+
+    def closeness(label: str) -> int:
+        """0 the name is the term, 1 it begins with it, 2 it holds it as whole words, 3 only as beginnings."""
+        name = " ".join(search.words_of(label.split(" · ")[0])).lower()      # the name, not what follows it
+        name_bare = re.sub(r"\b(limited|ltd|incorporated|inc)\b", "", name).split()
+        if name == want or " ".join(name_bare) == want:
+            return 0
+        if name.startswith(want + " ") or name.startswith(want):
+            return 1 if re.match(rf"{re.escape(want)}\b", name) else 3
+        return 2 if re.search(rf"\b{re.escape(want)}\b", name) else 3
+    # the closest name first; then a register's own record (a company, a member, a charity) before the rows that
+    # name one (a shareholder)
+    # name one (a shareholder); among those alike, the shorter name (RANK GROUP LIMITED before RANK GROUP CAPTIVE ...)
+    ranked = sorted(((closeness(t := panes.title_of(v, r)), 0 if v.name in WATCH_FIRST else 1,
+                      WATCH_FIRST.index(v.name) if v.name in WATCH_FIRST else 0,
+                      len(search.words_of(t.split(" · ")[0])), i, v, r)
+                     for i, (v, r) in enumerate(hits)), key=lambda x: x[:5])
+    for *_, v, r in ranked:
         if panes.is_suppressed(v, r):
             continue
         label = panes.title_of(v, r)
-        if (v.name, " ".join(label.lower().split())) in seen:
-            continue                            # the same name in the same view once (DB Breweries as shareholder ×5)
-        seen.add((v.name, " ".join(label.lower().split())))
+        same = (v.name, " ".join(label.split(" · ")[0].lower().split()))
+        if same in seen:
+            continue                            # the same name in the same view once (DB Breweries as shareholder ×5;
+        seen.add(same)                          # Hipkins a candidate in three elections; Fonterra in Hansard by role)
         out.append((f"{v.name}:{r['key']}", label, f"{v.kind} · {v.name.replace('_', ' ')}"))
     return out[:WATCH_FOUND]
 
