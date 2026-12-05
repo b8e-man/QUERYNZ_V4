@@ -12,6 +12,25 @@
   if (!paper) { return; }
   var domain = paper.getAttribute("data-domain") || "";
 
+  // ── Select all: a tick with data-all="<name>" ticks or clears every box of that name in its form; it shows the
+  //    mixed state when some are ticked (a watchlist's related subjects, 6 December 2026) ──
+  paper.querySelectorAll("input[data-all]").forEach(function (all) {
+    var form = all.form, name = all.getAttribute("data-all");
+    if (!form) { return; }
+    var boxes = function () { return form.querySelectorAll('input[type=checkbox][name="' + name + '"]'); };
+    var sync = function () {
+      var n = 0, b = boxes();
+      b.forEach(function (x) { if (x.checked) { n += 1; } });
+      all.checked = n > 0 && n === b.length;
+      all.indeterminate = n > 0 && n < b.length;
+    };
+    all.addEventListener("change", function () {
+      boxes().forEach(function (x) { x.checked = all.checked; });
+      all.indeterminate = false;
+    });
+    boxes().forEach(function (x) { x.addEventListener("change", sync); });
+  });
+
   function get(store, k) { try { return window[store].getItem(k); } catch (e) { return null; } }
   function put(store, k, v) { try { window[store].setItem(k, v); } catch (e) { /* a page without storage works */ } }
 

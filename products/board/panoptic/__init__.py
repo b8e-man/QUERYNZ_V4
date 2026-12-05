@@ -829,8 +829,17 @@ def own_page(key: str, ds: list, conn, qs: dict, today: dt.date = None) -> str:
         found = watch_search(conn, term) if term else None
         # no tone bars here: the feed draws them (Arthur, 6 December 2026: "remove this section from the watchlist
         # interface as we have it in feed")
-        return (front.mast(f"Panoptic · {name or 'Watchlists'}", "a watchlist" if name else "what the feed follows",
-                           "QueryNZ") + watch.page(href("watchlist", l=lid), lid, term=term, found=found))
+        out = (front.mast(f"Panoptic · {name or 'Watchlists'}", "a watchlist" if name else "what the feed follows",
+                          "QueryNZ") + watch.page(href("watchlist", l=lid), lid, term=term, found=found))
+        if name and (qs.get("rel") or [""])[0] == "1":      # the related-subjects panel, as the inspector opens
+            from products.board.panoptic import related
+            close = "/panoptic/watchlist?l=" + urllib.parse.quote(lid)
+            try:
+                pane = related.panel(lid, name, related.related(conn, watch.watched(list_id=lid), today), close)
+            except Exception as e:
+                pane = related.panel(lid, name, [], close, why=f"the related subjects could not be read: {error_line(e)}")
+            out = f'<div class="pp-split open"><div>{out}</div>{pane}</div>'
+        return out
     today = today or dt.date.today()
     f = asked(qs)
     if not f.get("since"):

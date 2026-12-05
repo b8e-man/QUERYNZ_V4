@@ -309,3 +309,46 @@ def test_the_graph_carries_the_capture_watchlist_form():
     h = G.section("companies:companies/1", "ownership")
     assert 'class="pg-capture"' in h and 'action="/panoptic/watch"' in h and 'value="capture"' in h
     assert ">Capture watchlist</button>" in h
+
+
+def test_a_watchlist_s_related_subjects_open_in_a_pane_with_a_tick_each_and_select_all(monkeypatch, tmp_path):
+    import datetime as dt
+    from products.board import db
+    from products.board.panoptic import related as R, watch as W
+    asked = []
+    monkeypatch.setattr(db, "rows", lambda conn, sql, p=(): asked.append(p) or [
+        {"subject": "commercial fishing", "n": 21, "broad": False}, {"subject": "politics", "n": 115, "broad": True}])
+    got = R.related(None, [{"kind": "subject", "subject": "Fisheries", "label": "Fisheries"}], dt.date(2026, 12, 6))
+    assert got == [("commercial fishing", 21, False), ("politics", 115, True)]
+    assert asked[0]["subjects"] == ["fisheries"] and asked[0]["since"] == dt.date(2025, 12, 6)
+    assert R.related(None, []) == []
+    h = R.panel("l1", "Ports", got, "/panoptic/watchlist?l=l1")
+    assert 'class="pp-insp wl-rel"' in h and 'data-all="subject"' in h and "Select all" in h
+    assert h.index("commercial fishing") < h.index("Broad subjects") < h.index("politics")
+    assert h.count('name="subject"') == 2 and 'value="subjects"' in h
+    assert "No related subject" in R.panel("l1", "Ports", [], "/x")
+    # the ticked ones go onto the list, once
+    p = str(tmp_path / "watch.jsonl")
+    lid = W.make_list("Ports", p)
+    form = {"do": ["subjects"], "list": [lid], "subject": ["commercial fishing", "politics", "commercial fishing"]}
+    assert W.take(form, path=p) == f"/panoptic/watchlist?l={lid}"
+    assert [r["label"] for r in W.watched(p, lid)] == ["commercial fishing", "politics"]
+    with pytest.raises(ValueError):
+        W.take({**form, "list": ["nope"]}, path=p)
+    # the page: a Related subjects button; rel=1 opens the pane beside the list
+    from products.board import panoptic as P
+    monkeypatch.setattr(W, "name_of", lambda l: "Ports" if l == "l1" else "")
+    monkeypatch.setattr(W, "page", lambda *a, **k: '<p>the list</p><a class="wl-relbtn">Related subjects</a>')
+    monkeypatch.setattr(W, "watched", lambda list_id=None: [])
+    monkeypatch.setattr(R, "related", lambda conn, items, today=None: got)
+    h = P.own_page("watchlist", [], None, {"l": ["l1"], "rel": ["1"]}, dt.date(2026, 12, 6))
+    assert "<div class=\"pp-split open\">" in h and h.index("the list") < h.index("pp-insp wl-rel")
+    assert "pp-insp" not in P.own_page("watchlist", [], None, {"l": ["l1"]}, dt.date(2026, 12, 6))
+
+
+def test_the_list_page_carries_the_related_subjects_button(tmp_path):
+    p = str(tmp_path / "watch.jsonl")
+    lid = W.make_list("Ports", p)
+    W.save(W.item_of("subject", subject="ports"), True, lid, p)
+    h = W.page("/panoptic/watchlist", lid, path=p)
+    assert f'href="/panoptic/watchlist?l={lid}&amp;rel=1">Related subjects</a>' in h

@@ -203,6 +203,20 @@ def take(form: dict, path: str = None) -> str:
         return "/panoptic/watchlist"
     if do == "create":                          # the Watchlists page's own button (Arthur, 5 December 2026)
         return "/panoptic/watchlist?l=" + urllib.parse.quote(make_list(get("name"), path))
+    if do == "subjects":                        # the related-subjects panel: every ticked subject onto this list
+        lid = get("list")
+        if lid not in {x["list"] for x in lists(path)}:
+            raise ValueError("no such watchlist")
+        on = state(path)["on"]
+        for subject in (form.get("subject") or [])[:200]:
+            try:
+                item = item_of("subject", subject=subject[:200])
+            except ValueError:
+                continue
+            if lid not in on.get(item["id"], set()):
+                save(item, True, lid, path)
+                on.setdefault(item["id"], set()).add(lid)
+        return "/panoptic/watchlist?l=" + urllib.parse.quote(lid)
     if do == "capture":                         # the graph's button: every person and organisation drawn, one new list
         return "/panoptic/watchlist?l=" + urllib.parse.quote(capture(get("name"), form.get("items") or [], path))
     if do == "add":                             # from a list's own search: onto this list, the thing's others kept
@@ -340,6 +354,7 @@ def page(back: str, list_id: str = "", path: str = None, term: str = "", found=N
     q = urllib.parse.quote(list_id)
     tools = (f'<div class="wl-tools"><a href="/panoptic/watchlist">every watchlist</a>'
              f'<a href="/panoptic/feed?l={q}">its feed</a>'
+             f'<a class="wl-relbtn" href="/panoptic/watchlist?l={q}&amp;rel=1">Related subjects</a>'
              f'<form method="post" action="{PATH}"><input type="hidden" name="do" value="rename">'
              f'<input type="hidden" name="list" value="{esc(list_id)}"><input type="hidden" name="back" value="{esc(back)}">'
              f'<input type="text" name="name" value="{esc(x["name"])}" maxlength="80"><button type="submit">Rename</button></form>'

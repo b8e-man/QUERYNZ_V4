@@ -154,6 +154,16 @@ body.ask-open .paper.civic .pp-ask{right:27.2rem}
 .paper.civic .pp-insp button.cite{font:500 12.5px var(--body);color:var(--ink);background:var(--chip);border:1px solid var(--line);
   border-radius:6px;padding:.3rem .7rem;cursor:pointer;margin:0 0 .4rem}
 .paper.civic .pp-insp button.cite:hover{border-color:var(--accent)}
+/* a watchlist's related subjects: the inspector's pane, a tick per subject, Select all over them */
+.paper.civic .wl-relbtn{font-weight:600}
+.paper.civic .wl-rel .wl-all{display:block;font:600 13px var(--body);margin:.8rem 0 .3rem;padding-bottom:.35rem;
+  border-bottom:1px solid var(--line)}
+.paper.civic .wl-rel .wl-ticks{list-style:none;padding:0;margin:0 0 1rem}
+.paper.civic .wl-rel .wl-ticks li{padding:.22rem 0;font-size:14px}
+.paper.civic .wl-rel .wl-ticks .n{color:var(--mute);font:11.5px var(--data);margin-left:.3rem}
+.paper.civic .wl-rel input[type=checkbox]{accent-color:var(--accent);margin-right:.35rem}
+.paper.civic .wl-rel button[type=submit]{font:600 13px var(--body);color:var(--paper);background:var(--accent);border:0;
+  border-radius:6px;padding:.45rem .9rem;cursor:pointer;position:sticky;bottom:0}
 /* the watchlist: a small Watch control after a line, opening to a tick per watchlist; Watching is filled */
 .paper.civic details.watch{display:inline-block;position:relative;margin:0 0 0 .45rem;vertical-align:1px}
 .paper.civic details.watch summary{list-style:none;font:600 11px var(--body);color:var(--accent);border:1px solid var(--line);
