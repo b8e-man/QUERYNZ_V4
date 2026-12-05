@@ -251,4 +251,4 @@ def feed_part(conn, items: list, since: dt.date, until: dt.date) -> str:
             f'of the coverage of each watched subject, '
             f'{since:%-d %b} to {until:%-d %b %Y}</h3><div class="tb-list">{bars}</div>'
             + (f'<p class="tb-say">and {more} more watched, not counted here</p>' if more > 0 else "")
-            + f'<p class="tb-say">{esc(NOTE)}</p></section>')
+            + f'<p class="tb-say">{esc(NOTE if ents else NOTE.split(";")[0] + ".")}</p></section>')
