@@ -26,6 +26,7 @@ insolvency = "https://www.insolvency.govt.nz"
 iwi_directory = "https://www.tkm.govt.nz"
 limited_partnerships = "https://www.companiesoffice.govt.nz"
 links = "/"
+trusts = "/"   # built here from the companies register and the declared trusts (5 December 2026)
 linz = "https://data.linz.govt.nz"
 local_elections = "https://www.localcouncils.govt.nz"
 ministers_diaries = "https://www.beehive.govt.nz"

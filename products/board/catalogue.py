@@ -1886,6 +1886,7 @@ SOURCE_HOME = {
     "gazette": ("node", "", ""), "sanctions": ("node", "", ""), "contract_disclosures": ("node", "", ""),
     "papers_past": ("node", "", "the dump held on node1, loaded on demand"),
     "links": ("built", "", ""),
+    "trusts": ("built", "", "built here from the companies register's shareholdings and the members' declared trusts"),
 }
 
 #: the plan's reference names registers by use case in one table only, "Not held" (docs/plan/reference/

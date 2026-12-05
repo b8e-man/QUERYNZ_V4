@@ -212,6 +212,7 @@ LANES = {
                             corpora=("estate-local_elections",)),
     "links": Lane(update=("qv4-links-build", "qv4-sightings-forms", "qv4-sightings-beehive", "qv4-sightings-hansard",
                           "qv4-sightings-parliament", "qv4-sightings-courts")),
+    "trusts": Lane(note="built from the companies register by registers/trusts/build.py; no job yet (qv4-trusts-build proposed, 6 December 2026)"),
     "insolvency": Lane(update=("qv4-insolvency-removals", "qv4-insolvency-capture", "qv4-insolvency-load"),
                        positions=("insolvency-register",)),
     "papers_past": Lane(update=("qv4-papers-past-ingest", "qv4-papers-past-index")),
