@@ -40,6 +40,9 @@ take every job (ruling 145); jobs run from the release copy
 
 ## Half-done
 
+- Workplan (6 Dec): docs/research/workplan-replication-then-search.md: WAL
+  first (207-242 GB/day vs 64), files mirrored to node1, council
+  meetings on the second disks, then keyword and meaning search.
 - Provider asks open: estate-news-gaps@2026-11-21 (first landings
   26 Nov); estate-lane-gaps@2026-11-25 (REA 27, WorkSafe 5, tenancy 504).
 - Reader configurations (support/recipes): tranches 2-6 to build:

@@ -108,5 +108,5 @@ S0 first; then S1, S2, S3, S4 in parallel; S5 once S2 and S4 run on news; S6 las
   merges, runs the suite in parallel parts, and releases in batches on both boxes.
 - Any reading task (S3, a scoring model) waits for the profile update and Arthur's word; a server setting (R5) and
   pgvector (S1) wait for him.
-- Councils: the council-meetings corpus stays held out of the pull until Arthur rules on its storage; the search
-  build takes council minutes as they are.
+- Councils: the council-meetings corpus stays out of the pull until M4 gives the document store its second location
+  on the second disks (Arthur ruled the storage 6 December 2026); then it is taken whole, as phase M says.
