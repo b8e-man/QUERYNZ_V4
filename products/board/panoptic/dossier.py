@@ -15,6 +15,7 @@ read for it.
 from __future__ import annotations
 
 import datetime as dt
+import re
 import urllib.parse
 
 from products.board.panes import esc
@@ -163,7 +164,25 @@ def page(conn, qs: dict, today: dt.date = None) -> str:
     # the bar goes under the title and its one line, before the names (the pane's first h3)
     at = pane.find("<h3")
     pane = pane[:at] + bar + pane[at:] if at >= 0 and bar else pane + bar
-    out.append(f'<div class="pp-dossier">{pane}</div>')
     from products.board.panoptic import graph   # the graph reads nothing until the page loads (graph.json)
-    out.append(graph.section(one(qs, "d")))
+    if is_company(d, x):
+        # a company opens on its beneficial ownership, the graph first (Arthur, 6 December 2026: "for companies,
+        # default to the beneficial ownership view and put the graph at the top")
+        out.append(graph.section(one(qs, "d"), "ownership"))
+        out.append(f'<div class="pp-dossier">{pane}</div>')
+    else:
+        out.append(f'<div class="pp-dossier">{pane}</div>')
+        out.append(graph.section(one(qs, "d")))
     return "".join(out)
+
+
+#: a company's own record as the links lane names it (not a holding, a director or a role under it)
+COMPANY_ROW = re.compile(r"^companies:companies/[^/]+$")
+
+
+def is_company(d: str, x: dict) -> bool:
+    """The dossier is a company's: opened on the company's own row, or an entity one of whose records is a company's
+    own record."""
+    if (d or "").startswith("companies:"):
+        return True
+    return any(COMPANY_ROW.match(str(r[0])) for r in x.get("rows") or ())

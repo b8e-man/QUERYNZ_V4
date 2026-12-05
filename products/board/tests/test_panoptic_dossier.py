@@ -246,3 +246,12 @@ def test_the_search_can_be_narrowed_to_one_register_and_an_unknown_one_is_every_
     assert ("search", "companies") in asked and 'href="/?q=Ann+Example&amp;r=companies"' in h
     D.page(None, {"s": ["Ann Example"], "r": ["no_such_register"]}, TODAY)
     assert asked[-1] == ("search", "")
+
+
+def test_a_company_opens_on_its_beneficial_ownership_with_the_graph_first(board):
+    h = D.page(None, {"d": ["companies:companies/9429000000001"]}, TODAY)
+    assert 'data-mode="ownership"' in h and h.index('class="pg-graph"') < h.index('class="pp-dossier"')
+    h = D.page(None, {"d": ["entity:g1"]}, TODAY)
+    assert 'data-mode="connections"' in h and h.index('class="pp-dossier"') < h.index('class="pg-graph"')
+    assert D.is_company("entity:g1", {"rows": [("companies:companies/9429000000001", None, {})]})
+    assert not D.is_company("entity:g1", {"rows": [("companies:companies/9429000000001/director/abc", None, {})]})
