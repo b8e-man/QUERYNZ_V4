@@ -706,7 +706,10 @@ def possessive_forms(term: str) -> list:
         bare = w.replace("\u2019", "'")
         if bare.lower().endswith("'s"):
             return bare[:-2] + "s"
-        if len(bare) > 3 and bare.lower().endswith("s") and "'" not in bare:
+        if len(bare) > 3 and bare.lower().endswith("s") and "'" not in bare \
+                and not bare.lower().endswith(("ies", "ss", "us", "is")):      # fisheries, holdings stay
+            if bare.lower().endswith("ings"):
+                return w
             return bare[:-1] + "'s"
         return w
     words = term.split()
