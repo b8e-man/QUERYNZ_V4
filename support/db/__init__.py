@@ -241,10 +241,58 @@ def guard(key: str = OWNER_KEY, database: str = None, env=None) -> None:
         f"scheduler and the merge gate.")
 
 
+#: each job's WAL, by run (workplan phase R, R0; Arthur, 6 December 2026: "we need to test this and get it working now")
+WAL_LEDGER_VAR = "QV4_WAL_LEDGER"
+
+
+def wal_ledger() -> str:
+    live = os.environ.get("QV4_LIVE") or "/home/user/querynzv4-work/live"
+    return os.environ.get(WAL_LEDGER_VAR) or os.path.join(live, "scheduler", "wal-by-run.jsonl")
+
+
+def _job_connection_class():
+    """A psycopg connection that, inside a scheduler job (QV4_JOB set), names itself after the job and, as it closes,
+    reads the WAL its own backend wrote (pg_stat_get_backend_wal, PostgreSQL 18: a backend may read its own, no
+    extra role) into the WAL ledger by run. A failure to read or write the line never touches the job."""
+    import psycopg
+
+    class JobConnection(psycopg.Connection):
+        def close(self) -> None:
+            if not self.closed:
+                try:
+                    from psycopg.pq import TransactionStatus
+                    if self.info.transaction_status != TransactionStatus.IDLE:
+                        self.rollback()             # what a close does to an open transaction anyway
+                    self.autocommit = True          # each statement its own transaction: the stats flush between them
+                    self.execute("SELECT pg_stat_force_next_flush()")
+                    self.execute("SELECT pg_stat_clear_snapshot()")
+                    wal = self.execute("SELECT (pg_stat_get_backend_wal(pg_backend_pid())).wal_bytes").fetchone()[0]
+                    if wal:
+                        import json
+                        import datetime as _dt
+                        line = {"at": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"),
+                                "job": os.environ.get("QV4_JOB"), "run_id": os.environ.get("QV4_RUN_ID"),
+                                "queue_id": os.environ.get("QV4_QUEUE_ID"), "database": self.info.dbname,
+                                "wal_bytes": int(wal)}
+                        path = wal_ledger()
+                        os.makedirs(os.path.dirname(path), exist_ok=True)
+                        with open(path, "a", encoding="utf-8") as f:
+                            f.write(json.dumps(line) + "\n")
+                except Exception:               # noqa: BLE001  the measure never takes a job down
+                    pass
+            super().close()
+
+    return JobConnection
+
+
 def connect(key: str = OWNER_KEY, database: str = None, **kw):
     guard(key, database)
     import psycopg
-    return psycopg.connect(url(key, database), **kw)
+    job = os.environ.get("QV4_JOB")
+    if not job:
+        return psycopg.connect(url(key, database), **kw)
+    kw.setdefault("application_name", f"{job}:{(os.environ.get('QV4_RUN_ID') or '')[:8]}"[:63])
+    return _job_connection_class().connect(url(key, database), **kw)
 
 
 @contextlib.contextmanager

@@ -24,7 +24,10 @@ tagging methods.md`.
 
 ## Phase R: replication (first; the search build does not start its backfill until R's exit test passes)
 
-Exit test: under 64 GB of WAL a day on three days running, the standby check green.
+Exit test (Arthur, 6 December 2026: "we need to test this and get it working now before moving on"): each fix is
+proved at once, by running the job it changes and measuring the WAL that run writes against its run before the fix;
+the phase closes when the measured jobs together come under the 64 GB a day budget at their real schedule, and the
+standby check's own reading agrees. Nothing in M or S starts building before that.
 
 | Track | What | Who | Reads / writes |
 | --- | --- | --- | --- |
