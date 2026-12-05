@@ -159,20 +159,14 @@ def test_words_match_whole_words_from_their_start():
     assert not F.has_words("Fonterra", F._words("dairy"))
 
 
-def test_the_feed_is_a_paper_a_lead_then_a_section_per_type_features_then_lines():
-    from products.board import panoptic
-    hits = [F.Hit(Story(f"c{i}", D - dt.timedelta(days=i), f"Court story {i}", inspect=f"court_judgments:c{i}"),
-                  "courts", "Courts", [("x", "names Acme")]) for i in range(5)]
-    hits.append(F.Hit(Story("h", D, "Dairy Bill", connections=9, inspect="hansard_day:h"), "hansard", "Hansard",
-                      [("y", "about dairy (its words)")]))
-    html = panoptic.feed_paper(hits, DS, {"since": "2026-11-01"})
-    top, rest = html.split("</section>", 1)
-    assert "Dairy Bill" in top and 'class="pp-story lead' in top, "the most connected story leads"
-    assert rest.index("Court story 0") < rest.index("Court story 4") and "Dairy Bill" not in rest
-    courts = rest.split('id="sec-courts"')[1].split('</section>')[0]
-    assert courts.count('class="pp-story') == 3 and courts.count('class="pp-line"') == 2
-    assert "names Acme" in courts and "open=court_judgments%3Ac0" in courts and "in=courts" in courts
-    assert panoptic.feed_paper([], DS, {}) == ""
+def test_the_feed_is_one_list_newest_first_with_no_lead_and_no_sections(monkeypatch):
+    hits = [F.Hit(Story("h", D, "Dairy Bill", connections=9), "hansard", "Hansard", [("y", "about dairy")]),
+            F.Hit(Story("c", D - dt.timedelta(days=1), "Acme v Beta"), "courts", "Courts", [("x", "names Acme")])]
+    monkeypatch.setattr(F, "items_found", lambda *a, **k: hits)
+    html = F.page(Fake(), DS, [W.item_of("subject", subject="dairy")], D, D, None,
+                  lambda h, why: f"<li>{h.story.headline} · {why}</li>")
+    assert html.index("Dairy Bill") < html.index("Acme v Beta") and "Newest first" in html
+    assert "lead" not in html and "sec-courts" not in html and html.count("<section") == 1
 
 
 def test_a_list_is_created_by_its_button_and_its_search_adds_a_record_or_a_subject(tmp_path):

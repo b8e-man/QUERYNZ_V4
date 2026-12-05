@@ -649,51 +649,6 @@ def feed_line(h, f: dict) -> str:
             f'{s.on:%-d %b}</time><span class="hb">{head}<span class="org">{esc(h.label)} · {esc(why)}</span></span></li>')
 
 
-#: the feed's paper: in each type's section, its first FEED_FEATURED stories as stories, the rest a line each
-FEED_FEATURED = 3
-
-
-def feed_paper(hits: list, ds: list, f: dict) -> str:
-    """The feed laid out as a paper (Arthur, 5 December 2026: "lets make the feed display with the structure of a
-    paper"; sections by type, a lead and features): the lead (the most connected story, ties the newest; never fame)
-    with the sections' contents beside it, then a section per type in Panoptic's order, its first stories drawn as
-    stories, the rest one line each, every one saying why the feed carries it."""
-    if not hits:
-        return ""
-    label = {d.key: d.label for d in ds}
-    lead = min(enumerate(hits), key=lambda t: (-(t[1].story.connections or 0), -t[1].story.on.toordinal(), t[0]))[1]
-    by_type = {}
-    for h in hits:
-        if h is not lead:
-            by_type.setdefault(h.domain, []).append(h)
-    order = [d.key for d in ds if d.key in by_type] + sorted(k for k in by_type if k not in label)
-
-    def card(h, cls=""):
-        s = shown(h.story)
-        why = "; ".join(w for _, w in h.why)
-        src = (f'<a href="{esc(s.source)}" target="_blank" rel="noopener noreferrer">{esc(s.source_label or "source")}</a>'
-               if s.source else "")
-        by = " · ".join(x for x in (esc(s.on.strftime("%-d %b %Y")), esc(h.label), src) if x)
-        s = dataclasses.replace(s, blurb=f"{why}\n{s.blurb}" if s.blurb else why, tags=())
-        return front.card(s, cls, href_tag=lambda k, v: "", by=by, href_name=None,
-                          href_open=lambda ref: front.query(f"{PATH}/feed", {**f, "open": ref, "in": h.domain}))
-    contents = "".join(f'<li><a href="#{esc(anchor(label.get(k, k)))}">{esc(label.get(k, k))}</a>'
-                       f'<span class="n">{len(by_type[k])}</span></li>' for k in order)
-    html = (f'<section class="pp-top"><div class="pp-grid">{card(lead, "lead")}</div>'
-            + (f'<nav class="pp-contents" aria-label="sections on this page"><h2>In this feed</h2><ul>{contents}</ul></nav>'
-               if contents else "") + "</section>")
-    for k in order:
-        xs = by_type[k]
-        cards = "".join(card(h) for h in xs[:FEED_FEATURED])
-        rest = "".join(feed_line(h, f) for h in xs[FEED_FEATURED:])
-        name = label.get(k, k)
-        html += (f'<section class="pp-sec" id="{esc(anchor(name))}" data-d="{esc(k)}"><h2><span>{esc(name)}</span>'
-                 f'<span class="n">{len(xs)}</span></h2>'
-                 + (f'<div class="pp-grid feat">{cards}</div>' if cards else "")
-                 + (f'<ul class="pp-lines">{rest}</ul>' if rest else "") + "</section>")
-    return html
-
-
 WATCH_FOUND = 12
 #: the views whose row is the thing itself, offered first
 WATCH_FIRST = ("companies", "members", "candidates", "charities", "court_judges", "directors")
@@ -772,13 +727,10 @@ def own_page(key: str, ds: list, conn, qs: dict, today: dt.date = None) -> str:
         return feed_line(h, keep)
     try:
         chosen = [d for d in readable if d.key in types]
-
-        def paper(hits):
-            for h in hits:
-                drawn[h.story.inspect] = h.story.names
-            return feed_paper(hits, chosen, keep)
+        # one list, newest first, no lead and no sections (Arthur, 5 December 2026: "I like the list format in the
+        # feed but i dont like the lead story ... let's not categorise. let's show all records in order of recency")
         body = feed.page(conn, chosen, watch.watched(list_id=lid), since, until, read, draw, only,
-                         list_name=watch.name_of(lid) if lid else "", paper=paper)
+                         list_name=watch.name_of(lid) if lid else "")
     except Exception as e:                      # the feed that cannot be read says so
         body = f'<p class="po-why">the feed could not be read: {esc(error_line(e))}</p>'
     ref = opened(qs)

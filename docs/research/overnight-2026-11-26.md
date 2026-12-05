@@ -293,3 +293,4 @@ count moving while the sightings scans write. Lesson.
 - 2026-12-05: Panoptic courts: Judge filter (a choice of 403 joined judges; judgments the judge sat on) and Counsel filter (the printed name), Arthur. Courts tests only; committed, release held for the batch.
 - 2026-12-05: Panoptic is always the compact view; the Full/Compact switch is gone (Arthur). Panoptic tests; committed, release held for the batch.
 - 2026-12-05: Panoptic watchlists: Create watchlist button; each list a search that adds a person, an organisation or a subject (Arthur). Panoptic tests; committed, release held for the batch.
+- 2026-12-05: Panoptic feed: the paper layout (lead, sections) withdrawn at Arthur's word; one list newest first. Panoptic tests; committed, release held for the batch.
