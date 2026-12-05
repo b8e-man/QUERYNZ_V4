@@ -70,6 +70,7 @@ from products.board import assets
 from products.board import catalogue as cat
 from products.board import chat, collapse, db, document, dossier, graph, lights, lineage, links_view, near, panes, people, search, state, uses
 from products.board import feeds, news, panoptic, paper, papers_past, review, subject_report
+from products.board.panoptic import graph as panoptic_graph
 from products.board.panoptic import watch as panoptic_watch
 
 PORT = int(os.environ.get("QV4_BOARD_PORT") or 8420)
@@ -490,6 +491,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if url.path == paper.PATH:       # the paper tab (Arthur, 26 November 2026)
                 with RENDER_LOCK, db.read_connect() as conn:
                     self.send_html(paper.render(conn, qs=qs), policy=paper.POLICY)
+                return
+            if url.path == panoptic_graph.JSON:  # the dossier's graph as data (Arthur, 5 December 2026; panoptic/graph.py)
+                with RENDER_LOCK, db.read_connect() as conn:
+                    self.send_bytes(panoptic_graph.to_json(panoptic_graph.answer(conn, qs)).encode("utf-8"),
+                                    "application/json; charset=utf-8", "no-store")
                 return
             if url.path == panoptic.PATH or url.path.startswith(panoptic.PATH + "/"):   # Panoptic (Arthur, 4 December 2026)
                 with RENDER_LOCK, db.read_connect() as conn:

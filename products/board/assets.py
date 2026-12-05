@@ -29,6 +29,7 @@ FILES = {
     "connections.js": JS,               # the board's: the report tab's connections pane sends its form on a change (ruling 159)
     "paper.js": JS,                     # the board's: the paper tab sets a story with no picture as type (26 November 2026)
     "panoptic.js": JS,                  # the board's: Panoptic's Ask on demand, its keys and marks (Arthur, 5 December 2026)
+    "panoptic-graph.js": JS,            # the board's: Panoptic's graph in the dossier, two modes, plain SVG (Arthur, 5 December 2026)
     "review.js": JS,                    # the board's: the review tab's keys (Arthur, 15 November 2026)
     "reviewlist.js": JS,                # the board's: a list set judged row by row, no page load (Arthur, 27 November 2026)
     # Panoptic's type (Arthur, 5 December 2026: "civic and source serif"); Fontsource packages, SIL OFL 1.1, README.md

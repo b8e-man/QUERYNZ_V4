@@ -770,6 +770,9 @@ def render(conn, path: str, qs: dict, today: dt.date = None) -> str:
         inner = row(ds, "-") + index_page(ds, conn, asked(qs), today)
     elif key in dict(OWN_PAGES):
         inner = row(ds, key) + own_page(key, ds, conn, qs, today)
+    elif key == "graph":                        # the dossier's graph alone, for testing it (graph.py; the JSON: server.py)
+        from products.board.panoptic import graph
+        inner = row(ds) + front.mast("Panoptic · Graph", "the dossier's graph, alone", "QueryNZ") + graph.page(qs)
     elif d is None:
         inner = row(ds) + f'<p class="po-why">no domain called {esc(key)} yet</p>'
     else:
