@@ -189,3 +189,23 @@ def test_a_list_is_created_by_its_button_and_its_search_adds_a_record_or_a_subje
     with pytest.raises(ValueError):
         W.take({"do": ["add"], "list": ["nope"], "kind": ["subject"], "subject": ["x"]}, path=p)
     assert "No person or organisation" in W.finder(lid, "zzz", [])
+
+
+def test_a_watchlist_page_shows_the_tone_bars_of_its_people_over_the_last_thirty_days(monkeypatch):
+    import datetime as dt
+    from products.board.panoptic import tones, watch as W
+    seen = {}
+    monkeypatch.setattr(W, "name_of", lambda lid: "Ports" if lid == "l1" else "")
+    monkeypatch.setattr(W, "watched", lambda list_id=None: [{"id": "i1", "kind": "entity", "ref": "companies:x",
+                                                             "label": "Acme Ports Ltd"}])
+    monkeypatch.setattr(W, "page", lambda *a, **k: "<p>the list</p>")
+    monkeypatch.setattr(tones, "feed_part", lambda conn, items, a, b: seen.update(items=items, a=a, b=b) or
+                        '<section class="pp-feed-tones">bars</section>')
+    today = dt.date(2026, 12, 6)
+    from products.board import panoptic as P
+    h = P.own_page("watchlist", [], None, {"l": ["l1"]}, today)
+    assert h.index("pp-feed-tones") < h.index("the list")
+    assert (seen["a"], seen["b"]) == (dt.date(2026, 11, 6), today) and seen["items"][0]["label"] == "Acme Ports Ltd"
+    seen.clear()
+    P.own_page("watchlist", [], None, {}, today)
+    assert not seen, "the page of every watchlist draws no bars"
