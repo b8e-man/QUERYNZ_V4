@@ -170,9 +170,10 @@ body.ask-open .paper.civic .pp-ask{right:27.2rem}
 .paper.civic details.watch button{justify-self:start;font:600 12px var(--body);color:var(--paper);background:var(--accent);
   border:0;border-radius:5px;padding:.3rem .8rem;cursor:pointer}
 .paper.civic .wl-tools{display:flex;flex-wrap:wrap;gap:.6rem 1.2rem;align-items:center;margin:0 0 1rem;font:13px var(--body)}
-.paper.civic .wl-tools form{display:flex;gap:.4rem}
-.paper.civic .wl-tools input{font:13px var(--body);background:var(--paper);color:var(--ink);padding:.25rem .4rem;border:1px solid var(--line);border-radius:5px}
-.paper.civic .wl-tools button{font:500 12.5px var(--body);color:var(--ink);background:var(--chip);border:1px solid var(--line);border-radius:6px;
+.paper.civic .wl-tools form,.paper.civic form.wl-create,.paper.civic form.wl-find,.paper.civic .found form{display:flex;gap:.4rem}
+.paper.civic .wl-tools input,.paper.civic form.wl-create input,.paper.civic form.wl-find input{font:13px var(--body);background:var(--paper);color:var(--ink);padding:.25rem .4rem;border:1px solid var(--line);border-radius:5px}
+.paper.civic .wl-tools button,.paper.civic form.wl-create button,.paper.civic form.wl-find button,.paper.civic .found button{font:500 12.5px var(--body);color:var(--ink);background:var(--chip);border:1px solid var(--line);border-radius:6px;
+.paper.civic form.wl-create,.paper.civic form.wl-find{margin:0 0 1rem}.paper.civic form.wl-find input{min-width:22rem}
   padding:.25rem .7rem;cursor:pointer}
 .paper.civic .watchlist details.watch form{left:auto;right:0}
 .paper.civic .watchlist .feedlink{font:13px var(--body);align-self:center}

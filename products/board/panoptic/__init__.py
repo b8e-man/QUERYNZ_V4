@@ -694,14 +694,48 @@ def feed_paper(hits: list, ds: list, f: dict) -> str:
     return html
 
 
+WATCH_FOUND = 12
+#: the views whose row is the thing itself, offered first
+WATCH_FIRST = ("companies", "members", "candidates", "charities", "court_judges", "directors")
+
+
+def watch_search(conn, term: str) -> list:
+    """[(ref, label, what)] for a watchlist's own search: the board's search over the person and organisation views,
+    at most WATCH_FOUND, a suppressed row never (its name is not shown, so it is not offered)."""
+    from products.board import catalogue as cat
+    from products.board import panes, search
+    views = [v for v in cat.VIEWS if v.kind in ("person", "organisation") and v.searched]
+    try:
+        got = search.search(conn, term, limit=5, views=views)
+    except Exception:                           # a failed search is an empty one, said by the page
+        return []
+    out, seen = [], set()
+    hits = [(v, r) for register, xs in got.items() if register not in ("held", "hidden", "tabs") for v, _, rows in xs
+            for r in rows if r.get("key") is not None and not v.name.startswith("company_lookup")]
+    # a register's own record first (a company, a member, a charity), then the rows that name one (a shareholder)
+    hits.sort(key=lambda x: (0 if x[0].name in WATCH_FIRST else 1, WATCH_FIRST.index(x[0].name)
+                             if x[0].name in WATCH_FIRST else 0))
+    for v, r in hits:
+        if panes.is_suppressed(v, r):
+            continue
+        label = panes.title_of(v, r)
+        if (v.name, " ".join(label.lower().split())) in seen:
+            continue                            # the same name in the same view once (DB Breweries as shareholder ×5)
+        seen.add((v.name, " ".join(label.lower().split())))
+        out.append((f"{v.name}:{r['key']}", label, f"{v.kind} · {v.name.replace('_', ' ')}"))
+    return out[:WATCH_FOUND]
+
+
 def own_page(key: str, ds: list, conn, qs: dict, today: dt.date = None) -> str:
     """The Watchlist, or the Feed with its window and, opened, the inspector of the story's own domain."""
     from products.board.panoptic import feed, watch
     if key == "watchlist":
         lid = ((qs.get("l") or [""])[0] or "").strip()[:40]
         name = watch.name_of(lid) if lid else ""
+        term = ((qs.get("s") or [""])[0] or "").strip()[:200] if name else ""
+        found = watch_search(conn, term) if term else None
         return (front.mast(f"Panoptic · {name or 'Watchlists'}", "a watchlist" if name else "what the feed follows",
-                           "QueryNZ") + watch.page(href("watchlist", l=lid), lid))
+                           "QueryNZ") + watch.page(href("watchlist", l=lid), lid, term=term, found=found))
     today = today or dt.date.today()
     f = asked(qs)
     if not f.get("since"):

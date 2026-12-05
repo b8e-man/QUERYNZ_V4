@@ -201,6 +201,16 @@ def take(form: dict, path: str = None) -> str:
     if do == "retire":
         _list_line(get("list"), path, on=False)
         return "/panoptic/watchlist"
+    if do == "create":                          # the Watchlists page's own button (Arthur, 5 December 2026)
+        return "/panoptic/watchlist?l=" + urllib.parse.quote(make_list(get("name"), path))
+    if do == "add":                             # from a list's own search: onto this list, the thing's others kept
+        lid = get("list")
+        if lid not in {x["list"] for x in lists(path)}:
+            raise ValueError("no such watchlist")
+        item = item_of(get("kind"), get("ref"), get("label"), subject=get("subject"))
+        if lid not in state(path)["on"].get(item["id"], set()):
+            save(item, True, lid, path)
+        return "/panoptic/watchlist?l=" + urllib.parse.quote(lid)
     item = item_of(get("kind"), get("ref"), get("label"), get("role"), get("org"), get("org_ref"), get("subject"))
     standing = {x["list"] for x in lists(path)}
     wanted = {v for v in (form.get("lists") or []) if v in standing}
@@ -237,12 +247,43 @@ def button(kind: str, back: str, st, **fields) -> str:
             f'<button type="submit">Save</button></form></details>')
 
 
-def page(back: str, list_id: str = "", path: str = None) -> str:
-    """The Watchlist page: every watchlist, each opening its own page; or one list's things, its rename and retire."""
+CREATE = (f'<form class="wl-create" method="post" action="{PATH}"><input type="hidden" name="do" value="create">'
+          '<input type="text" name="name" placeholder="a name for the new watchlist" maxlength="80" required>'
+          '<button type="submit">Create watchlist</button></form>')
+
+
+def finder(list_id: str, term: str = "", found=None) -> str:
+    """A list's own search: a name or words; each record found with an Add button, and the words as a subject.
+    `found` [(ref, label, what)] is the caller's search (the board's, over the person and organisation views)."""
+    lid = esc(list_id)
+    box = (f'<form class="wl-find" method="get" action="/panoptic/watchlist"><input type="hidden" name="l" value="{lid}">'
+           f'<input type="search" name="s" value="{esc(term)}" placeholder="a person, an organisation or a subject" '
+           f'maxlength="200"><button type="submit">Search</button></form>')
+    if not term.strip():
+        return box
+
+    def add(fields, text):
+        hidden = "".join(f'<input type="hidden" name="{esc(k)}" value="{esc(v)}">' for k, v in
+                         (("do", "add"), ("list", list_id), *fields) if v)
+        return f'<form method="post" action="{PATH}">{hidden}<button type="submit">{esc(text)}</button></form>'
+
+    lines = [f'<li class="pp-line"><span class="hb"><span class="h">{esc(term.strip())}</span><span class="org">as a '
+             f'subject: news by its subjects, Hansard and council minutes by its words</span></span>'
+             f'{add((("kind", "subject"), ("subject", term.strip())), "Add as a subject")}</li>']
+    for ref, label, what in (found or []):
+        lines.append(f'<li class="pp-line"><span class="hb"><span class="h">{esc(label)}</span><span class="org">'
+                     f'{esc(what)}</span></span>{add((("kind", "entity"), ("ref", ref), ("label", label)), "Add")}</li>')
+    none = "" if found else '<p class="why">No person or organisation of that name in the registers.</p>'
+    return box + none + f'<ul class="pp-lines watchlist found">{"".join(lines)}</ul>'
+
+
+def page(back: str, list_id: str = "", path: str = None, term: str = "", found=None) -> str:
+    """The Watchlist page: every watchlist, each opening its own page, and a button to create one; or one list's
+    things, its rename and retire, and a search that adds a person, an organisation or a subject to it."""
     st = state(path)
     if not st["lists"]:
-        return ('<p class="why">No watchlist yet. Open a story, press Watch beside a person, an organisation, a role or a '
-                'subject in the inspector, and choose or name a watchlist.</p>')
+        return ('<p class="why">No watchlist yet. Create one here, or press Watch beside a person, an organisation, a '
+                'role or a subject in an inspector and name one.</p>' + CREATE)
     mem = members(path)
     if not list_id:
         rows = []
@@ -253,7 +294,7 @@ def page(back: str, list_id: str = "", path: str = None) -> str:
                         f'href="/panoptic/watchlist?l={urllib.parse.quote(x["list"])}">{esc(x["name"])}</a>'
                         f'<span class="org">{esc(count)}</span></span>'
                         f'<a class="feedlink" href="/panoptic/feed?l={urllib.parse.quote(x["list"])}">its feed</a></li>')
-        return (f'<section class="pp-sec"><h2><span>Watchlists</span><span class="n">{len(rows)}</span></h2>'
+        return (CREATE + f'<section class="pp-sec"><h2><span>Watchlists</span><span class="n">{len(rows)}</span></h2>'
                 f'<ul class="pp-lines watchlist">{"".join(rows)}</ul></section>')
     x = next((x for x in st["lists"] if x["list"] == list_id), None)
     if x is None:
@@ -267,9 +308,10 @@ def page(back: str, list_id: str = "", path: str = None) -> str:
              f'<form method="post" action="{PATH}"><input type="hidden" name="do" value="retire">'
              f'<input type="hidden" name="list" value="{esc(list_id)}"><button type="submit" title="the list leaves the '
              f'page; its lines stay in the ledger">Retire this list</button></form></div>')
+    tools += finder(list_id, term, found)
     items = [r for (lid, _), r in mem.items() if lid == list_id]
     if not items:
-        return tools + '<p class="why">Nothing on this watchlist. Add to it from the Watch control in an inspector.</p>'
+        return tools + ('<p class="why">Nothing on this watchlist. Search above, or press Watch in an inspector.</p>')
     out = []
     for kind, heading in KINDS:
         mine = sorted((r for r in items if r["kind"] == kind), key=lambda r: r.get("since") or "", reverse=True)

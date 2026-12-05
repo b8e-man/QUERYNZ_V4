@@ -173,3 +173,25 @@ def test_the_feed_is_a_paper_a_lead_then_a_section_per_type_features_then_lines(
     assert courts.count('class="pp-story') == 3 and courts.count('class="pp-line"') == 2
     assert "names Acme" in courts and "open=court_judgments%3Ac0" in courts and "in=courts" in courts
     assert panoptic.feed_paper([], DS, {}) == ""
+
+
+def test_a_list_is_created_by_its_button_and_its_search_adds_a_record_or_a_subject(tmp_path):
+    p = str(tmp_path / "watch.jsonl")
+    assert "Create watchlist" in W.page("/panoptic/watchlist", path=p), "no list yet: the button is there"
+    back = W.take({"do": ["create"], "name": ["Breweries"]}, path=p)
+    lid = W.lists(p)[0]["list"]
+    assert back == "/panoptic/watchlist?l=" + lid and W.watched(p, lid) == []
+    assert "Create watchlist" in W.page("/panoptic/watchlist", path=p)
+    found = [("companies:companies/1", "Acme <Brewing> Limited", "organisation · companies")]
+    one = W.page("/panoptic/watchlist?l=" + lid, lid, path=p, term="acme", found=found)
+    assert 'name="s" value="acme"' in one and "Acme &lt;Brewing&gt; Limited" in one and "Add as a subject" in one
+    W.take({"do": ["add"], "list": [lid], "kind": ["entity"], "ref": ["companies:companies/1"], "label": ["Acme"]}, path=p)
+    W.take({"do": ["add"], "list": [lid], "kind": ["entity"], "ref": ["companies:companies/1"], "label": ["Acme"]}, path=p)
+    W.take({"do": ["add"], "list": [lid], "kind": ["subject"], "subject": ["craft beer"]}, path=p)
+    assert [r["label"] for r in W.watched(p, lid)] == ["Acme", "craft beer"] and len(open(p).read().splitlines()) == 3
+    other = W.make_list("Other", p)
+    W.take({"do": ["add"], "list": [other], "kind": ["entity"], "ref": ["companies:companies/1"], "label": ["Acme"]}, path=p)
+    assert W.state(p)["on"][W.item_of("entity", ref="companies:companies/1")["id"]] == {lid, other}, "adding keeps the rest"
+    with pytest.raises(ValueError):
+        W.take({"do": ["add"], "list": ["nope"], "kind": ["subject"], "subject": ["x"]}, path=p)
+    assert "No person or organisation" in W.finder(lid, "zzz", [])
