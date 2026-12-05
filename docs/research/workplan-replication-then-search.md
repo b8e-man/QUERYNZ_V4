@@ -38,6 +38,30 @@ Exit test: under 64 GB of WAL a day on three days running, the standby check gre
 R1–R4 run in parallel once R0 names the order. Each closes with the lane's tests, a load proved on live, and its WAL
 measured before and after.
 
+## Phase M: files on both boxes (Arthur, 6 December 2026: "it was always my intention for the data to be replicated across both nodes")
+
+Checked 6 December 2026, read-only:
+
+| Disk | node1 | node2 |
+| --- | --- | --- |
+| first 4 TB hard disk | `/mnt/hdd2` (3.4 TB free): `qv4-models` 74 GB local; the `qv4-docs`, `qv4-papers-past`, `qv4-offsite`, `qv4-dumps`, `qv4-restore` folders are NFS mounts of node2's, so a local copy cannot go at those paths | `/mnt/hdd2` (1.9 TB free): `qv4-docs` 456 GB, `qv4-offsite` spool 935 GB, `qv4-papers-past` 163 GB, `qv4-models` 74 GB |
+| second 4 TB hard disk | `/mnt/hdd1` (2.8 TB free): the old estate's nightly backups 631 GB (stopped 10 November), `pg/wal-archive` (the old estate's WAL archive, last written 16 November, its prune timer still runs) | `/mnt/hdd` (2.8 TB free): the same old backups 631 GB, `pg-scratch` 206 GB, `restore-rehearsal` 36 GB, `querynz-quarantine`, `pg/wal-archive` (the old estate's mirror timer still runs every minute), `pg/wal` (a drop-in, `50-wal-on-hdd.conf`, put the standby's pg_wal here in September; the folder was last written 10 November: whether the standby still writes WAL there is **unconfirmed**, it needs Arthur's sudo to read) |
+| fast drive | `/home` (377 GB free) | `/home` (442 GB free): the working folder with the readings (about 25–30 GB), which node1 mounts over NFS; `/mnt/ssd2` 477 GB (Radiance) |
+
+So the documents, Papers Past, the off-site spool and the readings are on node2 only; node1 reads them over the network.
+The old estate kept its backups on both boxes; the new estate never did. The old estate's folders are under hard limits
+18 and 22: untouched, deleted only on Arthur's word.
+
+| Track | What | Gate |
+| --- | --- | --- |
+| M0 | Confirm where node2's standby keeps pg_wal (Arthur runs one `sudo ls` on node2); if on `/mnt/hdd`, the council files go elsewhere or the WAL moves first. | Arthur's one command |
+| M1 | A `qv4-` mirror job: node2's `qv4-docs`, `qv4-papers-past` and the readings and other files that cannot be regenerated, copied to node1 at new paths (`/mnt/hdd2/qv4-mirror/...`), new files within minutes, never deleting (a withdrawn document stays), checked by a board light that counts and samples hashes on both sides. First copy off-peak, paced. | none (new-estate files, new-estate job) |
+| M2 | node1's jobs read their local mirror instead of NFS where a job only reads; writes stay on node2's copy, so there is one writer. | M1 proven |
+| M3 | The off-site spool cut back once M1 is proven (a restore then comes from node1's mirror or the bucket). | Arthur's word |
+| M4 | Council meetings, if Arthur rules them in: on the second hard disks (node1 `/mnt/hdd1`, node2 `/mnt/hdd`, 2.8 TB free each), written on one, mirrored to the other. | M0, and Arthur's ruling on the set (years, kinds) |
+
+M runs beside R and S: it writes no change log.
+
 ## Phase S: search across every document (keyword and meaning, built together)
 
 Decided (card, 6 December): one search store for the estate, **logged** (replicates, survives a failover), marked
