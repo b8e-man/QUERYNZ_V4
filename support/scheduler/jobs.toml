@@ -1333,6 +1333,22 @@ then = ["qv4-council-minutes-pages"]   # 15 November 2026: scans to the page rea
 priority = 78
 deadline_s = 2700   # 2 November 2026: the load reads every landed minutes PDF's text layer (616, about 10 minutes)
 
+[jobs.qv4-directories-load]
+description = "White Pages and Yellow Pages (Arthur, 13 November 2026): the provider's estate-whitepages and estate-yellow, as qv4-mcp-pull copies them, into the ledger, every dated copy, one observation per listing per dated copy (dated by capture, never by fetch) and the two lists as spans (each name's addresses over time, each address's occupiers over time); homes flagged and NULL on every pub view. Rebuilt whole each run."
+needs = "processor"
+memory_gb = 1.0
+query_timeout_s = 600
+class = "due"
+command = ["python", "-m", "registers.directories.load", "--job"]
+priority = 139   # unique (6 December 2026)
+deadline_s = 3600
+# OFF until three things (6 December 2026): the corpora are served (neither is in corpora()); their shapes are recorded
+# from the provider's samples and the listing reader written; Arthur has said the pull takes them (their size is unknown).
+# Then add "--corpus", "estate-whitepages", "--corpus", "estate-yellow" to qv4-mcp-pull's command, this job to its `then`
+# and `then_needs` (and tests/test_pull_then_needs_corpora.py), and set enabled = true. Run before then, it is harmless:
+# with nothing held it records a green run saying so and writes nothing.
+enabled = false
+
 [jobs.qv4-councillor-interests-capture]
 description = "Step 6.3: each council's register landing page monthly and every register document it links once; three councils held on their terms, blocked sites held. From 10 November 2026 every address is answered from the ingest MCP's copy (estate-councillor_interests, taken by qv4-mcp-pull), never the web."
 needs = "processor"

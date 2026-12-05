@@ -166,6 +166,14 @@
   "reader": "registers.courts.textitems 1",
   "sha256": "d3b3b448558d9f99988dc524e2814ba3114d01df2b088ca722b6600c684effac"
  },
+ "registers/directories/read.py": {
+  "files": [
+   "registers/directories/capture.py",
+   "registers/directories/read.py"
+  ],
+  "reader": "registers.directories.read 1",
+  "sha256": "5cd9bb494150146025c674fb3a8a3193a2a7e16dc0984fbfc8569da61a9fee37"
+ },
  "registers/disclosures/read.py": {
   "files": [
    "registers/disclosures/form.py",
