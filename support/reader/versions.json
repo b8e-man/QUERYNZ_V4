@@ -94,6 +94,16 @@
   "reader": "registers.council_minutes.model_read 1",
   "sha256": "6d3babdf8a0f1f5e1d56c0704245ba00ca468bbcce39a495854257708150070a"
  },
+ "registers/council_minutes/provider.py": {
+  "files": [
+   "registers/council_minutes/capture.py",
+   "registers/council_minutes/load.py",
+   "registers/council_minutes/provider.py",
+   "registers/council_minutes/read.py"
+  ],
+  "reader": "registers/council_minutes/provider.py entry_of",
+  "sha256": "0ee8209c49b5a4fae1f060826fc8e764807cf6348ca93cec92ab2d7158b26d47"
+ },
  "registers/council_minutes/read.py": {
   "files": [
    "registers/council_minutes/read.py"

@@ -621,3 +621,61 @@ def test_a_caught_record_past_a_hole_is_asked_for_in_its_window_and_landed(conn)
     n = M.retry_caught(conn, client_for(server), TEST_SCHEMA, land=lands, sleep=no_sleep)
     assert n == {"asked": 1, "landed": 1}
     assert _count(conn, "arrivals", "WHERE seq = 7") == 1
+
+
+# ── the provider's resume point by seq (hermes-after-seq-live@2026-12-05) ────
+
+def test_a_seq_page_is_checked_against_where_it_was_asked():
+    recs = corpus_of("parliament-bills", 6)
+    ok = {"records": recs[2:4], "next_after_seq": 3, "max_seq": 5}
+    assert M.check_seq_page(ok, "parliament-bills", 1) == recs[2:4]
+    assert M.check_seq_page({"records": recs[4:5], "next_after_seq": 5, "max_seq": 5}, "parliament-bills", 3)
+    assert M.check_seq_page({"records": [], "next_after_seq": 5, "max_seq": 5}, "parliament-bills", 5) == []
+    for bad in ({**ok, "records": [recs[3], recs[2]]}, {**ok, "next_after_seq": 2}, {**ok, "next_after_seq": 4},
+                {**ok, "max_seq": 2}, {"records": recs[2:4], "next_after_seq": 3}):
+        with pytest.raises(M.ShapeError):
+            M.check_seq_page(bad, "parliament-bills", 1)
+    with pytest.raises(M.ShapeError, match="not above 2"):
+        M.check_seq_page(ok, "parliament-bills", 2)
+
+
+def test_a_pull_by_seq_starts_where_the_cursor_left_off_and_a_withdrawal_below_it_skips_nothing(conn):
+    served = {"parliament-bills": corpus_of("parliament-bills", 10)}
+    server, lands = FakeServer(served), Lands()
+    M.pull_all(conn, client_for(server), TEST_SCHEMA, land=lands, sleep=no_sleep)      # by place, before the fix
+    server.seq_feed = True
+    first = M.pull_all(conn, client_for(server), TEST_SCHEMA, land=lands, sleep=no_sleep)["parliament-bills"]
+    assert first["stopped"] == "nothing new" or (first["by"], first["landed"]) == ("seq", 0)
+    # the first pull by seq asks the record at the place before the cursor once, then pages by seq
+    fresh = [made_record("parliament-bills", s, M.shapes()["parliament-bills"]) for s in (10, 11)]
+    served["parliament-bills"] += fresh
+    got = M.pull_all(conn, client_for(server), TEST_SCHEMA, land=lands, sleep=no_sleep)["parliament-bills"]
+    assert (got["by"], got["from_seq"], got["landed"], got["to_seq"]) == ("seq", 9, 2, 11), got
+    assert M.Tables(conn, TEST_SCHEMA).seqs()["parliament-bills"] == (11, 11)
+    # the provider deletes three below the resume point: the count falls, no seq moves, nothing is red or skipped
+    server.max_seqs["parliament-bills"] = 11
+    del served["parliament-bills"][2:5]
+    newer = made_record("parliament-bills", 12, M.shapes()["parliament-bills"])
+    served["parliament-bills"].append(newer)
+    res = M.pull_all(conn, client_for(server), TEST_SCHEMA, land=lands, sleep=no_sleep)
+    assert M.outcome(res), M.summary(res)
+    r = res["parliament-bills"]
+    assert (r["landed"], r["from_seq"], r["to_seq"]) == (1, 11, 12)
+    assert lands.names[f"parliament-bills/{newer['id']}"]
+    again = M.pull_all(conn, client_for(server), TEST_SCHEMA, land=lands, sleep=no_sleep)["parliament-bills"]
+    assert again["stopped"] == "nothing new"
+
+
+def test_a_withdrawn_run_at_the_top_completes_the_walk(conn):
+    served = {"parliament-bills": corpus_of("parliament-bills", 6)}
+    server, lands = FakeServer(served), Lands()
+    server.seq_feed = True
+    M.pull_all(conn, client_for(server), TEST_SCHEMA, land=lands, sleep=no_sleep)
+    assert M.Tables(conn, TEST_SCHEMA).seqs()["parliament-bills"] == (5, 5)
+    served["parliament-bills"] += [made_record("parliament-bills", s, M.shapes()["parliament-bills"]) for s in (6, 7, 8)]
+    server.max_seqs["parliament-bills"] = 8
+    del served["parliament-bills"][-2:]                       # 7 and 8 issued, then withdrawn before we asked
+    r = M.pull_all(conn, client_for(server), TEST_SCHEMA, land=lands, sleep=no_sleep)["parliament-bills"]
+    assert (r["landed"], r["to_seq"], r["stopped"]) == (1, 8, "end")
+    assert M.pull_all(conn, client_for(server), TEST_SCHEMA, land=lands, sleep=no_sleep)["parliament-bills"]["stopped"] \
+        == "nothing new"

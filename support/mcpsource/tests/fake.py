@@ -113,6 +113,8 @@ class FakeServer:
         self.page_hook = None         # page dict -> page dict, to change the shape served
         self.file_hook = None         # (record, bytes) -> bytes, to serve other bytes than the record promises
         self.downloads = []           # the arguments of every `download` call (the tool is metered)
+        self.seq_feed = False         # serve `max_seq` and `after_seq` paging (the provider's, live 5 December 2026)
+        self.max_seqs = {}            # {corpus: max_seq} beside a withdrawal: the highest seq ever issued
 
     def _answer(self, rid, result):
         msg = json.dumps({"jsonrpc": "2.0", "id": rid, "result": result})
@@ -139,6 +141,9 @@ class FakeServer:
             body = {"corpora": [{"name": c, "records": len(r), "ingest_cursor": len(r), "arrivals_last_24h": 0,
                                  "has_files": any(M.file_pointer(x) for x in r)}
                                 for c, r in self.records.items()], "note": "Counts and freshness only."}
+            if self.seq_feed:
+                for c in body["corpora"]:
+                    c["max_seq"] = self.max_seq(c["name"])
         elif name == "download":
             self.downloads.append(args)
             rows = self.records.get(args.get("corpus"), [])
@@ -160,6 +165,16 @@ class FakeServer:
                 {"type": "text", "text": json.dumps(meta)},
                 {"type": "resource", "resource": {"uri": meta["resource_uri"], "mimeType": rec["content_type"].split(";")[0],
                                                   "blob": base64.b64encode(data).decode("ascii")}}], "isError": False})
+        elif name == "records" and "after_seq" in args:
+            assert self.seq_feed, "after_seq asked of a server that does not serve it"
+            rows = [r for r in self.records[args["corpus"]] if r["seq"] > args["after_seq"]]
+            page = rows[:args.get("limit", 50)]
+            top = self.max_seq(args["corpus"])
+            more = len(rows) > len(page)
+            body = {"corpus": args["corpus"], "total": len(self.records[args["corpus"]]), "records": page,
+                    "next_after_seq": page[-1]["seq"] if page and more else top, "max_seq": top}
+            if self.page_hook:
+                body = self.page_hook(body)
         elif name == "records":
             rows = self.records[args["corpus"]]
             cur, lim = args.get("cursor", 0), args.get("limit", 50)
@@ -178,6 +193,14 @@ class FakeServer:
         else:
             return self._answer(msg["id"], {"isError": True, "content": [{"type": "text", "text": f"no tool {name}"}]})
         return self._answer(msg["id"], {"content": [{"type": "text", "text": json.dumps(body)}], "isError": False})
+
+
+def _max_seq(self, corpus: str) -> int:
+    rows = self.records.get(corpus, [])
+    return max([self.max_seqs.get(corpus, -1)] + [r["seq"] for r in rows])
+
+
+FakeServer.max_seq = _max_seq
 
 
 def corpus_of(corpus: str, n: int, shape: dict = None) -> list:

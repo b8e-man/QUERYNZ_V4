@@ -12,6 +12,12 @@ CREATE TABLE IF NOT EXISTS mcpsource.cursors (
 ALTER TABLE mcpsource.cursors ADD COLUMN IF NOT EXISTS changes_since text;
 -- how far a re-walk (`--rewalk`) has come, so one longer than its deadline resumes; NULL when none is under way
 ALTER TABLE mcpsource.cursors ADD COLUMN IF NOT EXISTS rewalk_at bigint;
+-- the provider's resume point (live 5 December 2026, hermes-after-seq-live@2026-12-05): the last `seq` taken, and the
+-- corpus's `max_seq` on the last page. A withdrawal never moves either (the cursor of places does), so receipts, which
+-- let the provider delete, wait on this. NULL until the first pull by seq, which starts from the record at the place
+-- before the cursor
+ALTER TABLE mcpsource.cursors ADD COLUMN IF NOT EXISTS after_seq bigint;
+ALTER TABLE mcpsource.cursors ADD COLUMN IF NOT EXISTS max_seq bigint;
 
 -- one row per record taken: its place in the arrival order and the document it landed as. A record the MCP
 -- changed in place and a re-walk found again is a second row at the same `seq` with its new hash

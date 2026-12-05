@@ -52,7 +52,16 @@ lands by hash, named by the record's `url`, source `query-nz`, with the
 record's content type and the capture's fetch time. A run that stops on
 its budget leaves the rest waiting for the next night.
 
+By seq (6 December 2026; the provider's `after_seq`, live 5 December, hermes-after-seq-live@2026-12-05). Where
+`corpora` reports a corpus's `max_seq`, the pull resumes from the last seq it took (`cursors.after_seq`), not from
+its count of places: the provider deletes a record's bytes 14 days after our receipt, a deletion compacts the places
+but never moves a seq, so a pull by place would pass over new records. The first pull by seq starts from the seq of
+the record at the place before the cursor (or the highest seq taken, if lower; a re-delivered window lands as held).
+Complete when the last seq taken is `max_seq`; a count that fell is then no fault. The cursor of places is still
+counted beside it, and a re-walk still walks by place.
+
     pull(conn, client, corpus)            one corpus, from its stored cursor
+    pull_by_seq(conn, client, corpus)     one corpus, from the last seq taken to max_seq
     pull_all(conn, client)                every corpus `corpora` names, then each one's change feed, then the files
     follow_changes(conn, client, corpus)  the MCP's `changes` from the stamp followed last
     download_files(conn, client, corpus)  the waiting file pointers of one corpus, fetched and landed
@@ -197,6 +206,29 @@ def check_page(page, corpus: str, cursor: int) -> list:
     return recs
 
 
+def check_seq_page(page, corpus: str, after: int) -> list:
+    """The page's records, or ShapeError: a page asked by `after_seq` (live 5 December 2026) carries `records`,
+    `next_after_seq` and `max_seq`; its records' seqs are above `after` and rise; `next_after_seq` is the last seq
+    served, or `max_seq` when no live record remains above it (a withdrawn run at the top cannot leave the walk
+    short); never below `after`, never above `max_seq`."""
+    if not isinstance(page, dict) or not isinstance(page.get("records"), list) \
+            or not isinstance(page.get("next_after_seq"), int) or not isinstance(page.get("max_seq"), int):
+        raise ShapeError(f"{corpus}: the page after seq {after} is not the MCP's shape: "
+                         f"{sorted(page) if isinstance(page, dict) else type(page).__name__}")
+    recs, last = page["records"], after
+    for i, r in enumerate(recs):
+        seq = r.get("seq") if isinstance(r, dict) else None
+        if not isinstance(seq, int) or isinstance(seq, bool) or seq <= last:
+            raise ShapeError(f"{corpus}: record {i} of the page after seq {after} has seq "
+                             f"{seq if isinstance(r, dict) else type(r).__name__}, not above {last}")
+        last = seq
+    nxt, top = page["next_after_seq"], page["max_seq"]
+    if nxt < last or nxt > top or (recs and nxt not in (last, top)) or (not recs and nxt not in (after, top)):
+        raise ShapeError(f"{corpus}: {len(recs)} records after seq {after} (last {last}) but next_after_seq {nxt}, "
+                         f"max_seq {top}")
+    return recs
+
+
 class Tables:
     def __init__(self, conn, schema: str = SCHEMA):
         self.conn, self.schema = conn, schema
@@ -242,6 +274,15 @@ class Tables:
         always takes a number above every existing one)."""
         return self.conn.execute(f"SELECT max(seq) FROM {self.t('arrivals')} WHERE corpus = %s", (corpus,)).fetchone()[0]
 
+    def after_seq_of(self, corpus: str):
+        """The last seq taken by seq (the provider's resume point), or None before the first pull by seq."""
+        row = self.conn.execute(f"SELECT after_seq FROM {self.t('cursors')} WHERE corpus = %s", (corpus,)).fetchone()
+        return row[0] if row else None
+
+    def seqs(self) -> dict:
+        """{corpus: (after_seq, max_seq)} as the last pull by seq left them."""
+        return {r[0]: (r[1], r[2]) for r in self.conn.execute(f"SELECT corpus, after_seq, max_seq FROM {self.t('cursors')}")}
+
     def rewalk_at(self, corpus: str) -> int:
         row = self.conn.execute(f"SELECT rewalk_at FROM {self.t('cursors')} WHERE corpus = %s", (corpus,)).fetchone()
         return row[0] if row and row[0] is not None else 0
@@ -253,7 +294,7 @@ class Tables:
         self.conn.execute(f"UPDATE {self.t('cursors')} SET changes_since = %s WHERE corpus = %s", (stamp, corpus))
 
     def commit_page(self, corpus: str, cursor: int, total, arrivals: list, catches: list, drift: dict,
-                    move: bool = True, files: list = None) -> None:
+                    move: bool = True, files: list = None, after_seq: int = None, max_seq: int = None) -> None:
         """The page's arrival rows, file pointers, catch lines and drift, and
         the cursor moved past it (unless `move` is false: a re-walk), in one
         transaction."""
@@ -279,6 +320,9 @@ class Tables:
             self.conn.execute(f"INSERT INTO {self.t('cursors')} (corpus, cursor, source_total, updated_at) "
                               "VALUES (%s, %s, %s, now()) ON CONFLICT (corpus) DO UPDATE SET cursor = EXCLUDED.cursor, "
                               "source_total = EXCLUDED.source_total, updated_at = now()", (corpus, cursor, total))
+            if after_seq is not None:
+                self.conn.execute(f"UPDATE {self.t('cursors')} SET after_seq = %s, max_seq = %s WHERE corpus = %s",
+                                  (after_seq, max_seq, corpus))
 
 
 def land_record(conn, corpus: str, record: dict, fetched_at: str, root: str = None, land=None):
@@ -329,6 +373,67 @@ def _land_page(conn, corpus: str, recs: list, shape: dict, root, land, log):
         if fp:
             files.append((corpus, r["seq"], sha, rid, fp[0], fp[1], fp[2], fp[3]))
     return arrivals, catches, drift, n, files
+
+
+def seq_start(conn, client, corpus: str, schema: str = SCHEMA, sleep=time.sleep, log=None) -> int:
+    """Where the first pull by seq starts: -1 for a corpus never taken; else the seq of the record at the place before
+    the cursor (asked once, by place, before any deletion can have moved the places), or the highest seq taken if that
+    is lower: the lower start re-delivers a short window, which lands as held, and never skips one."""
+    t = Tables(conn, schema)
+    cursor = t.cursor_of(corpus)
+    if cursor <= 0:
+        return -1
+    page = client.call_retrying("records", {"corpus": corpus, "cursor": cursor - 1, "limit": 1}, sleep=sleep, log=log)
+    recs = check_page(page, corpus, cursor - 1)
+    at = recs[0]["seq"] if recs else None
+    taken = t.last_seq(corpus)
+    known = [x for x in (at, taken) if x is not None]
+    return min(known) if known else -1
+
+
+def pull_by_seq(conn, client, corpus: str, schema: str = SCHEMA, limit: int = PAGE, pause_s: float = PAUSE_S,
+                budget_s: float = None, max_pages: int = None, root: str = None, land=None, shape=None, log=None,
+                sleep=time.sleep) -> dict:
+    """Take `corpus` by seq (the provider's `after_seq`, live 5 December 2026) from the last seq taken to `max_seq`
+    (or the budget). The resume point is a seq, stable and never reused, so a withdrawal below it moves nothing and
+    receipts (which let the provider delete) are safe; the cursor of places is still counted beside it. ShapeError or
+    McpError leaves both at the last page landed."""
+    t = Tables(conn, schema)
+    shape = shape if shape is not None else shapes().get(corpus)
+    after = t.after_seq_of(corpus)
+    started = after is None
+    if after is None:
+        after = seq_start(conn, client, corpus, schema, sleep=sleep, log=log)
+    cursor, t0 = t.cursor_of(corpus), time.monotonic()
+    out = {"corpus": corpus, "from": cursor, "from_seq": after, "pages": 0, "landed": 0, "held": 0, "caught": 0,
+           "drift": 0, "total": None, "stopped": "end", "rewalk": False, "by": "seq", "seq started": started}
+    while True:
+        if max_pages is not None and out["pages"] >= max_pages:
+            out["stopped"] = "page limit"
+            break
+        if budget_s is not None and time.monotonic() - t0 > budget_s:
+            out["stopped"] = "budget"
+            break
+        page = client.call_retrying("records", {"corpus": corpus, "after_seq": after, "limit": limit,
+                                                "include_text": True}, sleep=sleep, log=log)
+        recs = check_seq_page(page, corpus, after)
+        out["total"], out["max_seq"] = page.get("total"), page["max_seq"]
+        arrivals, catches, drift, n, files = _land_page(conn, corpus, recs, shape, root, land, log) if recs \
+            else ([], [], {}, {}, [])
+        cursor += len(recs)
+        after = page["next_after_seq"]
+        t.commit_page(corpus, cursor, page.get("total"), arrivals, catches, drift, files=files,
+                      after_seq=after, max_seq=page["max_seq"])
+        out["pages"] += 1
+        out["drift"] += sum(k for _, k in drift.values())
+        for k, v in n.items():
+            out[k] += v
+        if not recs or after >= page["max_seq"]:
+            break
+        if pause_s:
+            sleep(pause_s)
+    out["to"], out["to_seq"] = cursor, after
+    return out
 
 
 def pull(conn, client, corpus: str, schema: str = SCHEMA, limit: int = PAGE, pause_s: float = PAUSE_S,
@@ -699,12 +804,30 @@ def pull_all(conn, client, schema: str = SCHEMA, only=None, log=None, follow: bo
     if on_listing:      # every corpus of the listing, `only` or not: the freshness record (ruling 159, freshness.py)
         on_listing(corpora)
     held = Tables(conn, schema).cursors()
+    seqs = Tables(conn, schema).seqs()
     res = {}
     for c in corpora:
         name = c["name"]
         if only and name not in only:
             continue
         want = c.get("ingest_cursor", c.get("records"))
+        top = c.get("max_seq")
+        if isinstance(top, int) and not isinstance(top, bool) and not kw.get("rewalk"):
+            # the provider's resume point by seq (live 5 December 2026): a withdrawal moves no seq, so a count that
+            # fell is no fault here; complete when the last seq taken is max_seq
+            last = seqs.get(name, (None, None))[0]
+            if last is not None and last >= top:
+                res[name] = {"corpus": name, "from": held.get(name, 0), "to": held.get(name, 0), "pages": 0, "landed": 0,
+                             "held": 0, "caught": 0, "drift": 0, "total": want, "stopped": "nothing new", "by": "seq",
+                             "from_seq": last, "to_seq": last, "max_seq": top}
+            else:
+                try:
+                    res[name] = pull_by_seq(conn, client, name, schema, log=log,
+                                            **{k: v for k, v in kw.items() if k not in ("held", "rewalk")})
+                except (McpError, ShapeError) as e:
+                    res[name] = {"corpus": name, "error": f"{type(e).__name__}: {e}"[:500]}
+            res[name]["source_cursor"] = want
+            continue
         if want is not None and held.get(name, 0) > want and not kw.get("rewalk"):
             # the MCP counts fewer records than we have taken: it removed some, every later place moved, and a
             # cursor would pass over the next arrivals. Red until a re-walk (`--rewalk`) has reconciled it
