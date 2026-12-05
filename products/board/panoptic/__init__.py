@@ -669,7 +669,6 @@ def dossier_link(ref: str) -> str:
 
 WATCH_FOUND = 12
 WATCH_SCAN = 100       # rows a view offers the search before they are ranked by closeness
-WATCH_TONE_DAYS = 30    # a watchlist page's tone bars: the last 30 days, as the dossier opens
 #: the views whose row is the thing itself, offered first
 WATCH_FIRST = ("companies", "members", "candidates", "charities", "court_judges", "directors")
 
@@ -828,15 +827,10 @@ def own_page(key: str, ds: list, conn, qs: dict, today: dt.date = None) -> str:
         name = watch.name_of(lid) if lid else ""
         term = ((qs.get("s") or [""])[0] or "").strip()[:200] if name else ""
         found = watch_search(conn, term) if term else None
-        # a list's people and organisations each with their news tone bar over the last WATCH_TONE_DAYS (Arthur,
-        # 6 December 2026: "i dont see the sentiment in the watchlist"); the feed's bars follow its own window
-        toned = ""
-        if name:
-            from products.board.panoptic import tones
-            end = today or dt.date.today()
-            toned = tones.feed_part(conn, watch.watched(list_id=lid), end - dt.timedelta(days=WATCH_TONE_DAYS), end)
+        # no tone bars here: the feed draws them (Arthur, 6 December 2026: "remove this section from the watchlist
+        # interface as we have it in feed")
         return (front.mast(f"Panoptic · {name or 'Watchlists'}", "a watchlist" if name else "what the feed follows",
-                           "QueryNZ") + toned + watch.page(href("watchlist", l=lid), lid, term=term, found=found))
+                           "QueryNZ") + watch.page(href("watchlist", l=lid), lid, term=term, found=found))
     today = today or dt.date.today()
     f = asked(qs)
     if not f.get("since"):
