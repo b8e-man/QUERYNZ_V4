@@ -160,7 +160,10 @@ body.ask-open .paper.civic .pp-ask{right:27.2rem}
   border-bottom:1px solid var(--line)}
 .paper.civic .wl-rel .wl-ticks{list-style:none;padding:0;margin:0 0 1rem}
 .paper.civic .wl-rel .wl-ticks li{padding:.22rem 0;font-size:14px}
-.paper.civic .wl-rel .wl-ticks .n{color:var(--mute);font:11.5px var(--data);margin-left:.3rem}
+.paper.civic .wl-rel .wl-ticks li{display:flex;align-items:baseline;gap:.4rem}
+.paper.civic .wl-rel .wl-ticks .n{color:var(--accent);font:11.5px var(--data);margin-left:.1rem;white-space:nowrap}
+.paper.civic .wl-rel .wl-ticks a.n:hover{text-decoration:underline}
+.paper.civic .pp-line.on .h{font-weight:700}
 .paper.civic .wl-rel input[type=checkbox]{accent-color:var(--accent);margin-right:.35rem}
 .paper.civic .wl-rel button[type=submit]{font:600 13px var(--body);color:var(--paper);background:var(--accent);border:0;
   border-radius:6px;padding:.45rem .9rem;cursor:pointer;position:sticky;bottom:0}

@@ -831,6 +831,28 @@ def own_page(key: str, ds: list, conn, qs: dict, today: dt.date = None) -> str:
         # interface as we have it in feed")
         out = (front.mast(f"Panoptic · {name or 'Watchlists'}", "a watchlist" if name else "what the feed follows",
                           "QueryNZ") + watch.page(href("watchlist", l=lid), lid, term=term, found=found))
+        about = ((qs.get("about") or [""])[0] or "").strip()[:200] if name else ""
+        if about:                                   # a related subject's articles, each opening in the inspector
+            from products.board.panoptic import related
+            ref = ((qs.get("open") or [""])[0] or "").strip()[:400]
+            ref = ref if ref.startswith("news_read:") else ""
+            pane = ""
+            if ref:
+                d = next((x for x in ds if x.key == "news"), None)
+                close = f'<a class="close" href="{esc(related.about_href(lid, about))}" title="close">×</a>'
+                try:
+                    x = d.inspect(conn, ref) if d is not None and d.inspect is not None else None
+                    pane = (f'<aside class="pp-insp">{close}'
+                            + (inspection(conn, x, "", None) if x is not None else '<p class="po-why">no such article</p>')
+                            + '</aside>')
+                except Exception as e:
+                    pane = f'<aside class="pp-insp">{close}<p class="po-why">the article could not be read: {esc(error_line(e))}</p></aside>'
+            try:
+                rows = related.articles(conn, watch.watched(list_id=lid), about, today)
+                body = related.article_page(lid, name, about, rows, ref, pane)
+            except Exception as e:
+                body = f'<p class="po-why">the articles could not be read: {esc(error_line(e))}</p>'
+            return front.mast(f"Panoptic · {about}", f"news about {name}, the last year", "QueryNZ") + body
         if name and (qs.get("rel") or [""])[0] == "1":      # the related-subjects panel, as the inspector opens
             from products.board.panoptic import related
             close = "/panoptic/watchlist?l=" + urllib.parse.quote(lid)

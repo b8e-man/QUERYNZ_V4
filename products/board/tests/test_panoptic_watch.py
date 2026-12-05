@@ -352,3 +352,31 @@ def test_the_list_page_carries_the_related_subjects_button(tmp_path):
     W.save(W.item_of("subject", subject="ports"), True, lid, p)
     h = W.page("/panoptic/watchlist", lid, path=p)
     assert f'href="/panoptic/watchlist?l={lid}&amp;rel=1">Related subjects</a>' in h
+
+
+def test_a_related_subject_s_count_opens_its_articles_each_in_the_inspector(monkeypatch):
+    import datetime as dt
+    from products.board import db
+    from products.board.panoptic import related as R, watch as W
+    h = R.panel("l1", "Ports", [("commercial fishing", 21, False)], "/x")
+    assert 'href="/panoptic/watchlist?l=l1&amp;about=commercial+fishing"' in h and ">21 articles</a>" in h
+    asked = []
+    row = {"url_key": "example.nz/a", "title": "Quota cut", "host": "example.nz", "url": "https://example.nz/a",
+           "published_at": dt.datetime(2026, 12, 2, 9)}
+    monkeypatch.setattr(db, "rows", lambda conn, sql, p=(): asked.append((sql, p)) or [row])
+    got = R.articles(None, [{"kind": "subject", "subject": "Fisheries"}], " Commercial  Fishing ", dt.date(2026, 12, 6))
+    assert got == [row] and asked[0][1]["about"] == "commercial fishing" and "order by n.published_at desc" in asked[0][0]
+    assert R.articles(None, [], "x") == [] and R.articles(None, [{"kind": "subject", "subject": "a"}], "") == []
+    from products.board import panoptic as P
+    from products.board.panoptic.domain import Inspection
+    monkeypatch.setattr(W, "name_of", lambda l: "Ports" if l == "l1" else "")
+    monkeypatch.setattr(W, "watched", lambda list_id=None: [{"kind": "subject", "subject": "fisheries"}])
+    monkeypatch.setattr(R, "articles", lambda conn, items, about, today=None: [row])
+    page = P.own_page("watchlist", [], None, {"l": ["l1"], "about": ["commercial fishing"]}, dt.date(2026, 12, 6))
+    assert "Panoptic · commercial fishing" in page and "Quota cut" in page and "pp-insp" not in page
+    assert "about=commercial+fishing&amp;open=news_read%3Aexample.nz%2Fa" in page
+    news = type("D", (), {"key": "news", "inspect": staticmethod(lambda conn, ref: Inspection(title="Quota cut", when="2 Dec 2026"))})()
+    monkeypatch.setattr(P, "inspection", lambda conn, x, board, open_href=None, back="": f"<h2>{x.title}</h2>")
+    page = P.own_page("watchlist", [news], None, {"l": ["l1"], "about": ["commercial fishing"], "open": ["news_read:example.nz/a"]},
+                      dt.date(2026, 12, 6))
+    assert '<aside class="pp-insp">' in page and "pp-line on" in page and page.index("Quota cut") < page.index("pp-insp")
