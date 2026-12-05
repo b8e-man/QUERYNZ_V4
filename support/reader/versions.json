@@ -49,8 +49,8 @@
    "registers/companies/filings.py",
    "registers/companies/monitor.py"
   ],
-  "reader": "registers.companies.filings 1",
-  "sha256": "6ab37a2f487bf1496c74bf1557dfd874427621d9627cdbabbda1e84374674740"
+  "reader": "registers.companies.filings 2",
+  "sha256": "693c0f0ed4e7bc8fe452ad4f413bf88d82dde873018ee0bd1a5c7b8fc592ddc8"
  },
  "registers/companies/monitor.py": {
   "files": [
@@ -58,8 +58,8 @@
    "registers/companies/load.py",
    "registers/companies/monitor.py"
   ],
-  "reader": "registers.companies.monitor 14",
-  "sha256": "4ace4c02573cc765836e8d9105dd2e25ef2e9e54270da145fd8f07f1eb9695d9"
+  "reader": "registers.companies.monitor 15",
+  "sha256": "cbcc3e9959294a87d36dd49d2e596536791efa6588e5c5503fc72c7d6edd8691"
  },
  "registers/companies/read.py": {
   "files": [
@@ -101,8 +101,8 @@
    "registers/council_minutes/provider.py",
    "registers/council_minutes/read.py"
   ],
-  "reader": "registers/council_minutes/provider.py entry_of",
-  "sha256": "0ee8209c49b5a4fae1f060826fc8e764807cf6348ca93cec92ab2d7158b26d47"
+  "reader": "registers/council_minutes/provider.py entry_of 2",
+  "sha256": "4d647ee03a8368f1a05f6dba9a14f2c43d8a9a87b430c44e5cd784967e3c2cb5"
  },
  "registers/council_minutes/read.py": {
   "files": [

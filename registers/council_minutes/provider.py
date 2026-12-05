@@ -33,7 +33,7 @@ from urllib.parse import unquote, urlsplit
 from registers.council_minutes import capture, read
 
 CORPUS = "council-meetings"
-READER = "registers/council_minutes/provider.py entry_of"
+READER = "registers/council_minutes/provider.py entry_of 2"
 PROFILE = "provider-council-meetings-record"
 PROFILE_VERSION = 1
 #: PROVISIONAL field names for a record that names its meeting (see the module's note): our field → the record's

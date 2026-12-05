@@ -32,6 +32,7 @@ from collections import Counter
 from urllib.parse import urlsplit
 
 from registers.directories import capture, read
+from support.staging import unlog as unlog_staging
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCHEMA = "directories"
@@ -91,6 +92,7 @@ def create_tables(conn, schema: str) -> None:
     for t, private in TABLES:
         conn.execute(f"DROP TABLE IF EXISTS {table(schema, t, private)} CASCADE")
     conn.execute(sql("tables.sql", schema))
+    unlog_staging(conn, schema)   # a staging build writes no WAL; the lane's own schema stays logged (R2, 6 December 2026)
 
 
 def _copy(conn, name: str, cols: tuple, rows) -> int:

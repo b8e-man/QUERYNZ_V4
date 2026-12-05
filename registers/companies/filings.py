@@ -24,7 +24,7 @@ import json
 
 from support.docstore.landing import land
 
-READER = "registers.companies.filings 1"
+READER = "registers.companies.filings 2"
 WHY = "filings"
 #: the companies the queue holds: every company of the latest file whose status names a liquidation, by every
 #: status spelling, of the five company kinds (5,216 on 3 December 2026), the most recently registered first
