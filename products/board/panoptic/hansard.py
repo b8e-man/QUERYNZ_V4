@@ -257,21 +257,17 @@ def debates(conn, since: dt.date, until: dt.date, f: dict) -> list:
             turns.setdefault((t["sitting_on"], t["section_index"]), []).append(t)
     pdfs = {r["sitting_on"]: r for r in db.rows(conn, "select sitting_on, document from pub.hansard_days "
                                                       "where sitting_on = any(%s) and document <> ''", (days,))}
-    refs = [f"hansard:{t['key']}" for ts in turns.values() for t in ts]
-    seats = _seats(conn, refs)
-    # a turn no confirmed link places (the split's turns: the links join the old copy's) is the seat held that day by
-    # the roster name (seats_on_day), read for every day of the page at once
-    loose: dict = {}
+    # a turn's seat is the seat held that day by the roster name (seats_on_day, as the inspector reads it), for every
+    # day of the page at once. Never the links lane's member-on-the-day links: they join the old copy's turns, whose
+    # keys the split's reuse for other turns ("2026-09-23/10/1" is Ryan Hamilton in the split, Chris Hipkins in the
+    # old copy), so a link would name the wrong member
+    by_day: dict = {}
     for ts in turns.values():
         for t in ts:
-            if f"hansard:{t['key']}" not in seats:
-                loose.setdefault(t["sitting_on"], []).append(t["member_name"])
-    on_day = seats_on_days(conn, loose)
-    for ts in turns.values():
-        for t in ts:
-            ref = f"hansard:{t['key']}"
-            if ref not in seats and (t["sitting_on"], t["member_name"]) in on_day:
-                seats[ref] = on_day[(t["sitting_on"], t["member_name"])]
+            by_day.setdefault(t["sitting_on"], []).append(t["member_name"])
+    on_day = seats_on_days(conn, by_day)
+    seats = {f"hansard:{t['key']}": on_day[(t["sitting_on"], t["member_name"])] for ts in turns.values() for t in ts
+             if (t["sitting_on"], t["member_name"]) in on_day}
     members = _members(conn, seats.values())
     out = []
     for s in sections:

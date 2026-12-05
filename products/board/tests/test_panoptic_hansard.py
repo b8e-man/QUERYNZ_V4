@@ -46,7 +46,10 @@ QUESTIONS = [
          reply_present=True, question_text="Old.", question_text_names_address=False, document="", citation_url=""),
 ]
 SEAT = {"Alpha, Hon Ann": "ge-2023/seat/alpha", "Beta, Bob": "ge-2023/seat/beta", "Gamma, Hon Cy": "ge-2023/seat/gamma"}
-LINKS = [dict(row_a=f"hansard:{s['key']}", row_b=f"house:{SEAT[s['member_name']]}", rule="member-on-the-day@1",
+#: the links lane's member-on-the-day links join the old copy's turns, whose keys the split reuses for other turns: each
+#: speech key here links to another member's seat, and the page must still name the member the roster prints
+WRONG = {"Alpha, Hon Ann": "ge-2023/seat/gamma", "Beta, Bob": "ge-2023/seat/alpha", "Gamma, Hon Cy": "ge-2023/seat/beta"}
+LINKS = [dict(row_a=f"hansard:{s['key']}", row_b=f"house:{WRONG[s['member_name']]}", rule="member-on-the-day@1",
               grade="confirmed") for s in SPEECHES]
 LINKS += [dict(row_a="house:ge-2023/seat/beta", row_b="parliament:q1#asker", rule="member-on-the-day@1", grade="confirmed"),
           dict(row_a="house:ge-2023/seat/gamma", row_b="parliament:q1#minister", rule="member-on-the-day@1", grade="confirmed"),
