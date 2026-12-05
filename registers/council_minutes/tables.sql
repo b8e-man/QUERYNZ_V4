@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS council_minutes.read_listings (
     document    text PRIMARY KEY,
     host        text NOT NULL,
     asked_at    timestamptz,                         -- NULL for a sample listing (no capture record)
-    state       text NOT NULL CHECK (state IN ('read', 'set aside')),
+    state       text NOT NULL CHECK (state IN ('read', 'set aside', 'provider')),  -- provider: a council-meetings record that began a meeting
     year        integer,
     grid_rows   integer NOT NULL DEFAULT 0,          -- the grid's rows, counted apart from the reader
     meetings    integer NOT NULL DEFAULT 0,
@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS council_minutes.read_listings (
 
 -- one row per meeting row of a listing (a supplementary agenda is its own row, as the council lists it)
 CREATE TABLE IF NOT EXISTS council_minutes.meetings (
-    key              text PRIMARY KEY,                -- <host>/<first document's stem>
+    key              text PRIMARY KEY,                -- <host>/<first document's stem>; provider/<council>/<date>/<body or code>
     council          text NOT NULL,
     host             text NOT NULL,
     body             text NOT NULL,                   -- the committee, board or council as listed; never the venue
@@ -78,14 +78,15 @@ CREATE TABLE IF NOT EXISTS council_minutes.meetings (
     minutes_url      text,
     minutes_sha256   text,                            -- the minutes PDF's hash where held (landed, or the old estate's)
     minutes_held     text NOT NULL,                   -- landed | held by the old estate | not yet captured | failed | no minutes listed | html only
-    document         text NOT NULL,                   -- the listing page's sha256
+    document         text NOT NULL,                   -- the listing page's sha256, or the provider's record's
     page             integer NOT NULL DEFAULT 1,
-    place            text NOT NULL,                   -- 'row n' of the grid
-    listing_url      text NOT NULL,
+    place            text NOT NULL,                   -- 'row n' of the grid, or 'council-meetings seq n'
+    listing_url      text,                            -- NULL for a meeting only the provider's copy names
     read_from        text NOT NULL,
     reader           text NOT NULL,
     profile          text NOT NULL,
     profile_version  integer NOT NULL,
+    source           text NOT NULL DEFAULT 'infocouncil' CHECK (source IN ('infocouncil', 'provider', 'both')),
     loaded_at        timestamptz NOT NULL DEFAULT now()
 );
 
@@ -93,8 +94,8 @@ CREATE TABLE IF NOT EXISTS council_minutes.meetings (
 CREATE TABLE IF NOT EXISTS council_minutes.documents (
     key              text PRIMARY KEY,                -- <host>/<file>
     meeting_key      text NOT NULL,
-    kind             text NOT NULL CHECK (kind IN ('agenda', 'agenda attachments', 'minutes', 'minutes attachments')),
-    format           text NOT NULL CHECK (format IN ('pdf', 'html')),
+    kind             text NOT NULL CHECK (kind IN ('agenda', 'agenda attachments', 'minutes', 'minutes attachments', 'document')),
+    format           text NOT NULL CHECK (format IN ('pdf', 'html', 'other')),
     file             text NOT NULL,
     url              text NOT NULL,
     size_as_printed  text,
@@ -103,6 +104,7 @@ CREATE TABLE IF NOT EXISTS council_minutes.documents (
     document         text NOT NULL,
     page             integer NOT NULL DEFAULT 1,
     place            text NOT NULL,
+    source           text NOT NULL DEFAULT 'infocouncil' CHECK (source IN ('infocouncil', 'provider', 'both')),
     loaded_at        timestamptz NOT NULL DEFAULT now()
 );
 
