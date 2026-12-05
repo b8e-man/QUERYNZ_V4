@@ -191,11 +191,8 @@ body.ask-open .paper.civic .pp-ask{right:27.2rem}
 .paper.civic .is-new > time::after,.paper.civic .pp-story.is-new .by::before{content:"new";font:600 10.5px var(--body);
   color:#fff;background:var(--dom);border-radius:4px;padding:.05rem .3rem;margin-left:.35rem;vertical-align:1px}
 .paper.civic .pp-story.is-new .by::before{margin:0 .45rem 0 0}
-/* the tools line, and compact view */
+/* the tools line, and the compact view the page always is (the class "dense") */
 .paper.civic .pp-tools{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1.2rem;margin:.6rem 0 0;font-size:12.5px;color:var(--mute)}
-.paper.civic .pp-tools button{font:500 12.5px var(--body);color:var(--ink);background:var(--paper);border:1px solid var(--line);
-  border-radius:6px;padding:.3rem .7rem;cursor:pointer}
-.paper.civic .pp-tools button[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
 .paper.civic kbd{font:11px var(--data);background:var(--paper);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 .3rem}
 .paper.civic.dense .pp-story p,.paper.civic.dense .pp-names,.paper.civic.dense .pp-tags,.paper.civic.dense .pp-story .pic{display:none}
 .paper.civic.dense .pp-story h3{font-size:16px;margin-bottom:.15rem}

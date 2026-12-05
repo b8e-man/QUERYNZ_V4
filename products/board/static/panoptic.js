@@ -34,21 +34,6 @@
     });
   }
 
-  // ── compact view ──
-  var dense = paper.querySelector(".dense-toggle");
-  function setDense(on) {
-    paper.classList.toggle("dense", on);
-    if (dense) {
-      dense.setAttribute("aria-pressed", on ? "true" : "false");
-      dense.textContent = on ? "Full view" : "Compact view";
-    }
-    put("localStorage", "panoptic-dense", on ? "1" : "0");
-  }
-  if (dense) {
-    setDense(get("localStorage", "panoptic-dense") === "1");
-    dense.addEventListener("click", function () { setDense(!paper.classList.contains("dense")); });
-  }
-
   // ── since you last looked ──
   if (domain) {
     var seenKey = "panoptic-seen-" + domain;

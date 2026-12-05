@@ -291,3 +291,4 @@ count moving while the sightings scans write. Lesson.
 - 2026-12-05: Panoptic diaries: the by-day default reverted at Arthur's word ("I have made a mistake"); the grid across the ministers is now the default, each minister with the portfolios their entries name. Diaries tests only; committed, release held for the batch.
 - 2026-12-05: carded for overnight (Arthur: "save it for overnight work"): diary parties from a title name that matches one register organisation (DB Breweries missed), reader parties 3 with its profile first. querynzv4-work/inbox/cards/2026-12-06-diary-parties-from-register-names.md
 - 2026-12-05: Panoptic courts: Judge filter (a choice of 403 joined judges; judgments the judge sat on) and Counsel filter (the printed name), Arthur. Courts tests only; committed, release held for the batch.
+- 2026-12-05: Panoptic is always the compact view; the Full/Compact switch is gone (Arthur). Panoptic tests; committed, release held for the batch.

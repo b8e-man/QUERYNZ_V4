@@ -433,9 +433,9 @@ def body_of(d: Domain, stories: list, f: dict, link=None, also=None) -> str:
     return "".join(section(d, name, items, f) for name, items in groups)
 
 
-#: under the bar: the density switch and the keys (static/panoptic.js sets both; without script it is a line of text)
-TOOLS = ('<div class="pp-tools"><button class="dense-toggle" type="button" aria-pressed="false">Compact view</button>'
-         '<span class="keys"><kbd>j</kbd> <kbd>k</kbd> move between stories, <kbd>Enter</kbd> opens, '
+#: under the bar: the keys. The page is always the compact view (Arthur, 5 December 2026: "get rid of full and compact
+#: view and just default to compact"): no switch
+TOOLS = ('<div class="pp-tools"><span class="keys"><kbd>j</kbd> <kbd>k</kbd> move between stories, <kbd>Enter</kbd> opens, '
          '<kbd>Esc</kbd> closes the inspector</span></div>')
 
 
@@ -797,5 +797,5 @@ def render(conn, path: str, qs: dict, today: dt.date = None) -> str:
     ask = '<button class="pp-ask" type="button" aria-controls="chat" aria-expanded="false">Ask the registers</button>'
     from products.board.panoptic import theme
     dom = f' data-domain="{esc(d.key)}"' if d is not None else ""
-    return panes.page("", [], [f'<style>{front.CSS}{CSS}{theme.css()}</style><div class="paper civic"{dom}>{inner}{ask}</div>{script}'],
+    return panes.page("", [], [f'<style>{front.CSS}{CSS}{theme.css()}</style><div class="paper civic dense"{dom}>{inner}{ask}</div>{script}'],
                       tab=TAB)
