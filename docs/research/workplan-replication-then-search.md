@@ -60,6 +60,25 @@ The old estate kept its backups on both boxes; the new estate never did. The old
 | M3 | The off-site spool cut back once M1 is proven (a restore then comes from node1's mirror or the bucket). | Arthur's word |
 | M4 | Council meetings on the second hard disks (Arthur, 6 December 2026: "use these HDDs to store the council documents"): the document store given a second location (node2 `/mnt/hdd/qv4-docs-councils`), written there, mirrored to node1 `/mnt/hdd1`; then the corpus out of hold in `qv4-mcp-pull`. | none; the set (years, kinds) as Arthur rules |
 
+**Council meetings, the set (Arthur, 6 December 2026: "we want everything from the council meetings, and we will store
+all of it but we will only populate the estate with the minutes and agendas initially. Later we will add the addenda so
+we need to have fields prepared for that when the time comes"):**
+
+- **Stored whole.** Every record and file the provider serves for the corpus (minutes, agendas, every attachment), the
+  full backfill, lands in the document store's council location and its mirror, and is receipted as any other.
+- **Read and loaded: minutes and agendas only.** The council lane's reader and load take a document whose kind is
+  minutes or agenda; an attachment is stored, listed and not read.
+- **Prepared for the attachments now**, so adding them later is a reading step and no change of tables:
+  - every council document row carries `doc_kind` (`minutes`, `agenda`, `attachment`, or `other` as the provider names
+    it), `meeting_key` (the meeting it belongs to), `parent_sha256` (the agenda or minutes an attachment hangs from),
+    `attachment_no` and `attachment_title` (as the agenda lists it), `pages` and `bytes`;
+  - a `read_state` per document: `stored` (held, not read), `read`, `held` (a reason); attachments start `stored`;
+  - the published meeting view lists a meeting's attachments by title and count, marked not yet read, and links each
+    to its stored document;
+  - the search store (phase S) indexes what is read; an attachment enters it when it is read.
+- **Later**, the attachments are read by a profile of their own (or the agenda profile extended), which is a reading
+  task: the profile is written, and Arthur is told what it reads, before it runs.
+
 M runs beside R and S: it writes no change log.
 
 ## Phase S: search across every document (keyword and meaning, built together)
