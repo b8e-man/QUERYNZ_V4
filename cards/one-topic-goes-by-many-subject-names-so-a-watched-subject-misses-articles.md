@@ -80,3 +80,5 @@ search is built with the keyword search, not after it. In the same build:
 9. The board's single matcher runs both searches and fuses them; a local scoring model and a cut-off set from
    articles Arthur judges decide what a watched subject's list holds.
 The first measure (news alone) now covers both: index size, vector size, build and embedding time, WAL volume.
+
+6 December 2026: workplan written, replication first: docs/research/workplan-replication-then-search.md.

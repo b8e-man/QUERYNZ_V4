@@ -1,0 +1,69 @@
+# Workplan: replication volume first, then estate-wide search
+
+Arthur, 6 December 2026: "make a workplan that fixes the replication issue first. this is important. then proceeds
+with the search card we have been developing. we want to fan this out into multiple agents to build it rapidly."
+
+The search card: `cards/one-topic-goes-by-many-subject-names-so-a-watched-subject-misses-articles.md` (keyword and
+meaning search across every document, built together). Research: `/home/user/querynzv4-work/reports/News subject
+tagging methods.md`.
+
+## Where it stands (measured 6 December 2026, 11:15)
+
+- The primary writes **about 207–242 GB of change log (WAL) a day** against a budget of 64 (`checks.standby`; the
+  15-minute readings in `live/checks/wal-readings.jsonl`). The standby is connected and caught up; the risk is that
+  node2 down for more than about 10 hours outruns the slot's 100 GB keep and needs a full copy.
+- WAL is the whole database server's, every database on it (querynz_v4 545 GB, extractions 257 GB, incoming_news
+  63 GB, nzbn_canonical 26 GB).
+- The links lane is not the cause: its rebuilt tables are already unlogged (22 tables, 60 GB). `links.sightings`
+  (5.8 GB, logged, rewritten about 11 times over) is.
+- The largest single source by interval is **`qv4-linz-load`**: every 15-minute interval over 30 GB had it running.
+  It has **failed every night since 2 December** (exit 1, after 25–55 minutes), so each night it writes its load to
+  logged staging (`staging_linz_load_private`, 119 GB, logged) and throws it away.
+- Attribution by interval is smeared across jobs that overlap (news-read runs 3.5 hours and takes credit for its
+  neighbours): the first task is an exact per-job measure.
+
+## Phase R: replication (first; the search build does not start its backfill until R's exit test passes)
+
+Exit test: under 64 GB of WAL a day on three days running, the standby check green.
+
+| Track | What | Who | Reads / writes |
+| --- | --- | --- | --- |
+| R0 | **Per-job WAL measure.** The scheduler records the WAL position at each job's start and finish into its run record (`support/scheduler`), and a board line ranks jobs by WAL written. Serialised test runs of the top suspects where overlap hides them. | integrator, first, small | support/scheduler, checks |
+| R1 | **LINZ load.** Why it fails every night since 2 December; staging made unlogged (regenerable: a crash means the load starts again); load only sources with a new pull; apply changes to `linz_private`/`pub.linz_*` instead of rewriting whole tables. | agent, `registers/linz` | its own lane |
+| R2 | **Other staging schemas** (courts, parliament, companies, card companies, LINZ): unlogged, since a staging table is rebuilt by its next load; the published tables stay logged. One change per lane, each with its load proved after. | agent, per-lane folders | staging only |
+| R3 | **`links.sightings`** and the other logged tables a build wipes and refills (`links.model_name_checks`, `sightings_done`): which are ledgers (keep logged, write only changes) and which are regenerable (unlogged, `qv4-links-empty` already refills). | agent, `links/` (not `links/review.py`) | links |
+| R4 | **Readers and loads that rewrite whole tables** (news read and load, courts check, source lights, full tier, companies history), named by R0's measure, made to write only what changed. | agents, one per lane R0 names | their lanes |
+| R5 | **Database server settings** that cut WAL without changing what is stored: `wal_compression`, a longer `checkpoint_timeout` (fewer full-page images). A server setting on node1's cluster, which also holds the old estate's databases: **Arthur's word** (hard limit 22) before any change. | integrator proposes, Arthur decides | none until his word |
+
+R1–R4 run in parallel once R0 names the order. Each closes with the lane's tests, a load proved on live, and its WAL
+measured before and after.
+
+## Phase S: search across every document (keyword and meaning, built together)
+
+Decided (card, 6 December): one search store for the estate, **logged** (replicates, survives a failover), marked
+regenerable so the off-site dumps skip it; a word index and vectors per document or passage, keyed by sha256 and its
+reading's key, never a copy of the text; text already in a lane table indexed in place; the board only.
+
+| Track | What | Who | Gate |
+| --- | --- | --- | --- |
+| S0 | **Contract**: the search store's tables, keys, passage rule, the regenerable class, how a lane hands text in, how a withdrawal and a new reading refresh a row. Written first; every other track builds to it. | integrator | none |
+| S1 | **pgvector** on the database server (a package install: Arthur's sudo); the store's tables and indexes; the off-site copy told to skip them. | integrator | Arthur's sudo |
+| S2 | **Text adapters**, one per lane: news (in place), Hansard sections, council minutes, courts judgments, Gazette, parliament papers, the rest; each reads a reading by key, never by scanning the store. | one agent per lane group | none (no model reads) |
+| S3 | **Embedding**: the `embedding` profile (local bge-m3) as a step after each document profile's reader; passages; the backfill in scheduled card windows (one profile per card, each swap recorded); new documents on processors. | agent, `support/` + profiles | **reading task: each profile updated and Arthur told exactly what it reads before it runs** |
+| S4 | **Query**: one hybrid search (word index and vectors, fused by rank), a local scoring model and cut-off; the board's three subject matchers (feed, tone bars, related subjects) replaced by it; a watched subject carries other words Arthur adds. | agent, `products/board` | scoring model's profile: Arthur told |
+| S5 | **Measure**: judged sets for mussel farming, salmon farming and the Fisheries Act (pooled from the tags, the word index and the vectors); recall and precision before and after; the cut-off from Arthur's judgments. | agent + Arthur's review set | Arthur judges |
+| S6 | **Backfill**, lane by lane, news first: paced under the WAL budget R leaves, off-peak, readings read by key on node2; each lane's size, time and WAL measured before the next. | integrator schedules | R's exit test |
+
+S0 first; then S1, S2, S3, S4 in parallel; S5 once S2 and S4 run on news; S6 last.
+
+## How the agents run
+
+- Each agent works in its own working copy (worktree) on its own folders, named in its brief with this plan, the
+  hard limits, `core.md` and the lessons for its area (`bin/lessons "<area>"`). No agent touches another's folders,
+  the old estate, `links/review.py`, credentials, or a lane's `create_tables` against the live database.
+- Each agent closes with its tests passing (pytest's own exit code), a lesson, and a merge request; the integrator
+  merges, runs the suite in parallel parts, and releases in batches on both boxes.
+- Any reading task (S3, a scoring model) waits for the profile update and Arthur's word; a server setting (R5) and
+  pgvector (S1) wait for him.
+- Councils: the council-meetings corpus stays held out of the pull until Arthur rules on its storage; the search
+  build takes council minutes as they are.
