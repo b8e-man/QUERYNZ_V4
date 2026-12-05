@@ -1,0 +1,4 @@
+# registers/directories/sample.list: hashes and key: lines only. EMPTY on 6 December 2026: neither estate-whitepages nor
+# estate-yellow is served, and the three samples of each kind were asked for that day (estate-directories-status@2026-12-06).
+# When they land, list each by its record's sha256 and kind, `key: record <kind> <record sha256> [<file sha256>]`, never by its address (a
+# residential page's address can spell a person's name).
