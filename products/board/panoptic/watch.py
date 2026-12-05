@@ -203,6 +203,8 @@ def take(form: dict, path: str = None) -> str:
         return "/panoptic/watchlist"
     if do == "create":                          # the Watchlists page's own button (Arthur, 5 December 2026)
         return "/panoptic/watchlist?l=" + urllib.parse.quote(make_list(get("name"), path))
+    if do == "capture":                         # the graph's button: every person and organisation drawn, one new list
+        return "/panoptic/watchlist?l=" + urllib.parse.quote(capture(get("name"), form.get("items") or [], path))
     if do == "add":                             # from a list's own search: onto this list, the thing's others kept
         lid = get("list")
         if lid not in {x["list"] for x in lists(path)}:
@@ -224,6 +226,42 @@ def take(form: dict, path: str = None) -> str:
     for lid in sorted(now_on - wanted):
         save(item, False, lid, path)
     return back
+
+
+CAPTURE_MOST = 250
+
+
+def capture(name: str, items: list, path: str = None) -> str:
+    """A watchlist of the given name (made, or the standing one of that name) holding every entity in `items`: JSON
+    texts, each [[ref, label], ...], as the graph's "Capture watchlist" sends them (Arthur, 6 December 2026: "takes all
+    the entities in the graph and puts them in a watch list"). A ref that is no register record (a joint parcel) is
+    passed over; at most CAPTURE_MOST. The list's id."""
+    pairs = []
+    for text in items:
+        try:
+            got = json.loads(text)
+        except ValueError:
+            raise ValueError("the graph's entities could not be read")
+        pairs += [p for p in got if isinstance(p, list) and len(p) == 2]
+    things, seen = [], set()
+    for ref, label in pairs:
+        if not isinstance(ref, str) or ref.startswith(("parcel:", "event:")):
+            continue
+        try:
+            item = item_of("entity", ref, str(label or "")[:200])
+        except ValueError:
+            continue
+        if item["id"] not in seen:
+            seen.add(item["id"])
+            things.append(item)
+    if not things:
+        raise ValueError("the graph holds no person or organisation to watch")
+    lid = make_list(name, path)
+    on = state(path)["on"]
+    for item in things[:CAPTURE_MOST]:
+        if lid not in on.get(item["id"], set()):
+            save(item, True, lid, path)
+    return lid
 
 
 def button(kind: str, back: str, st, **fields) -> str:

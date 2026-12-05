@@ -293,3 +293,27 @@ def test_a_watched_subject_gets_the_tone_of_its_coverage_said_as_such(monkeypatc
     assert "gives a subject no tone of its own" in h
     monkeypatch.setattr(db, "rows", lambda conn, sql, params=(): [{"articles": 2, "tone": None, "n": None}])
     assert "no tone in the news about it" in tones.bar(tones.subject_counted(None, "kelp", None, None), "about kelp")
+
+
+def test_the_graph_s_capture_makes_one_list_of_every_entity_drawn_and_passes_over_parcels(tmp_path):
+    import json
+    p = str(tmp_path / "watch.jsonl")
+    items = [["companies:companies/1", "ACME EXAMPLE LIMITED"], ["shareholders:companies/1/shareholder/0002", "Ann Example"],
+             ["parcel:companies/1:p2", "held jointly by 2"], ["companies:companies/1", "ACME EXAMPLE LIMITED"]]
+    back = W.take({"do": ["capture"], "name": ["graph of Acme"], "items": [json.dumps(items)]}, path=p)
+    lid = W.lists(p)[0]["list"]
+    assert back == f"/panoptic/watchlist?l={lid}" and W.lists(p)[0]["name"] == "graph of Acme"
+    assert [r["label"] for r in W.watched(p, lid)] == ["ACME EXAMPLE LIMITED", "Ann Example"], "no parcel, no twice"
+    W.take({"do": ["capture"], "name": ["Graph of acme"], "items": [json.dumps(items)]}, path=p)
+    assert len(W.lists(p)) == 1 and len(W.watched(p, lid)) == 2, "the same name again adds nothing twice"
+    with pytest.raises(ValueError):
+        W.take({"do": ["capture"], "name": ["empty"], "items": [json.dumps(items[2:3])]}, path=p)
+    with pytest.raises(ValueError):
+        W.take({"do": ["capture"], "name": [""], "items": [json.dumps(items)]}, path=p)
+
+
+def test_the_graph_carries_the_capture_watchlist_form():
+    from products.board.panoptic import graph as G
+    h = G.section("companies:companies/1", "ownership")
+    assert 'class="pg-capture"' in h and 'action="/panoptic/watch"' in h and 'value="capture"' in h
+    assert ">Capture watchlist</button>" in h

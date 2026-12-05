@@ -51,6 +51,15 @@
     box.querySelectorAll(".pg-mode button").forEach(function (b) {
       b.addEventListener("click", function () { self.start(b.getAttribute("data-mode")); });
     });
+    // "Capture watchlist": every person and organisation drawn now (the ticked categories), as one new watchlist
+    var cap = box.querySelector(".pg-capture");
+    if (cap) {
+      cap.addEventListener("submit", function (ev) {
+        var items = self.entities();
+        if (!items.length) { ev.preventDefault(); self.info.textContent = "the graph holds no person or organisation to watch"; return; }
+        cap.querySelector("input[name=items]").value = JSON.stringify(items);
+      });
+    }
     this.start(box.getAttribute("data-mode") || "connections");
   }
 
@@ -328,6 +337,11 @@
     this.drawn = {};
     v.nodes.forEach(function (id) { self.drawn[id] = P(id); });
     this.hover = null;
+    var nameBox = this.box.querySelector(".pg-capture input[name=name]"), rootNode = this.nodes[this.root];
+    if (nameBox && rootNode && (!nameBox.value || nameBox.value === nameBox.getAttribute("data-auto"))) {
+      nameBox.value = ("graph of " + rootNode.label + (this.mode === "ownership" ? " (ownership)" : "")).slice(0, 80);
+      nameBox.setAttribute("data-auto", nameBox.value);    // a name typed by hand is kept when the mode changes
+    }
     if (!this.placed) {                      // the first drawing opens on the root
       this.placed = true;
       var rp = P(this.root);
@@ -389,6 +403,17 @@
       }
     }
     this.draw();
+  };
+
+  // the people and organisations drawn now: [[ref, label]], no joint parcel, no event, no suppressed name, at most 250
+  Graph.prototype.entities = function () {
+    var self = this, out = [];
+    Object.keys(this.drawn || {}).forEach(function (id) {
+      var n = self.nodes[id];
+      if (!n || n.suppressed || (n.kind !== "person" && n.kind !== "organisation")) { return; }
+      if (out.length < 250) { out.push([id, String(n.label || "").slice(0, 200)]); }
+    });
+    return out;
   };
 
   // the hover over a company: its owners (its own dossier, which opens on its ownership) and its holdings (drawn here)

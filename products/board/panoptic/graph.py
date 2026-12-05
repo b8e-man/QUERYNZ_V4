@@ -868,6 +868,12 @@ CSS = """
 .pg-kinds i.dash{background:repeating-linear-gradient(90deg,#5b6876 0 4px,transparent 4px 7px)!important}
 .pg-graph[data-mode=ownership] .pg-kinds{display:none}
 .pg-canvas{overflow:auto;max-height:70vh;margin-top:.5rem;border-top:1px solid var(--line,#d8dee5);position:relative}
+.pg-capture{display:flex;gap:.35rem;align-items:center;margin-left:auto}
+.pg-capture input[type=text]{font:inherit;font-size:13px;padding:.25rem .45rem;border:1px solid var(--line,#d8dee5);
+  border-radius:5px;width:14rem;background:var(--paper,#fff);color:var(--ink,#15202b)}
+.pg-capture button{font:600 12.5px inherit;padding:.3rem .7rem;border-radius:5px;border:0;cursor:pointer;
+  background:var(--accent,#1d5d6b);color:#fff}
+.pg-capture button:focus-visible,.pg-capture input:focus-visible{outline:2px solid var(--accent,#1d5d6b);outline-offset:1px}
 .pg-hover{position:absolute;display:none;z-index:2;min-width:13rem;max-width:20rem;background:var(--paper,#fff);
   border:1px solid var(--line,#d8dee5);border-radius:6px;box-shadow:0 2px 8px rgba(21,32,43,.16);padding:.45rem .55rem;
   font-size:12.5px;line-height:1.35}
@@ -914,7 +920,13 @@ def section(ref: str, mode: str = "connections") -> str:
             f'<div class="pg-bar"><div class="pg-mode" role="group" aria-label="mode">'
             f'<button type="button" data-mode="connections" aria-pressed="{pressed("connections")}">Connections</button>'
             f'<button type="button" data-mode="ownership" aria-pressed="{pressed("ownership")}">Beneficial ownership</button></div>'
-            f'<fieldset class="pg-kinds" aria-label="edge categories">{boxes}</fieldset></div>'
+            f'<fieldset class="pg-kinds" aria-label="edge categories">{boxes}</fieldset>'
+            f'<form class="pg-capture" method="post" action="/panoptic/watch"><input type="hidden" name="do" value="capture">'
+            f'<input type="hidden" name="items" value="[]">'
+            f'<input type="text" name="name" maxlength="80" required aria-label="name for the new watchlist" '
+            f'placeholder="name for the new watchlist">'
+            f'<button type="submit" title="every person and organisation drawn, as one new watchlist">Capture watchlist</button>'
+            f'</form></div>'
             f'<div class="pg-canvas"><p class="pg-notes">drawing the graph…</p></div>'
             f'<p class="pg-info" aria-live="polite"></p><ul class="pg-notes"></ul>'
             f'<noscript><p class="pg-notes">The graph needs script; the records are listed on this page.</p></noscript>'
