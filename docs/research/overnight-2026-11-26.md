@@ -294,3 +294,4 @@ count moving while the sightings scans write. Lesson.
 - 2026-12-05: Panoptic is always the compact view; the Full/Compact switch is gone (Arthur). Panoptic tests; committed, release held for the batch.
 - 2026-12-05: Panoptic watchlists: Create watchlist button; each list a search that adds a person, an organisation or a subject (Arthur). Panoptic tests; committed, release held for the batch.
 - 2026-12-05: Panoptic feed: the paper layout (lead, sections) withdrawn at Arthur's word; one list newest first. Panoptic tests; committed, release held for the batch.
+- 2026-12-05: stopped at Arthur's word; queued for later: confirmed links as a count opening a dossier (half built, stashed), politicians named with ministry or electorate or list. querynzv4-work/inbox/cards/2026-12-05-panoptic-later.md
