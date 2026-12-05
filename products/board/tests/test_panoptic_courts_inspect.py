@@ -73,12 +73,22 @@ class Cur:
 
 
 class Conn:
-    def __init__(self, j=None, doc=DOC, people=PEOPLE, links=()):
+    def __init__(self, j=None, doc=DOC, people=PEOPLE, links=(), mentions=()):
         self.j, self.doc, self.people, self.links = j or judgment(), doc, people, list(links)
+        self.mentions = list(mentions)
 
     def execute(self, sql, params=()):
         if "from information_schema.tables" in sql:
             return Cur([{"x": 1}])
+        if "join pub.court_judge_mentions m" in sql:
+            return Cur(self.mentions)
+        if "from pub.court_judges where key" in sql:
+            return Cur([JUDGE] if params[0] == JUDGE["key"] else [])
+        if "from pub.gazette_appointments" in sql:
+            return Cur([{"key": "g1", "role": "barrister of Auckland a Judge of the High Court", "body": "Judge of the High Court",
+                         "on": dt.date(2012, 3, 1)}])
+        if "from pub.court_judge_mentions m join pub.court_people p" in sql:
+            return Cur(JUDGMENTS_OF_JUDGE)
         if "from pub.court_judgments where key" in sql:
             return Cur([self.j] if params[0] == self.j["key"] else [])
         if "from pub.court_judgment_parties" in sql:
@@ -166,3 +176,42 @@ def test_what_the_judgment_cites_and_states_shows_money_first_and_opens_a_cited_
     assert cases["[2001] NZCA 9"] == ("not held", "")
     assert [l.text for l in s["Law reports cited"]] == ["[2005] 3 NZLR 721"]
     assert s["Dates stated"][0].text == "2 dates, 2025-05-09 to 2026-03-01"
+
+
+#: the judges by full name (registers/courts/judges.py; Arthur, 5 December 2026)
+JUDGE = {"key": "j0123456789a", "name": "Anna Maree Example", "benches": ["senior"], "since": [dt.date(2012, 3, 1)],
+         "notices": ["g1"], "mentions": 2}
+JUDGMENTS_OF_JUDGE = [
+    {"key": "k1", "citation": "[2020] NZHC 1", "judgment_date": dt.date(2020, 1, 1), "court": "NZHC", "court_name": None,
+     "heading": "", "names_withheld": False, "judges": ["Example J"], "printed": "Example J"},
+    {"key": "k2", "citation": "[2024] NZHC 2", "judgment_date": dt.date(2024, 1, 1), "court": "NZHC", "court_name": None,
+     "heading": "", "names_withheld": False, "judges": ["Other J"], "printed": "EXAMPLE J"},
+]
+
+
+def test_a_joined_judge_is_shown_by_full_name_and_opens_the_judge():
+    m = [{"document": SHA, "person": f"{SHA}/person/1", "printed": "Example J", "judge": JUDGE["key"],
+          "judge_name": JUDGE["name"], "outcome": "joined", "candidates": [JUDGE["key"]]}]
+    x = courts.inspect(Conn(mentions=m), "court_judgments:j1")
+    judges = sections(x)["Named in the judgment: judges"]
+    assert judges[0].text == "Anna Maree Example" and judges[0].ref == f"court_judges:{JUDGE['key']}"
+    assert "printed as Example J" in judges[0].note
+
+
+def test_an_ambiguous_judge_stays_as_printed_and_says_why():
+    m = [{"document": SHA, "person": f"{SHA}/person/1", "printed": "Example J", "judge": None, "judge_name": None,
+          "outcome": "ambiguous", "candidates": ["a", "b"]}]
+    judges = sections(courts.inspect(Conn(mentions=m), "court_judgments:j1"))["Named in the judgment: judges"]
+    assert judges[0].text == "Example J" and "2 judges of this name fit; not joined" in judges[0].note
+
+
+def test_a_judge_opens_to_the_judgments_newest_first_and_the_notices():
+    x = courts.inspect(Conn(), f"court_judges:{JUDGE['key']}")
+    assert x.title == "Anna Maree Example" and x.when == "sat on 1 judgments held · cited or mentioned in 1"
+    got = sections(x)
+    assert [l.ref for l in got["Judgments the judge sat on"]] == ["court_judgments:k1"], "the caption's judges name them"
+    assert [l.ref for l in got["Judgments that cite or mention the judge"]] == ["court_judgments:k2"]
+    assert got["The judge"][0].ref == f"court_judges:{JUDGE['key']}", "the judge is watchable"
+    assert all(l.watch == ("none",) for l in got["Judgments the judge sat on"]), "a judgment line is no watch"
+    assert got["The Gazette's notices"][0].ref == "gazette_appointments:g1"
+    assert "no judge" in courts.inspect(Conn(), "court_judges:nope").why

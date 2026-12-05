@@ -1184,6 +1184,22 @@ VIEWS: tuple[View, ...] = (
          names=("name",), suppressed="suppressed",
          note="a name the text reader found in the document, as the document prints it; not a link to any person: the links lane reads this view (ruling 123)",
          default_order="dated"),
+    # the judges by their full names from the Gazette's appointments, and each judge a judgment names joined to one
+    # (registers/courts/judges.py; Arthur, 5 December 2026: "connect them accross cases")
+    View("court_judges", "courts", "person", ("name",),
+         search=("name",),
+         fields=(("benches", "benches"), ("first notice per bench", "since"), ("judgment mentions joined", "mentions"),
+                 ("the Gazette notices", "notices")),
+         joins=(Join("Mentions in judgments", "court_judge_mentions", "judge", "key", order="person"),),
+         names=("name",),
+         note="a judge by the full name the Gazette's appointment notices print, from 2000; each judgment that names "
+              "the judge is joined when one judge alone fits the printed name, title, bench and date"),
+    View("court_judge_mentions", "courts", "event", ("judge_name", "outcome"),
+         search=("judge_name",), searched=False,   # pub.court_judges is searched
+         fields=(("judge", "judge_name"), ("outcome", "outcome"), ("the judges that fit", "candidates")),
+         joins=(Join("Judge", "court_judges", "key", "judge"),
+                Join("As printed", "court_people", "key", "person")),
+         note="a judge a judgment names: the judge it is, or the judges it could be, or none"),
     # ── step 5.3 (sanctions-1; catalogued in the merge after): limited partnerships, the Board's decisions, the held lists' views follow when published ──
     View("limited_partnerships", "limited_partnerships", "organisation", ("name", "number"),
          search=("name",), numbers=("number", "nzbn"),

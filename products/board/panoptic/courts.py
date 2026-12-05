@@ -14,6 +14,7 @@ withholds names offers no source link (as `panes.source_link`), and its heading 
 courts view carries an address (hard limit 15: the lane keeps identifiers in `courts_private`)."""
 from __future__ import annotations
 
+import datetime as dt
 import re
 
 from products.board import db
@@ -186,6 +187,27 @@ def names_of(parties: list) -> tuple:
     return tuple(out)
 
 
+def judges_named(conn, shas: list) -> list:
+    """The judges each document names that are joined to one judge (registers/courts/judges.py): document, judge,
+    judge_name, the name as printed; [] before the lane publishes them."""
+    if not shas or not db.has_relation(conn, "pub", "court_judge_mentions"):
+        return []
+    return db.rows(conn, "select p.document, p.key as person, p.name as printed, m.judge, m.judge_name, m.outcome, "
+                         "m.candidates from pub.court_people p join pub.court_judge_mentions m on m.person = p.key "
+                         "where p.document = any(%s) and p.role = 'judge'", (list(shas),))
+
+
+def judge_names(rows: list, bench=None) -> tuple:
+    """The judges who sat on the judgment (its caption's judges print them), joined, as names, once each, by their full
+    names: a watched judge finds the judgments they sat on, not every one that cites them."""
+    out, seen = [], set()
+    for r in rows:
+        if r.get("judge") and r["judge"] not in seen and sat_on({"printed": r.get("printed"), "judges": bench}):
+            seen.add(r["judge"])
+            out.append(Name(r["judge_name"], "person", f"court_judges:{r['judge']}"))
+    return tuple(out)
+
+
 def _documents(conn, shas) -> dict:
     """{sha: status} from the store's own reader (document.statuses); {} when it cannot be read here."""
     try:
@@ -233,10 +255,13 @@ def stories(conn, since, until, f: dict, limit: int) -> list:
         parties.setdefault(p["judgment"], []).append(p)
     shas = [j["document"] for j in judgments if j.get("document")]
     people: dict = {}
+    judges: dict = {}
     if shas:
         for p in db.rows(conn, "select key, document from pub.court_people where document = any(%s)"
                                " and not coalesce(suppressed, false)", (shas,)):
             people.setdefault(p["document"], []).append(p["key"])
+        for p in judges_named(conn, shas):
+            judges.setdefault(p["document"], []).append(p)
     refs_of = {j["key"]: [f"courts:{p['key']}" for p in parties.get(j["key"], []) if not p.get("withheld")]
                + [f"courts:{k}" for k in people.get(j.get("document"), [])] for j in judgments}
     counts = connections(conn, [r for rs in refs_of.values() for r in rs])
@@ -247,7 +272,8 @@ def stories(conn, since, until, f: dict, limit: int) -> list:
         link, label = source(j, docs)
         out.append(Story(
             key=j["key"], on=j["judgment_date"], headline=headline(j, ps), blurb=blurb(j),
-            section=court_label(j.get("court"), j.get("court_name"), j.get("citation")), names=names_of(ps),
+            section=court_label(j.get("court"), j.get("court_name"), j.get("citation")),
+            names=names_of(ps) + judge_names(judges.get(j.get("document"), []), j.get("judges")),
             source=link, source_label=label, connections=sum(counts.get(r, 0) for r in refs_of[j["key"]]),
             tags=tuple(t for t in (("court", j.get("court") or ""), ("kind", j.get("kind") or "")) if t[1]),
             inspect=f"court_judgments:{j['key']}"))
@@ -334,6 +360,8 @@ def inspect(conn, ref: str) -> Inspection | None:
     opening its row), the parties as captioned, the case page, what is not read yet and how it was read. A withheld
     name is "[name suppressed]" and opens nothing (hard limit 16); no identifier is shown (they stay private)."""
     view, _, key = ref.partition(":")
+    if view == "court_judges":
+        return judge_inspection(conn, key)
     if view != "court_judgments":
         return None                             # any other row (a party, a case page) opens whole: record.inspect
     got = db.rows(conn, "select key, citation, court, court_name, case_numbers, judgment_date, judges, heading, outcome, "
@@ -385,12 +413,20 @@ def inspect(conn, ref: str) -> Inspection | None:
         capt.append(Line(name, note, ref="" if p.get("withheld") or p.get("anonymised") else f"court_judgment_parties:{p['key']}"))
 
     sections = [("What it decided", tuple(decided)), ("Parties as captioned", tuple(capt))]
+    joined = {r["person"]: r for r in judges_named(conn, [sha])} if sha else {}
     by_role: dict = {}
     for p in people:
         role = p.get("role") if p.get("role") in dict(ROLES) else "other"
         name = SUPPRESSED_NAME if p.get("suppressed") else (p.get("name") or "")
         note = (p.get("role_text") or "") + (f" (for {p['for_party']})" if p.get("for_party") else "")
         note += (" · " if note else "") + f"p. {p['page']}" + linked(counts.get(f"courts:{p['key']}", 0))
+        jm = joined.get(p["key"])
+        if role == "judge" and jm and jm.get("judge"):   # the judge by full name, opening every judgment it names
+            by_role.setdefault(role, []).append(Line(jm["judge_name"], f"printed as {name} · {note}",
+                                                     ref=f"court_judges:{jm['judge']}"))
+            continue
+        if role == "judge" and jm and jm.get("outcome") == "ambiguous":
+            note += f" · {len(jm['candidates'])} judges of this name fit; not joined"
         by_role.setdefault(role, []).append(Line(name, note, ref="" if p.get("suppressed") else f"court_people:{p['key']}"))
     if people:
         sections += [(f"Named in the judgment: {label.lower()}", tuple(by_role[r])) for r, label in ROLES if r in by_role]
@@ -413,6 +449,65 @@ def inspect(conn, ref: str) -> Inspection | None:
     return Inspection(title=title, when=" · ".join(x for x in (_when(j.get("judgment_date")), j.get("citation") or "",
                                                                court_label(j.get("court"), j.get("court_name"), j.get("citation"))) if x),
                       links=links, sections=tuple(sections))
+
+
+JUDGE_LIMIT = 300
+
+
+def judge_inspection(conn, key: str) -> Inspection:
+    """A judge: the full name, the benches and their first notices, the Gazette notices, and the judgments that name
+    the judge, newest first (registers/courts/judges.py; Arthur, 5 December 2026)."""
+    got = db.rows(conn, "select key, name, benches, since, notices, mentions from pub.court_judges where key = %s", (key,))
+    if not got:
+        return Inspection(title=f"court_judges:{key}", why="no judge with this key: the judges are rebuilt at each courts load")
+    jd = got[0]
+    bench_word = {"senior": "High Court, Court of Appeal or Supreme Court", "associate": "associate judge of the High Court",
+                  "district": "District Court (and its divisions), Employment or Māori Land Court"}
+    benches = tuple(Line(bench_word.get(b, b), f"first notice {_when(d)}" if d else "already sitting when a notice named them")
+                    for b, d in zip(jd["benches"] or [], jd["since"] or []))
+    notices = tuple(Line(n["role"] or n["body"] or "a notice", _when(n["on"]), ref=f"gazette_appointments:{n['key']}")
+                    for n in db.rows(conn, "select key, role, body, coalesce(starts_on, dated_on, published_on) as on "
+                                           "from pub.gazette_appointments where key = any(%s) order by 4", (jd["notices"] or [],)))
+    rows = db.rows(conn, "select distinct on (coalesce(j.citation, j.key)) j.key, j.citation, j.judgment_date, j.court, "
+                         "j.court_name, j.heading, j.names_withheld, j.judges, p.name as printed "
+                         "from pub.court_judge_mentions m join pub.court_people p on p.key = m.person "
+                         "join pub.court_judgments j on j.document = p.document "
+                         "where m.judge = %s order by coalesce(j.citation, j.key), j.judgment_date desc", (key,))
+    rows.sort(key=lambda r: (r["judgment_date"] or dt.date.min), reverse=True)
+    sat = [r for r in rows if sat_on(r)]
+    cited = [r for r in rows if not sat_on(r)]
+
+    def listed(group):
+        lines = tuple(Line(r["citation"] or "citation not read",
+                           " · ".join(x for x in (_when(r["judgment_date"]), court_label(r.get("court"), r.get("court_name"),
+                                                                                         r.get("citation")),
+                                                  f"printed as {r['printed']}") if x),
+                           ref=f"court_judgments:{r['key']}", watch=("none",)) for r in group[:JUDGE_LIMIT])
+        return lines + ((Line(f"and {len(group) - JUDGE_LIMIT} older"),) if len(group) > JUDGE_LIMIT else ())
+    me = (Line(jd["name"], "watch the judge: the feed then follows the judgments they sat on",
+               ref=f"court_judges:{key}"),)
+    sections = (("The judge", me), ("Benches", benches),
+                ("Judgments the judge sat on", listed(sat) or (Line("none held"),)),
+                ("Judgments that cite or mention the judge", listed(cited) or (Line("none held"),)),
+                ("The Gazette's notices", notices))
+    return Inspection(title=jd["name"], when=f"sat on {len(sat)} judgments held · cited or mentioned in {len(cited)}",
+                      sections=sections)
+
+
+def sat_on(r: dict) -> bool:
+    """The judge sat on the judgment when its own list of judges (the caption's coram) prints the name's surname."""
+    words = re.sub(r"\s+(?:J|CJ|P|JA|ACJ)\.?$", "", " ".join((r.get("printed") or "").split()), flags=re.I).split()
+    if not words:
+        return False
+    bench = r.get("judges")
+    bench = " ".join(bench) if isinstance(bench, list) else str(bench or "")
+    return re.search(rf"\b{re.escape(_fold(words[-1]))}\b", _fold(bench)) is not None
+
+
+def _fold(s: str) -> str:
+    import unicodedata
+    s = unicodedata.normalize("NFKD", s or "")
+    return re.sub(r"[’'ʼ‘`.]", "", "".join(c for c in s if not unicodedata.combining(c))).lower()
 
 
 def court_choices(conn=None) -> list:

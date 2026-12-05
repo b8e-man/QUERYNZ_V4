@@ -157,3 +157,19 @@ def test_words_match_whole_words_from_their_start():
     assert F.has_words("The Dairy Prices Bill", F._words("dairy price"))
     assert F.has_words("Dairyland prices", F._words("dairy price")), "a word is matched from its start (3D-printed)"
     assert not F.has_words("Fonterra", F._words("dairy"))
+
+
+def test_the_feed_is_a_paper_a_lead_then_a_section_per_type_features_then_lines():
+    from products.board import panoptic
+    hits = [F.Hit(Story(f"c{i}", D - dt.timedelta(days=i), f"Court story {i}", inspect=f"court_judgments:c{i}"),
+                  "courts", "Courts", [("x", "names Acme")]) for i in range(5)]
+    hits.append(F.Hit(Story("h", D, "Dairy Bill", connections=9, inspect="hansard_day:h"), "hansard", "Hansard",
+                      [("y", "about dairy (its words)")]))
+    html = panoptic.feed_paper(hits, DS, {"since": "2026-11-01"})
+    top, rest = html.split("</section>", 1)
+    assert "Dairy Bill" in top and 'class="pp-story lead' in top, "the most connected story leads"
+    assert rest.index("Court story 0") < rest.index("Court story 4") and "Dairy Bill" not in rest
+    courts = rest.split('id="sec-courts"')[1].split('</section>')[0]
+    assert courts.count('class="pp-story') == 3 and courts.count('class="pp-line"') == 2
+    assert "names Acme" in courts and "open=court_judgments%3Ac0" in courts and "in=courts" in courts
+    assert panoptic.feed_paper([], DS, {}) == ""

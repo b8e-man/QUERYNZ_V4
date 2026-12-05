@@ -22,6 +22,9 @@ class Cur:
     def __iter__(self):
         return iter([tuple(r.values()) for r in self.rows])
 
+    def fetchone(self):
+        return tuple(self.rows[0].values()) if self.rows else None
+
 
 def judgment(key, **kw):
     r = {"key": key, "citation": f"[2026] NZHC {key}", "court": "NZHC", "court_name": "HIGH COURT",
@@ -41,12 +44,17 @@ def party(judgment_key, position, role, name, **kw):
 
 
 class Conn:
-    def __init__(self, judgments=(), parties=(), people=(), links=()):
+    def __init__(self, judgments=(), parties=(), people=(), links=(), mentions=None):
         self.judgments, self.parties, self.people, self.links = list(judgments), list(parties), list(people), list(links)
+        self.mentions = mentions                # the judges joined (registers/courts/judges.py); None: not published
         self.calls = []
 
     def execute(self, sql, params=()):
         self.calls.append((sql, list(params or ())))
+        if "from information_schema.tables" in sql:
+            return Cur([{"x": 1}] if self.mentions is not None else [])
+        if "join pub.court_judge_mentions m" in sql:
+            return Cur([m for m in self.mentions if m["document"] in params[0]])
         if "from pub.court_judgments j" in sql:
             since, until = params[0], params[1]
             return Cur([j for j in self.judgments if since <= j["judgment_date"] <= until])
@@ -169,3 +177,18 @@ def test_versus_and_court_labels():
     assert courts.court_label("NZERA", "") == "Employment Relations Authority"
     assert courts.court_label("", "", "Example MB 12") == "Māori Land Court"
     assert courts.court_label("NZXX", "") == "NZXX"
+
+
+def test_a_story_names_its_joined_judges_so_a_watched_judge_finds_it(monkeypatch):
+    no_store(monkeypatch)
+    j = {"key": "j1", "citation": "[2026] NZHC 1", "court": "NZHC", "court_name": None, "case_numbers": [],
+         "judgment_date": dt.date(2026, 3, 1), "judges": "Example J", "heading": "", "outcome": [], "names_withheld": False,
+         "suppression": False, "document": "d" * 64, "page": 1, "source_url": "", "case_slug": None, "kind": "judgment",
+         "case_name": None, "case_suppressed": None}
+    m = [{"document": "d" * 64, "person": "p1", "printed": "Example J", "judge": "jk", "judge_name": "Anna Example",
+          "outcome": "joined", "candidates": ["jk"]},
+         {"document": "d" * 64, "person": "p2", "printed": "Judge Other", "judge": None, "judge_name": None,
+          "outcome": "ambiguous", "candidates": ["a", "b"]}]
+    got = courts.stories(Conn([j], mentions=m), dt.date(2026, 1, 1), dt.date(2026, 12, 1), {}, 10)
+    assert [(n.text, n.ref) for n in got[0].names] == [("Anna Example", "court_judges:jk")]
+    assert courts.stories(Conn([j]), dt.date(2026, 1, 1), dt.date(2026, 12, 1), {}, 10)[0].names == ()

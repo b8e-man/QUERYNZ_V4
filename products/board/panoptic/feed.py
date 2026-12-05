@@ -147,7 +147,7 @@ def news_hits(conn, d, got, ents, reach, by_ref, roles, subjects, hit) -> None:
 
 
 def page(conn, ds: list, items: list, since: dt.date, until: dt.date, read, line, only: str = "",
-         list_name: str = "") -> str:
+         list_name: str = "", paper=None) -> str:
     """The feed's list: a line a story, its domain and why beneath; `only` one watched item's id; `list_name` the
     watchlist the items came from ("" for every watchlist); `ds` the types chosen."""
     from products.board.panes import esc
@@ -164,6 +164,8 @@ def page(conn, ds: list, items: list, since: dt.date, until: dt.date, read, line
             f'<a href="/panoptic/feed">Follow everything watched</a></p>') if only else ""
     if not hits:
         return head + f'<p class="why">No story from {since:%-d %b} to {until:%-d %b %Y} carries what is watched.</p>'
+    if paper is not None:                       # laid out as a paper (Arthur, 5 December 2026)
+        return head + paper(hits)
     lines = []
     for h in hits:
         why = "; ".join(w for _, w in h.why)

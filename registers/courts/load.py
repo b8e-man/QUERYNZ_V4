@@ -172,12 +172,15 @@ def publish(conn, staging: str, sleep=time.sleep) -> None:
     import psycopg
     for n in range(1, PUBLISH_TRIES + 1):
         try:
-            return _publish(conn, staging)
+            _publish(conn, staging)
+            break
         except psycopg.errors.LockNotAvailable:
             if n == PUBLISH_TRIES:
                 raise
             print(f"courts: publish try {n}: a lock not had within {LOCK_WAIT}; again in {PUBLISH_REST_S} s", file=sys.stderr)
             sleep(PUBLISH_REST_S)
+    from registers.courts import judges         # the judges joined again to the people just published (5 December 2026)
+    judges.refresh(conn)
 
 
 def _publish(conn, staging: str) -> None:
