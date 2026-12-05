@@ -32,7 +32,7 @@ PATH = "/panoptic"
 MOVED = {"parliament": "hansard"}
 #: Panoptic's own pages in the row after the domains: the watchlist and the feed of what it watches (watch.py, feed.py)
 OWN_PAGES = (("watchlist", "Watchlist"), ("feed", "Feed"))
-ORDER = ("courts", "hansard", "councils", "diaries", "gazette", "companies", "news")
+ORDER = ("courts", "hansard", "councils", "diaries", "gazette", "companies", "trusts", "news")
 
 CSS = """
 .po-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr));gap:.6rem;margin:.8rem 0 1rem;
@@ -440,7 +440,7 @@ TOOLS = ('<div class="pp-tools"><span class="keys"><kbd>j</kbd> <kbd>k</kbd> mov
 
 
 #: refs a domain's own inspector reads that are not a catalogued view's row (news: an article by its url key)
-OWN_REFS = ("news_read", "diary_party", "hansard_day")
+OWN_REFS = ("news_read", "diary_party", "hansard_day", "trust")
 
 
 def opened(qs: dict) -> str:
