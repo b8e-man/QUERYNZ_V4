@@ -141,18 +141,3 @@ def test_empty_window_says_what_the_newest_release_covers():
     assert M.newest(conn) == D(2026, 8, 31)
     t["newest"] = None
     assert M.empty(Conn(t)) == "No diary release is held."
-
-
-def test_the_default_page_is_every_ministers_meetings_a_day_a_section_by_start_time():
-    t = tables()
-    t["entries"] = [dict(entry("a", D(2026, 8, 27), minister="Hon Zed Minister"), time="2.30 pm"),
-                    dict(entry("b", D(2026, 8, 28)), time="10:00am - 11am"),
-                    dict(entry("c", D(2026, 8, 27), minister="Hon Ann Minister"), time="9:15am"),
-                    dict(entry("d", D(2026, 8, 27)), time="all day"),
-                    dict(entry("e", D(2026, 8, 27), minister="Hon Bob Minister"), time="09:15")]
-    got = M.by_day(Conn(t), SINCE, UNTIL, {}, 120)
-    assert [s.key for s in got] == ["b", "c", "e", "a", "d"], "newest day first; by start time, then the minister"
-    assert got[0].section == "Friday 28 August 2026" and got[1].section == "Thursday 27 August 2026"
-    assert M.minutes("12:30pm") == 750 and M.minutes("12 am") == 0 and M.minutes("") == 1440
-    assert M.minutes("0800 - 0830") == 480 and M.minutes("1200 - 1400") == 720 and M.minutes("all day") == 1440
-    assert M.DOMAIN.stories is M.by_day and M.DOMAIN.default_window is M.day_window

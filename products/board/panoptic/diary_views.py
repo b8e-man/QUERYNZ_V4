@@ -209,7 +209,7 @@ def grid(conn, since, until, f: dict, open_href) -> str:
             level = 0 if n == 0 else min(4, 1 + int(4 * n / (top + 1)))
             title = (f"week of {d:%-d %B}: {n} outside meetings, {c['media'] if c else 0} media, "
                      f"{c['total'] if c else 0} entries in all")
-            href = open_href(tab="", minister=m, since=d.isoformat(), until=(d + dt.timedelta(days=6)).isoformat())
+            href = open_href(tab="diary", minister=m, since=d.isoformat(), until=(d + dt.timedelta(days=6)).isoformat())
             row.append(f'<td class="dg-l{level}" title="{esc(title)}"><a href="{esc(href)}">{n or ""}</a></td>')
         total = sum(c["outside"] for c in by[m].values())
         row.append(f'<td class="dg-sum">{total}</td>')
