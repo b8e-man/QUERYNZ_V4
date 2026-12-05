@@ -230,3 +230,9 @@ def test_the_dossier_route_draws_the_nav_with_the_dossier_on(board, monkeypatch)
     monkeypatch.setattr(P, "domains", lambda: ([], {}))
     h = P.render(None, "/panoptic/dossier", {"d": ["entity:g1"]}, TODAY)
     assert 'class="own on" data-d="dossier"' in h and "<h2>Hon Ann Example</h2>" in h and "tb-bar" in h
+
+
+def test_the_dossier_carries_the_graph_for_its_own_entity(board):
+    h = D.page(None, {"d": ["entity:g1"]}, TODAY)
+    assert 'class="pg-graph"' in h and 'data-ref="entity:g1"' in h
+    assert 'class="pg-graph"' not in D.page(None, {}, TODAY), "no graph before an entity is chosen"

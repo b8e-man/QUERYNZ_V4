@@ -125,4 +125,6 @@ def page(conn, qs: dict, today: dt.date = None) -> str:
     at = pane.find("<h3")
     pane = pane[:at] + bar + pane[at:] if at >= 0 and bar else pane + bar
     out.append(f'<div class="pp-dossier">{pane}</div>')
+    from products.board.panoptic import graph   # the graph reads nothing until the page loads (graph.json)
+    out.append(graph.section(one(qs, "d")))
     return "".join(out)
