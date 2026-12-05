@@ -176,3 +176,10 @@ Arthur: "as a priority we need all sources to be current". Eleven sections from 
 awards; councillor interests of Dunedin, Gisborne, Kaipara; 81 local election return files; 7,527 tenancy orders;
 the Electoral Commission's publications for our six election registers; the MPs' interests register; members' and
 ministers' expenses; the fourteen old-estate crawls with no corpus yet. Body: handover/asks/current-2026-11-14.sent.json.
+
+## 6 December 2026, 22:49 UTC: directories chased (estate-directories-status@2026-12-06, message in-94beeef90d6fb17b)
+
+Neither estate-whitepages nor estate-yellow is in corpora(), past the promised 16 and 20 November. Asked: what is
+collected by host and route with counts and bytes; why neither is served and when each appears; any host stopped by a
+challenge; the counts-by-year report; three sample records of each so the profiles and readers are written before the
+bulk lands (Arthur: "yes, ask them and begin the build process").
