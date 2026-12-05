@@ -84,7 +84,7 @@ def everything(s: Story) -> str:
 def test_the_domain_keeps_the_contract():
     assert isinstance(courts.DOMAIN, Domain) and courts.DOMAIN.key == "courts"
     assert courts.DOMAIN.date_column.endswith("judgment_date") and courts.DOMAIN.limits
-    assert {f.key for f in courts.DOMAIN.filters} == {"court", "kind"}
+    assert {f.key for f in courts.DOMAIN.filters} == {"court", "kind", "judge", "counsel"}
     assert ("NZCA", "Court of Appeal") in courts.DOMAIN.filters[0].choices(None)
     assert [k for k, _ in courts.DOMAIN.filters[1].choices(None)] == ["criminal", "employment", "civil", "not stated"]
 
@@ -152,6 +152,19 @@ def test_filters_narrow_the_query_with_parameters(monkeypatch):
     assert "not coalesce(j.names_withheld, false) and j.heading ilike %s" in sql, "a withheld heading is never searched"
     assert "NZCA" not in sql and "criminal'" not in sql.replace("then 'criminal'", ""), "values are parameters"
     assert params[-1] == 40
+
+
+def test_a_judge_who_sat_and_counsel_as_printed_narrow_the_query(monkeypatch):
+    no_store(monkeypatch)
+    conn = Conn()
+    courts.stories(conn, SINCE, UNTIL, {"judge": "abc123", "counsel": "M J Spoon"}, 40)
+    sql, params = conn.calls[0]
+    assert "m.judge = %s and m.outcome = 'joined'" in sql and "abc123" in params
+    assert "j.judges ilike" in sql, "the judge sat: the judgment's own list of judges prints the surname"
+    assert "cp.role = 'counsel'" in sql and "not coalesce(cp.suppressed, false)" in sql and "%M J Spoon%" in params
+    assert "abc123" not in sql and "Spoon" not in sql
+    assert [f.key for f in courts.DOMAIN.filters] == ["court", "kind", "judge", "counsel"]
+    assert courts.judge_choices(None) == []
 
 
 def test_the_date_window_is_honoured(monkeypatch):

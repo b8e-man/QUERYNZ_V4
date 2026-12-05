@@ -88,6 +88,21 @@ def query(since, until, f: dict, limit: int) -> tuple[str, list]:
         where.append("exists (select 1 from pub.court_judgment_parties p where p.judgment = j.key"
                      " and not coalesce(p.withheld, false) and not coalesce(p.anonymised, false) and p.name ilike %s)")
         params.append(like(name))
+    counsel = (f.get("counsel") or "").strip()
+    if counsel:
+        # counsel as the judgment prints them ("M J Lillico"): no register of lawyers is held yet
+        where.append("exists (select 1 from pub.court_people cp where cp.document = j.document and cp.role = 'counsel'"
+                     " and not coalesce(cp.suppressed, false) and cp.name ilike %s)")
+        params.append(like(counsel))
+    judge = (f.get("judge") or "").strip()
+    if judge:
+        # a judge the judgments register joined (registers/courts/judges.py) who sat on the judgment: the judgment
+        # names the judge and its own list of judges prints the judge's surname, as the inspector's "sat on"
+        where.append("exists (select 1 from pub.court_judge_mentions m join pub.court_people jp on jp.key = m.person"
+                     " join pub.court_judges cj on cj.key = m.judge where m.judge = %s and m.outcome = 'joined'"
+                     " and jp.role = 'judge' and jp.document = j.document"
+                     " and j.judges ilike '%%' || regexp_replace(cj.name, '^.*\\s', '') || '%%')")
+        params.append(judge)
     place = (f.get("place") or "").strip()
     if place:
         where.append("j.registry ilike %s")
@@ -514,6 +529,15 @@ def court_choices(conn=None) -> list:
     return list(COURTS)
 
 
+def judge_choices(conn=None) -> list:
+    """[(key, "Full Name")] for each judge the register joined to at least one judgment, by surname; [] before the
+    judges register is published. The view prints no surname: the name's last word sorts."""
+    if conn is None or not db.has_relation(conn, "pub", "court_judges"):
+        return []
+    got = db.rows(conn, "select key, name from pub.court_judges where mentions > 0")
+    return [(r["key"], r["name"]) for r in sorted(got, key=lambda r: ((r["name"] or "").split()[-1:], r["name"]))]
+
+
 def kind_choices(conn=None) -> list:
     return list(KINDS)
 
@@ -529,5 +553,6 @@ LIMITS = ("Placed by the date the judgment states (judgment_date), else the prov
 
 DOMAIN = Domain(
     key="courts", label="Courts", inspect=inspect, group=False, date_column="pub.court_judgments.judgment_date", stories=stories,
-    filters=(Filter("court", "Court", "choice", court_choices), Filter("kind", "Kind of case", "choice", kind_choices)),
+    filters=(Filter("court", "Court", "choice", court_choices), Filter("kind", "Kind of case", "choice", kind_choices),
+             Filter("judge", "Judge", "choice", judge_choices), Filter("counsel", "Counsel", "text")),
     limits=LIMITS, sections=tuple(n for _, n in COURTS) + ("Māori Land Court",))
