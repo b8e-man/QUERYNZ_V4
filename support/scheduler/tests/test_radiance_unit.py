@@ -100,7 +100,15 @@ def test_each_port_is_published_on_the_loopback_only_and_the_proxy_spreads_over_
 def test_the_proxy_holds_both_servers_as_its_parts_and_comes_back_on_a_boot():
     lines, proxy = _lines(), PROXY.read_text(encoding="utf-8").splitlines()
     assert "PartOf=qv4-radiance.service" in lines, "stopping the proxy (the night window, the watchdog) stops the servers"
-    assert "Requires=qv4-radiance-card@0.service qv4-radiance-card@1.service" in proxy
+    # 7 December 2026 (jobs.toml [[standing.cards]]): the proxy starts the cards it stands, every card by default or
+    # those the card manager names in its state file; it never Requires= them, so a card stopped for the planner
+    # leaves the proxy up
+    assert not any(l.startswith("Requires=") for l in proxy)
+    assert 'Environment="QV4_STANDING_CARDS=qv4-radiance-card@0.service qv4-radiance-card@1.service"' in proxy
+    assert "EnvironmentFile=-%S/qv4/qv4-radiance-cards.env" in proxy
+    assert "ExecStartPre=/usr/bin/systemctl --user start $QV4_STANDING_CARDS" in proxy
+    assert proxy.index("EnvironmentFile=-%S/qv4/qv4-radiance-cards.env") > proxy.index(
+        'Environment="QV4_STANDING_CARDS=qv4-radiance-card@0.service qv4-radiance-card@1.service"'), "the file wins"
     assert "After=qv4-radiance-card@0.service qv4-radiance-card@1.service" in proxy
     assert "WantedBy=default.target" in proxy
     for ls in (lines, proxy):

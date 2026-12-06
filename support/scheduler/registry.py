@@ -87,6 +87,11 @@ class Profile:
     # read 155 a minute on Flash-Next, sixteen 145): the ceiling on pieces in flight across every row on the profile.
     # None = the server's slots. A view may state its own; else its server's.
     streams: int | None = None
+    # A standing server made of one server a card behind a proxy (`unit`), which may stand on fewer cards than `cards`
+    # (jobs.toml [[standing.cards]]; Arthur, 7 December 2026): card k's own unit is `card_unit` with {card} = k, and
+    # it answers on card_port + k. None = the server is one piece across its cards and always stands on all of them.
+    card_unit: str | None = None
+    card_port: int | None = None
 
     @property
     def request_fields(self) -> dict:
@@ -257,7 +262,9 @@ def profiles(path: pathlib.Path | None = None) -> dict[str, Profile]:
             host_memory_gb=None if b.get("host_memory_gb") is None else float(b["host_memory_gb"]),
             on=str(b["on"]) if b.get("on") else None,
             request=json.dumps(b.get("request") or {}, sort_keys=True),
-            streams=None if b.get("streams") is None else int(b["streams"]))
+            streams=None if b.get("streams") is None else int(b["streams"]),
+            card_unit=str(b["card_unit"]) if b.get("card_unit") else None,
+            card_port=None if b.get("card_port") is None else int(b["card_port"]))
     return out
 
 
@@ -376,7 +383,8 @@ def standing_schedule(path: pathlib.Path | None = None) -> night.Schedule | None
     shifts = tuple(night.Shift(box=str(x.get("box") or ""), start=str(x.get("start_local") or ""),
                                end=str(x.get("end_local") or ""), profile=str(x.get("profile") or ""), timezone=tz)
                    for x in b.get("shift") or [])
-    return night.Schedule(default=str(b.get("default") or ""), shifts=shifts)
+    cards = tuple((str(x.get("box") or ""), x.get("cards")) for x in b.get("cards") or [])
+    return night.Schedule(default=str(b.get("default") or ""), shifts=shifts, cards=cards)
 
 
 def problems(path: pathlib.Path | None = None, profiles_path: pathlib.Path | None = None) -> list[str]:
@@ -477,6 +485,13 @@ def problems(path: pathlib.Path | None = None, profiles_path: pathlib.Path | Non
                 out.append(f"profile {p.name}: a standing server names the port it answers on")
             if not p.binary:
                 out.append(f"profile {p.name}: a standing server names its program (binary), so a box without it never claims")
+        if p.card_unit:
+            if not p.unit:
+                out.append(f"profile {p.name}: card_unit is for a standing server (one with a unit)")
+            if "{card}" not in p.card_unit or not p.card_unit.startswith(PREFIX):
+                out.append(f"profile {p.name}: card_unit {p.card_unit!r} names the card as {{card}} and has the {PREFIX} prefix")
+            if not p.card_port:
+                out.append(f"profile {p.name}: card_unit needs card_port, where card 0's server answers")
         if p.max_tokens and p.context and p.headroom < 1024:
             out.append(f"profile {p.name}: max_tokens {p.max_tokens:,} against a per-request context of "
                        f"{p.context:,} leaves {p.headroom:,} tokens for the prompt")
@@ -519,6 +534,26 @@ def problems(path: pathlib.Path | None = None, profiles_path: pathlib.Path | Non
                 out.append(f"standing: the shift for {x.box} has hours {x.start!r} to {x.end!r}, not two HH:MM minutes")
             if not x.box:
                 out.append("standing: a shift names no box")
+        seen = set()
+        for box, n in sch.cards:
+            if not box:
+                out.append("standing: a [[standing.cards]] row names no box")
+                continue
+            if box in seen:
+                out.append(f"standing: {box} has two [[standing.cards]] rows")
+            seen.add(box)
+            if not isinstance(n, int) or isinstance(n, bool) or n < 1:
+                out.append(f"standing: [[standing.cards]] for {box}: cards {n!r} is not a whole number from 1")
+                continue
+            for name in sorted(sch.profiles_of(box)):
+                st = profs.get(name)
+                if st is None or not st.standing:
+                    continue
+                if n > st.cards:
+                    out.append(f"standing: [[standing.cards]] for {box}: {n} cards is more than {name}'s {st.cards}")
+                elif n < st.cards and not st.card_unit:
+                    out.append(f"standing: [[standing.cards]] for {box}: {name} is one server across {st.cards} cards "
+                               f"(no card_unit in profiles.toml), so it cannot stand on {n}")
         if not night.known_zone(sch.shifts[0].timezone if sch.shifts else "Pacific/Auckland"):
             out.append("standing: timezone is not a zone this box knows")
     return out

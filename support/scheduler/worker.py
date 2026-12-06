@@ -235,6 +235,12 @@ class Worker:
                 srv = self.profiles.get(on)
                 if srv is not None and not srv.standing:
                     streams *= max(1, len(self.cards_holding(r.jt.profile)))
+                elif srv is not None and srv.cards > 1:
+                    # a standing server stood on fewer of its cards (jobs.toml [[standing.cards]], 7 December 2026):
+                    # its streams are the share of the cards that hold it (16 on two cards, 8 on one)
+                    holding = len(self.cards_holding(r.jt.profile))
+                    if 0 < holding < srv.cards:
+                        streams = max(1, streams * holding // srv.cards)
                 with self.lock:
                     others = sum(o.in_flight * o.jt.threads for o in self.running.values()
                                  if o is not r and o.jt.profile and self.serving(o.jt.profile) == on)
