@@ -1,0 +1,9 @@
+# The courts lane (registers/courts): judgments and decisions. Planned for S2: a published view naming each judgment's
+# page readings (text_from = readings), with names a suppression covers withheld by the lane (registers/courts/suppress.py).
+order = 2
+state = "planned"
+kinds = ["courts-judgment", "courts-nzsc-judgment", "courts-nzca-judgment", "courts-nzhc-civil-judgment",
+         "courts-nzhc-criminal-judgment", "courts-nzdc-judgment", "courts-maori-court-judgment",
+         "courts-era-determination", "courts-hrrt-decision", "courts-tribunal-decision"]
+text_from = "readings"
+notes = "A judgment whose text a suppression covers and the lane cannot withhold name by name is item_state held."

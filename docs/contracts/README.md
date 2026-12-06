@@ -17,3 +17,4 @@ integrator, on a merge request that says why (core: "Merging").
 | Links, decisions, groups | `links.md` | `links/` |
 | A template | `template.md` | `products/templates/` |
 | A job | `job.md` | `support/jobspec/` |
+| The search store | `search.md` | `support/search/` |

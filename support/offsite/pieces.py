@@ -76,6 +76,10 @@ RULES = {
     # again by the next load from what the lane captured; 23.3 GB of the 99 GB copy of 24 November
     "querynz_v4.staging_*": (OUT, "a lane's staging build, made again by its next load", f"{V4_REPO}/support/staging/__init__.py"),
     "querynz_v4.scratch_*": (OUT, "a session's scratch schema, build output", f"{V4_REPO}/support/staging/__init__.py"),
+    # Arthur, 6 December 2026 (workplan phase S): the search store is logged (it replicates) and regenerable: a word
+    # index and vectors made again from the lanes' text by support.search; never a copy of text (contract: search.md)
+    "querynz_v4.search.*": (OUT, "the search store, rebuilt from the lanes' text by its adapters",
+                            f"{V4_REPO}/support/search/index.py"),
     "extractions.candidates.*": (OUT, "the candidate register, 120 GB",
         f"{OLD_REPO}/data-layer/candidate_register/candidate_register/cli.py"),
     "extractions.v3.extract_queue": (OUT, "a work queue (extract-queue refills it)", f"{OLD_REPO}/v3/cli.py"),

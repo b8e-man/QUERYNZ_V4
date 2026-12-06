@@ -1,0 +1,14 @@
+# The news lane (registers/news). Planned: S2's news agent checks the view against this file, says what a withdrawn
+# or retired article looks like in it (item_state), and sets state = "built".
+order = 1
+state = "planned"
+kinds = ["news-article"]
+view = "pub.news_read_text"        # exists (registers/news/publish.sql): the read articles' text, a view, not a copy
+key = "url_key"
+sha256 = "document"                # sha256 of the text as held: a news article has no document file
+kind = "=news-article"
+date = "dated"                     # published_at::date
+changed = "read_at"
+text_from = "column"
+text = "text"
+notes = "In place: the text stays in news_private.articles and is read through the view by key."

@@ -1,0 +1,5 @@
+# Hansard (registers/hansard): one item a section or a sitting day (pub.hansard_sections, pub.hansard_days); S2 chooses.
+order = 3
+state = "planned"
+kinds = ["hansard-day", "mcp-hansard-debates-record", "hansard-export"]
+text_from = "column"
