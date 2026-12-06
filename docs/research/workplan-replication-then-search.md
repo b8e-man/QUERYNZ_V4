@@ -38,6 +38,14 @@ standby check's own reading agrees. Nothing in M or S starts building before tha
 | R4 | **Readers and loads that rewrite whole tables** (news read and load, courts check, source lights, full tier, companies history), named by R0's measure, made to write only what changed. | agents, one per lane R0 names | their lanes |
 | R5 | **Database server settings** that cut WAL without changing what is stored: `wal_compression`, a longer `checkpoint_timeout` (fewer full-page images). A server setting on node1's cluster, which also holds the old estate's databases: **Arthur's word** (hard limit 22) before any change. | integrator proposes, Arthur decides | none until his word |
 
+**Progress, 6 December 2026.** R0 released (each job connection's own WAL in `live/scheduler/wal-by-run.jsonl`;
+`python -m support.scheduler.walreport`). R1 proved on live: the load green again (red since 2 December on a count
+taken at the start of a 10-night pull); its first run moved five nights' unpublished pulls in (113 GB, once); the next
+run, no new pull, 1 second and no measurable WAL (was about 120 GB a night, thrown away). R2 released (every lane's
+staging unlogged; sample: a lane load's WAL halved). R3 applied on live (links.sightings and sightings_done unlogged).
+Owed: a night of normal runs read by job, and the remainder no job writes (vacuum after the big load, the sample
+database's test fills) measured before R4 picks its lanes.
+
 R1–R4 run in parallel once R0 names the order. Each closes with the lane's tests, a load proved on live, and its WAL
 measured before and after.
 
