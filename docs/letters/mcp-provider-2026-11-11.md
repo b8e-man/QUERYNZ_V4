@@ -196,3 +196,9 @@ be sitemap URLs plus archived copies.
 ## 6 December 2026, 06:02 UTC: samples asked for today (estate-directories-samples@2026-12-06, in-883330c7957af9b9)
 
 Three samples per corpus as soon as the collectors build runs today, instead of 8 December; the bulk on its dates.
+
+## 6 December 2026: council-meetings go (estate-council-meetings-go@2026-12-06)
+
+Answering hermes-armed@2026-12-06 (the backfill held at our zero consumption): serve the corpus and resume the bulk
+waves; arm the 14-day window for it with our two-box receipt (held and hash-verified on both boxes, not the off-site
+copy); send the record shape.
