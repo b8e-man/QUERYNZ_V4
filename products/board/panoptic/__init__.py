@@ -609,8 +609,11 @@ def index_page(ds: list, conn, f: dict, today: dt.date = None) -> str:
     blocks = []
     for d in ds:
         thin, n_window = "", None
+        src = next((t for k, _, t in d.tabs if k == d.home), d) if d.home else d   # whose stories the home lists
         if d.default_window is not None and not dated:
             got, error, s0, u0, _ = edition(d, conn, f, today)
+            if src is not d and not error:
+                got, error = fetch(src, conn, {**f, "since": s0.isoformat(), "until": u0.isoformat()}, today)
             thin = f"Released to {u0:%-d %B %Y}" if not error and got else ""
         else:
             got, error = fetch(d, conn, f, today)

@@ -191,7 +191,7 @@ def _domain() -> Domain:
             ("connections", "Connections", V.CONNECTIONS), ("diary", "Diary", DIARY))
     tabs = tuple((k, label, dataclasses.replace(d, inspect=_inspect)) for k, label, d in tabs)
     return dataclasses.replace(V.GRID, label="Ministers' diaries", inspect=_inspect, tab_label="Across the ministers",
-                               tabs=tabs)
+                               tabs=tabs, home="diary")
 
 
 DOMAIN = _domain()

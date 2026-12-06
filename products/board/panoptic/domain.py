@@ -105,6 +105,8 @@ class Domain:
     #                          diary's newest released months, not the last week); None: the last DAYS to today
     page: Callable | None = None   # (conn, since, until, f, open_href) -> html: a page that is not stories (the
     #                          diaries' grid of ministers by week); None: the stories, arranged
+    home: str = ""           # the tab whose stories the Panoptic home lists for this domain, when this domain's own
+    #                          are not stories (Arthur, 7 December 2026: the diaries' newest five entries, not the grid)
     columns: bool = False    # True: the sections side by side, one column each, every one of `sections` drawn (Arthur,
     #                          4 December 2026: councils as a column of agendas and a column of minutes)
 
