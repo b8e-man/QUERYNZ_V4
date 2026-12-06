@@ -340,7 +340,7 @@ def test_a_watchlist_s_related_subjects_open_in_a_pane_with_a_tick_each_and_sele
     monkeypatch.setattr(W, "name_of", lambda l: "Ports" if l == "l1" else "")
     monkeypatch.setattr(W, "page", lambda *a, **k: '<p>the list</p><a class="wl-relbtn">Related subjects</a>')
     monkeypatch.setattr(W, "watched", lambda list_id=None: [])
-    monkeypatch.setattr(R, "related", lambda conn, items, today=None: got)
+    monkeypatch.setattr(R, "related", lambda conn, items, today=None, search=False: got)
     h = P.own_page("watchlist", [], None, {"l": ["l1"], "rel": ["1"]}, dt.date(2026, 12, 6))
     assert "<div class=\"pp-split open\">" in h and h.index("the list") < h.index("pp-insp wl-rel")
     assert "pp-insp" not in P.own_page("watchlist", [], None, {"l": ["l1"]}, dt.date(2026, 12, 6))
@@ -371,7 +371,7 @@ def test_a_related_subject_s_count_opens_its_articles_each_in_the_inspector(monk
     from products.board.panoptic.domain import Inspection
     monkeypatch.setattr(W, "name_of", lambda l: "Ports" if l == "l1" else "")
     monkeypatch.setattr(W, "watched", lambda list_id=None: [{"kind": "subject", "subject": "fisheries"}])
-    monkeypatch.setattr(R, "articles", lambda conn, items, about, today=None: [row])
+    monkeypatch.setattr(R, "articles", lambda conn, items, about, today=None, search=False: [row])
     page = P.own_page("watchlist", [], None, {"l": ["l1"], "about": ["commercial fishing"]}, dt.date(2026, 12, 6))
     assert "Panoptic · commercial fishing" in page and "Quota cut" in page and "pp-insp" not in page
     assert "about=commercial+fishing&amp;open=news_read%3Aexample.nz%2Fa" in page

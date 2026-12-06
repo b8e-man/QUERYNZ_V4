@@ -11,7 +11,9 @@ WHAT LETS A STORY IN
            words and names the organisation (a director appointed at that company).
   subject  a news article whose reading carries the subject (pub.news_subjects, the subject or its words); a Hansard
            section or a council meeting whose headline or summary has every word of it (Hansard and council minutes
-           have no subject reading yet: the words are matched, not the subject).
+           have no subject reading yet: the words are matched, not the subject). With the subject switch on
+           (subject_match.py: QV4_SUBJECT_SEARCH, or match=search in the address), a news article by the estate's
+           search over its own words, the subject's other words OR-ed, each hit with its snippet; no tag is read.
 The window is the bar's (the last 30 days by default); each domain is read up to PER_DOMAIN stories of it.
 """
 from __future__ import annotations
@@ -62,8 +64,11 @@ def expand(conn, refs: list) -> dict:
     return out
 
 
-def items_found(conn, ds: list, items: list, since: dt.date, until: dt.date, read=None) -> list:
-    """[Hit] newest first. `read(d, since, until)` gives a domain's stories (the shell's, for a test a fake)."""
+def items_found(conn, ds: list, items: list, since: dt.date, until: dt.date, read=None, search: bool = False,
+                notes: list = None) -> list:
+    """[Hit] newest first. `read(d, since, until)` gives a domain's stories (the shell's, for a test a fake). `search`:
+    a watched subject's news by subject_match (the switch), else by its tags; `notes` gathers what the page says about
+    the search (a refused subject, a search that could not be read, none found)."""
     if not items:
         return []
     ents = [i for i in items if i["kind"] == "entity"]
@@ -86,7 +91,9 @@ def items_found(conn, ds: list, items: list, since: dt.date, until: dt.date, rea
         except Exception:                       # noqa: BLE001 — a domain that cannot be read leaves the others standing
             continue
         if d.key == "news":
-            news_hits(conn, d, got, ents, reach, by_ref, roles, subjects, hit)
+            if search:
+                searched_hits(conn, d, got, subjects, since, until, hit, notes if notes is not None else [])
+            news_hits(conn, d, got, ents, reach, by_ref, roles, [] if search else subjects, hit)
         for s in got:
             for n in s.names:
                 r = lane_ref(n.ref) if n.ref else ""
@@ -107,6 +114,33 @@ def items_found(conn, ds: list, items: list, since: dt.date, until: dt.date, rea
                     if has_words(text, _words(item["subject"])):
                         hit(d, s, item, f"about {item['subject']} (its words)")
     return sorted(hits.values(), key=lambda h: (h.story.on, h.domain), reverse=True)
+
+
+def searched_hits(conn, d, got, subjects, since, until, hit, notes: list) -> None:
+    """News about each watched subject by the search (subject_match): the hits among the stories read, each said with
+    its snippet (the best subject_match.SNIPPETS of them read by key for it)."""
+    from products.board.panoptic import subject_match as sm
+    story = {s.key: s for s in got}
+    for item in subjects:
+        try:
+            m = sm.match(conn, item, since, until)
+        except Exception as e:                  # noqa: BLE001 — said on the page; the rest of the feed stands
+            notes.append(f"{item['subject']}: the search could not be read ({type(e).__name__})")
+            continue
+        if m["refused"]:
+            notes.append(f"{item['subject']}: {m['refused']}")
+            continue
+        if not m["hits"]:
+            notes.append(f"{item['subject']}: {sm.EMPTY}")
+        elif m["capped"]:
+            notes.append(f"{item['subject']}: the best {len(m['hits']):,} articles by the search are followed")
+        mine = [h for h in m["hits"] if h.url_key in story]
+        try:
+            sm.snippets(conn, item, mine)
+        except Exception:                       # noqa: BLE001 — a hit without its words still stands
+            pass
+        for h in mine:
+            hit(d, story[h.url_key], item, f"about {item['subject']} (search)" + (f": {h.snippet}" if h.snippet else ""))
 
 
 def news_hits(conn, d, got, ents, reach, by_ref, roles, subjects, hit) -> None:
@@ -147,7 +181,7 @@ def news_hits(conn, d, got, ents, reach, by_ref, roles, subjects, hit) -> None:
 
 
 def page(conn, ds: list, items: list, since: dt.date, until: dt.date, read, line, only: str = "",
-         list_name: str = "") -> str:
+         list_name: str = "", search: bool = False) -> str:
     """The feed's list: a line a story, its domain and why beneath; `only` one watched item's id; `list_name` the
     watchlist the items came from ("" for every watchlist); `ds` the types chosen."""
     from products.board.panes import esc
@@ -158,10 +192,12 @@ def page(conn, ds: list, items: list, since: dt.date, until: dt.date, read, line
     if not ds:
         return '<p class="why">No type is chosen.</p>'
     chosen = [i for i in items if not only or i["id"] == only]
-    hits = items_found(conn, ds, chosen, since, until, read)
+    notes = []
+    hits = items_found(conn, ds, chosen, since, until, read, search=search, notes=notes)
     label = {i["id"]: i["label"] for i in items}
     head = (f'<p class="pp-filter">Following {esc(label.get(only, "an item no longer watched"))} only. '
             f'<a href="/panoptic/feed">Follow everything watched</a></p>') if only else ""
+    head += "".join(f'<p class="po-why">{esc(n)}</p>' for n in notes)
     if not hits:
         return head + f'<p class="why">No story from {since:%-d %b} to {until:%-d %b %Y} carries what is watched.</p>'
     lines = []

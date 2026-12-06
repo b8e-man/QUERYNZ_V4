@@ -123,11 +123,14 @@ def bar(c: dict, label: str = "", period: str = "", note: bool = True) -> str:
     tones = c.get("tones") or {}
     total = sum(tones.values())
     head = f'<span class="tb-who">{esc(label)}</span>' if label else ""
+    found = " found by search" if c.get("search") else ""
+    if c.get("why"):
+        return f'<div class="tb tb-none">{head}<span class="tb-say">{esc(c["why"])}</span></div>'
     if not total:
         if c.get("subject"):
             return (f'<div class="tb tb-none">{head}<span class="tb-say">no tone in the news about it'
-                    f'{" " + esc(period) if period else ""} ({words(c.get("articles", 0), "article", "articles")} '
-                    f'about it)</span></div>')
+                    f'{" " + esc(period) if period else ""} ({words(c.get("articles", 0), "article", "articles")}'
+                    f'{found} about it)</span></div>')
         return (f'<div class="tb tb-none">{head}<span class="tb-say">no tone toward '
                 f'{"it" if label else "this entity"} in the news{" " + esc(period) if period else ""}</span></div>')
     segs, legend, said_all = [], [], []
@@ -139,9 +142,9 @@ def bar(c: dict, label: str = "", period: str = "", note: bool = True) -> str:
         legend.append(f'<span class="tb-k"><i class="tb-{esc(value)}"></i>{n:,} {esc(said)}</span>')
         said_all.append(f"{n:,} {said}")
     if c.get("subject"):
-        what = (f'{words(total, "tone", "tones")} in {words(c.get("articles", 0), "article", "articles")} about it'
-                f'{" " + esc(period) if period else ""}, toward whoever each article names: the reading gives a subject '
-                f'no tone of its own')
+        what = (f'{words(total, "tone", "tones")} in {words(c.get("articles", 0), "article", "articles")}{found} '
+                f'about it{" " + esc(period) if period else ""}, toward whoever each article names: the reading gives a '
+                f'subject no tone of its own' + ("; the search's best only, more were found" if c.get("capped") else ""))
     else:
         what = (f'{words(total, "tone", "tones")} from {words(c.get("articles", 0), "article", "articles")}'
                 f'{" " + esc(period) if period else ""}; {c.get("tied", 0):,} of the articles tied to these records by the '
@@ -182,6 +185,33 @@ with arts as (select n.url_key from pub.news_read n join pub.news_subjects s on 
   t as (select i.item->>'value' as tone, count(*) as n
           from arts a join pub.news_read_items i on i.url_key = a.url_key and i.kind = 'sentiment' and i.kept group by 1)
 select (select count(*) from arts) as articles, t.tone, t.n from (select 1) as one left join t on true"""
+
+
+SEARCHED_SQL = """
+with arts as (select unnest(%(keys)s::text[]) as url_key),
+  t as (select i.item->>'value' as tone, count(*) as n
+          from arts a join pub.news_read_items i on i.url_key = a.url_key and i.kind = 'sentiment' and i.kept group by 1)
+select (select count(*) from arts) as articles, t.tone, t.n from (select 1) as one left join t on true"""
+
+
+def searched_counted(conn, item: dict, since: dt.date, until: dt.date) -> dict:
+    """subject_counted's answer for a watched subject matched by the search (subject_match, the switch on): every kept
+    tone in the articles the search finds for it (its name and its other words), dated `since` up to and not including
+    `until`. 'capped' when the search's most was reached; 'why' when it found nothing or refused the subject."""
+    from products.board.panoptic import subject_match as sm
+    out = {"tones": {}, "articles": 0, "tied": 0, "subject": True, "search": True}
+    m = sm.match(conn, item, since, until - dt.timedelta(days=1) if until else None)
+    if m["refused"]:
+        return {**out, "why": m["refused"]}
+    keys = sorted({h.url_key for h in m["hits"]})
+    if not keys:
+        return {**out, "why": sm.EMPTY}
+    out["capped"] = m["capped"]
+    for r in db.rows(conn, SEARCHED_SQL, {"keys": keys}):
+        out["articles"] = int(r["articles"] or 0)
+        if r["tone"] is not None:
+            out["tones"][r["tone"]] = out["tones"].get(r["tone"], 0) + int(r["n"])
+    return out
 
 
 def subject_counted(conn, subject: str, since: dt.date, until: dt.date) -> dict:
@@ -229,16 +259,25 @@ def watched_targets(conn, items: list) -> dict:
     return out
 
 
-def feed_part(conn, items: list, since: dt.date, until: dt.date) -> str:
+def _searched(conn, item: dict, since: dt.date, until: dt.date) -> dict:
+    try:
+        return searched_counted(conn, item, since, until)
+    except Exception as e:                      # noqa: BLE001 — this bar says so; the others stand
+        return {"tones": {}, "articles": 0, "subject": True, "why": f"the search could not be read ({type(e).__name__})"}
+
+
+def feed_part(conn, items: list, since: dt.date, until: dt.date, search: bool = False) -> str:
     """The feed's tones: a bar for each watched person or organisation (at most FEED_BARS), over the feed's window
-    (`until` the last day shown), most tones first; roles and subjects have none. One note for them all."""
+    (`until` the last day shown), most tones first; roles and subjects have none. One note for them all. `search`:
+    a watched subject's articles by subject_match (the switch), else by its tags."""
     ents = {i["id"]: i for i in items if i.get("kind") == "entity" and i.get("ref")}
     subs = [i for i in items if i.get("kind") == "subject" and (i.get("subject") or i.get("label"))][:FEED_BARS]
     if not ents and not subs:
         return ""
     try:
         c = counted(conn, watched_targets(conn, list(ents.values())), since, until + dt.timedelta(days=1)) if ents else {}
-        sc = {i["id"]: subject_counted(conn, i.get("subject") or i["label"], since, until + dt.timedelta(days=1))
+        sc = {i["id"]: (_searched(conn, i, since, until + dt.timedelta(days=1)) if search else
+                        subject_counted(conn, i.get("subject") or i["label"], since, until + dt.timedelta(days=1)))
               for i in subs}
     except Exception as e:                      # the bars that cannot be read are said; the feed stands
         return f'<p class="po-why">the tones could not be read: {esc(type(e).__name__)}</p>'

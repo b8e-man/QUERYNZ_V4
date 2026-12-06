@@ -27,6 +27,12 @@ the same way); the newest line of a thing on a list counts, and the newest line 
     POST /panoptic/watch     do=watch: kind, ref, label, role, org, org_ref, subject, lists (each list ticked), new
                              (a new list's name), back
                              do=rename: list, name, back      do=retire: list, back
+                             do=also: id (a watched subject's), words (a comma between them), back
+
+A watched subject's OTHER WORDS (track S4, 6 December 2026): words Arthur adds to a subject ("aquaculture, marine
+farming" beside "mussel farming"), OR-ed with its name when the subject is matched by search (subject_match.py). Kept
+as `also` on the item's lines: an edit is a new line of the item on every list it is on, and a later line of the item
+(a list ticked) carries the newest `also` forward. They never change the item's id.
 """
 from __future__ import annotations
 
@@ -160,10 +166,40 @@ def _append(rec: dict, path: str = None) -> dict:
     return rec
 
 
+def also_of(item_id: str, path: str = None) -> list:
+    """A watched thing's other words: the newest `also` any line of it carries, on any list; [] when none."""
+    got = None
+    for r in _lines(path):
+        if r.get("type") != "list" and r.get("id") == item_id and "also" in r:
+            got = r["also"]
+    return list(got or [])
+
+
 def save(item: dict, on: bool, list_id: str = MAIN, path: str = None) -> dict:
     was = members(path).get((list_id, item["id"]))
     now = _now()
-    return _append({**item, "list": list_id, "on": on, "at": now, "since": (was or {}).get("since") or now}, path)
+    rec = {**item, "list": list_id, "on": on, "at": now, "since": (was or {}).get("since") or now}
+    if "also" not in rec and item.get("kind") == "subject":
+        also = also_of(item["id"], path)
+        if also:
+            rec["also"] = also
+    return _append(rec, path)
+
+
+def set_also(item_id: str, words, path: str = None) -> list:
+    """A watched subject's other words replaced by `words` (text as typed, or a list): a new line of it on every list
+    it is on. The words kept."""
+    from products.board.panoptic import subject_match
+    also = subject_match.also_words(words)
+    mine = [(lid, r) for (lid, iid), r in members(path).items() if iid == item_id]
+    if not mine:
+        raise ValueError("that subject is on no watchlist")
+    if mine[0][1].get("kind") != "subject":
+        raise ValueError("other words are a subject's")
+    now = _now()
+    for lid, r in sorted(mine, key=lambda x: x[0]):
+        _append({**r, "list": lid, "on": True, "at": now, "also": also}, path)
+    return also
 
 
 def make_list(name: str, path: str = None) -> str:
@@ -201,6 +237,9 @@ def take(form: dict, path: str = None) -> str:
     if do == "retire":
         _list_line(get("list"), path, on=False)
         return "/panoptic/watchlist"
+    if do == "also":                            # a watched subject's other words (track S4)
+        set_also(get("id"), (form.get("words") or [""])[0][:3000], path)
+        return back
     if do == "create":                          # the Watchlists page's own button (Arthur, 5 December 2026)
         return "/panoptic/watchlist?l=" + urllib.parse.quote(make_list(get("name"), path))
     if do == "subjects":                        # the related-subjects panel: every ticked subject onto this list
@@ -376,10 +415,23 @@ def page(back: str, list_id: str = "", path: str = None, term: str = "", found=N
             feed = f'/panoptic/feed?l={q}&w={urllib.parse.quote(r["id"])}'
             lines.append(f'<li class="pp-line"><time>{esc((r.get("since") or "")[:10])}</time><span class="hb">'
                          f'<a class="h" href="{esc(feed)}">{esc(r["label"])}</a><span class="org">{esc(_what(r))}</span>'
-                         f'</span>{button(kind, back, st, **fields)}</li>')
+                         f'</span>{button(kind, back, st, **fields)}{also_control(r, back) if kind == "subject" else ""}</li>')
         out.append(f'<section class="pp-sec"><h2><span>{esc(heading)}</span><span class="n">{len(mine)}</span></h2>'
                    f'<ul class="pp-lines watchlist">{"".join(lines)}</ul></section>')
     return tools + "".join(out)
+
+
+def also_control(r: dict, back: str) -> str:
+    """A watched subject's other words: a fold showing them, with a box to change them (a comma between words)."""
+    also = r.get("also") or []
+    say = f"Other words · {len(also)}" if also else "Other words"
+    return (f'<details class="watch also"><summary class="{"on" if also else ""}" title="words searched with this '
+            f'subject, any one of them enough">{esc(say)}</summary>'
+            f'<form method="post" action="{PATH}"><input type="hidden" name="do" value="also">'
+            f'<input type="hidden" name="id" value="{esc(r["id"])}"><input type="hidden" name="back" value="{esc(back)}">'
+            f'<label>other words, a comma between them <input type="text" name="words" value="{esc(", ".join(also))}" '
+            f'maxlength="2000" placeholder="aquaculture, marine farming"></label>'
+            f'<button type="submit">Save</button></form></details>')
 
 
 def name_of(list_id: str, path: str = None) -> str:
@@ -392,4 +444,6 @@ def _what(r: dict) -> str:
         return f"its {register} record, and every record the links table joins to it (near matches marked)"
     if r["kind"] == "role":
         return f"the organisation by its {register} record" if r.get("org_ref") else "the organisation by its name"
-    return "news by its subjects; Hansard and council minutes by its words"
+    also = r.get("also") or []
+    return ("news by its subjects, or by search with the switch on; Hansard and council minutes by its words"
+            + (f"; also searched: {', '.join(also)}" if also else ""))
