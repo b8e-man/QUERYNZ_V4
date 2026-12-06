@@ -3,7 +3,8 @@ nothing leaves `qv4/` unless this removes it. It lists every version under `qv4/
 names (copy.kept_stamps: the newest KEEP_COPIES complete copies and any younger than KEEP_DAYS) and everything of the
 newest copy's stamp or later (a run in flight), and deletes a version of any other object only once its lock has
 lapsed. A version of an object a kept copy names is never touched, current or not (the bucket's own rule expires
-noncurrent versions).
+noncurrent versions). Nothing outside `qv4/<stamp>/` is ever deleted: the old estate's `push/` keeps its current
+objects too since the current-version expiry was unticked (6 December 2026), and is not this command's.
 
     python -m support.offsite.prune            what would go, deleting nothing
     python -m support.offsite.prune --delete   delete it
