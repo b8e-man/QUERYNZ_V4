@@ -821,7 +821,12 @@ def watch_search(conn, term: str) -> list:
 
 def own_page(key: str, ds: list, conn, qs: dict, today: dt.date = None) -> str:
     """The Watchlist, or the Feed with its window and, opened, the inspector of the story's own domain."""
-    from products.board.panoptic import feed, watch
+    from products.board.panoptic import feed, subject_match, watch
+    # the subject switch (track S4): a watched subject's news by the search, or by the reader's tags; the address's
+    # match= is carried on every link of these pages so a comparison stays on one matcher
+    by_search = subject_match.on(qs)
+    asked_match = ((qs.get("match") or [""])[0] or "").strip().lower()
+    mkeep = {"match": asked_match} if asked_match in ("search", "tags") else {}
     if key == "watchlist":
         lid = ((qs.get("l") or [""])[0] or "").strip()[:40]
         name = watch.name_of(lid) if lid else ""
@@ -839,7 +844,7 @@ def own_page(key: str, ds: list, conn, qs: dict, today: dt.date = None) -> str:
             pane = ""
             if ref:
                 d = next((x for x in ds if x.key == "news"), None)
-                close = f'<a class="close" href="{esc(related.about_href(lid, about))}" title="close">×</a>'
+                close = f'<a class="close" href="{esc(related.about_href(lid, about, **mkeep))}" title="close">×</a>'
                 try:
                     x = d.inspect(conn, ref) if d is not None and d.inspect is not None else None
                     pane = (f'<aside class="pp-insp">{close}'
@@ -848,19 +853,22 @@ def own_page(key: str, ds: list, conn, qs: dict, today: dt.date = None) -> str:
                 except Exception as e:
                     pane = f'<aside class="pp-insp">{close}<p class="po-why">the article could not be read: {esc(error_line(e))}</p></aside>'
             try:
-                rows = related.articles(conn, watch.watched(list_id=lid), about, today)
-                body = related.article_page(lid, name, about, rows, ref, pane)
+                rows = related.articles(conn, watch.watched(list_id=lid), about, today, search=by_search)
+                body = related.article_page(lid, name, about, rows, ref, pane, keep=mkeep)
             except Exception as e:
                 body = f'<p class="po-why">the articles could not be read: {esc(error_line(e))}</p>'
-            return front.mast(f"Panoptic · {about}", f"news about {name}, the last year", "QueryNZ") + body
+            switch = subject_match.switch(lambda v: related.about_href(lid, about, match=v), by_search)
+            return front.mast(f"Panoptic · {about}", f"news about {name}, the last year", "QueryNZ") + switch + body
         if name and (qs.get("rel") or [""])[0] == "1":      # the related-subjects panel, as the inspector opens
             from products.board.panoptic import related
             close = "/panoptic/watchlist?l=" + urllib.parse.quote(lid)
             try:
-                pane = related.panel(lid, name, related.related(conn, watch.watched(list_id=lid), today), close)
+                pane = related.panel(lid, name, related.related(conn, watch.watched(list_id=lid), today, search=by_search),
+                                     close, keep=mkeep, search=by_search)
             except Exception as e:
                 pane = related.panel(lid, name, [], close, why=f"the related subjects could not be read: {error_line(e)}")
-            out = f'<div class="pp-split open"><div>{out}</div>{pane}</div>'
+            switch = subject_match.switch(lambda v: related.href(lid, match=v), by_search)
+            out = f'<div class="pp-split open"><div>{switch}{out}</div>{pane}</div>'
         return out
     today = today or dt.date.today()
     f = asked(qs)
@@ -876,7 +884,7 @@ def own_page(key: str, ds: list, conn, qs: dict, today: dt.date = None) -> str:
     types = [d.key for d in readable if d.key in asked_types] or [d.key for d in readable]
     partial = len(types) < len(readable)
     keep = {**f, **({"w": only} if only else {}), **({"l": lid} if lid else {}),
-            **({"t": ",".join(types)} if partial else {})}
+            **({"t": ",".join(types)} if partial else {}), **mkeep}
     pick = "".join(f'<option value="{esc(x["list"])}"{" selected" if x["list"] == lid else ""}>{esc(x["name"])}</option>'
                    for x in lists)
     ticks = "".join(f'<label class="tick"><input type="checkbox" name="t" value="{esc(d.key)}"'
@@ -886,6 +894,7 @@ def own_page(key: str, ds: list, conn, qs: dict, today: dt.date = None) -> str:
             f'<label>since<input type="date" name="since" value="{since.isoformat()}"></label>'
             f'<label>until<input type="date" name="until" value="{until.isoformat()}"></label>'
             + (f'<input type="hidden" name="w" value="{esc(only)}">' if only else "")
+            + (f'<input type="hidden" name="match" value="{esc(mkeep["match"])}">' if mkeep else "")
             + f'<fieldset class="types"><legend>types</legend>{ticks}</fieldset>'
             + '<button type="submit">show</button></form>')
 
@@ -900,13 +909,15 @@ def own_page(key: str, ds: list, conn, qs: dict, today: dt.date = None) -> str:
     followed = [i for i in watch.watched(list_id=lid) if not only or i["id"] == only]
     # the tones toward each watched person or organisation over the window (Arthur, 5 December 2026: "a sentiment
     # bar ... in a feed based on the selected display period"): the news tones already read, no new reading
-    toned = tones.feed_part(conn, followed, since, until) if followed else ""
+    toned = tones.feed_part(conn, followed, since, until, search=by_search) if followed else ""
+    if any(i.get("kind") == "subject" for i in followed):
+        toned = subject_match.switch(lambda v: front.query(f"{PATH}/feed", {**keep, "match": v}), by_search) + toned
     try:
         chosen = [d for d in readable if d.key in types]
         # one list, newest first, no lead and no sections (Arthur, 5 December 2026: "I like the list format in the
         # feed but i dont like the lead story ... let's not categorise. let's show all records in order of recency")
         body = feed.page(conn, chosen, watch.watched(list_id=lid), since, until, read, draw, only,
-                         list_name=watch.name_of(lid) if lid else "")
+                         list_name=watch.name_of(lid) if lid else "", search=by_search)
     except Exception as e:                      # the feed that cannot be read says so
         body = f'<p class="po-why">the feed could not be read: {esc(error_line(e))}</p>'
     ref = opened(qs)
@@ -916,7 +927,8 @@ def own_page(key: str, ds: list, conn, qs: dict, today: dt.date = None) -> str:
     return (front.mast("Panoptic · Feed", f"{since:%-d %b} to {until:%-d %b %Y}", "QueryNZ") + form + toned + body
             + '<p class="po-limits">Known limits: Ministers\' diaries are a weekly grid, not stories, and are not followed; a domain is read to its newest 3,000 stories in the window; Hansard and '
               'council minutes are matched on their headlines\' words, not a subject reading; a news article by its '
-              'reading only.</p>')
+              'reading only' + (', except a watched subject, found by search over the articles\' own words' if by_search
+                                else '') + '.</p>')
 
 
 def feed_inspector(d: Domain, conn, ref: str, f: dict, names=()) -> str:
