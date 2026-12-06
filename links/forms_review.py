@@ -47,8 +47,8 @@ def qid(form: str) -> str:
 
 def listed(folder: Path = None) -> set:
     """Every form any earlier set of this kind listed, answered or not (Arthur: "only listed for judging once")."""
-    out = set()
-    for p in (folder or REVIEW).glob(f"{PREFIX}*.json"):
+    out, f = set(), folder or REVIEW
+    for p in [*f.glob(f"{PREFIX}*.json"), *f.glob(f"done/{PREFIX}*.json")]:   # a retired set's forms stay listed
         try:
             out |= {q["form"] for q in json.loads(p.read_text())["questions"]}
         except (ValueError, KeyError):
@@ -57,7 +57,9 @@ def listed(folder: Path = None) -> set:
 
 
 def next_name(folder: Path = None) -> str:
-    ks = [int(p.stem[len(PREFIX):]) for p in (folder or REVIEW).glob(f"{PREFIX}*.json") if p.stem[len(PREFIX):].isdigit()]
+    f = folder or REVIEW
+    ks = [int(p.stem[len(PREFIX):]) for p in [*f.glob(f"{PREFIX}*.json"), *f.glob(f"done/{PREFIX}*.json")]
+          if p.stem[len(PREFIX):].isdigit()]
     return f"{PREFIX}{max(ks, default=0) + 1}"
 
 
