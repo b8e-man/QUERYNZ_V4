@@ -37,8 +37,8 @@ from support.docstore import landing
 SCHEMA = "mcpsource"
 MANIFEST = os.environ.get("QV4_OFFSITE_MANIFEST") or "/mnt/hdd2/qv4-offsite/manifest.json"
 TREE = "qv4-docs"
-PART_BYTES = 5 * 1024 * 1024      # an attachment's compressed size, at most (the channel takes 20 MB; 5 MB keeps a put short)
-MAX_PARTS = 60                    # parts a night, at most: the first night's 1.4 million rows take about a dozen
+PART_BYTES = 1024 * 1024          # an attachment's compressed size, at most: a 5 MB part broke the pipe on the first send (6 December 2026, 23:31)
+MAX_PARTS = 300                   # parts a night, at most: the first night's 1.4 million rows take about a dozen
 OVERDUE_DAYS = 2
 
 TABLES = f"""
