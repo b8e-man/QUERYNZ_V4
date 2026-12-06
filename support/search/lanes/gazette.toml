@@ -1,0 +1,5 @@
+# The Gazette (registers/gazette): one item a notice (pub.gazette_notices), DigitalNZ's and the old export's.
+order = 4
+state = "planned"
+kinds = ["gazette-notices-export"]
+text_from = "column"

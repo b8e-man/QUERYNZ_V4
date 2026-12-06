@@ -1,0 +1,6 @@
+# Council minutes and agendas (registers/council_minutes). Read documents only: an attachment enters when it is read
+# (workplan M4: read_state stored | read | held).
+order = 5
+state = "planned"
+kinds = ["council-minutes-standard", "council-minutes-text", "council-minutes-scanned"]
+text_from = "readings"

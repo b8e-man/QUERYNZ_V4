@@ -1,0 +1,5 @@
+# Parliament papers (registers/parliament): written questions, API items, archived pages.
+order = 6
+state = "planned"
+kinds = ["mcp-parliament-written-question", "mcp-parliament-api-item", "mcp-parliament-wayback-page"]
+text_from = "column"
