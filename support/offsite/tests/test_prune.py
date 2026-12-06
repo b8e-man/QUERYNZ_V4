@@ -90,6 +90,22 @@ def test_prune_never_touches_a_version_of_a_needed_object_nor_a_run_in_flight(tm
     assert p["failed"] == 0
 
 
+def test_prune_never_touches_anything_outside_qv4(tmp_path):
+    """The old estate's `push/` keeps its current objects too (the current-version expiry unticked, 6 December 2026):
+    prune lists only `qv4/`, and a key outside it is never deleted even if a listing were to return one."""
+    spool, bucket, mans = history(tmp_path, days=40)
+    for key in ("push/20261001/dump.gpg", "qv4x/20261001T000000/a.gpg", "qv4"):
+        bucket.upload_file(__file__, "b", key)
+        bucket.versions[key][0]["until"] = None
+    real = bucket.list_object_versions
+    bucket.list_object_versions = lambda Bucket, Prefix="", **kw: real(Bucket, Prefix="", **kw)   # ignores the prefix
+    p = PR.prune(bucket, "b", loader(spool), bucket.now, delete=True, log=lambda *a: None)
+    deleted = {c[1] for c in bucket.calls if c[0] == "delete_object"}
+    assert deleted and all(k.startswith("qv4/") for k in deleted)
+    assert all(bucket.has(k) for k in ("push/20261001/dump.gpg", "qv4x/20261001T000000/a.gpg", "qv4"))
+    assert p["other"] == 3 and p["failed"] == 0
+
+
 def test_the_prune_key_is_its_own_and_is_never_the_upload_key():
     assert PR.PRUNE_ENV != C.ENV_FILE and PR.PRUNE_ENV.endswith("offsite-prune.env")
     src = open(PR.__file__).read()

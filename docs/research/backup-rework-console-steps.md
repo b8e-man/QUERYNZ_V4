@@ -35,6 +35,10 @@ once the bucket stops expiring current versions.
 
 ## (a) Untick "Expire current versions of objects" on the second rule
 
+**Done by Arthur, 6 December 2026** (screenshot confirmed: the rule has no current-version action; noncurrent
+versions are still deleted at 45 days and moved to Deep Archive at day 7). The old estate's `push/` folder now keeps
+its current objects too; the cleanup command (c) never touches anything outside `qv4/`.
+
 **What it changes:** the bucket stops deleting a backup 45 days after it was uploaded. Nothing else changes. Old
 versions are still deleted 45 days after they are replaced, and still moved to Deep Archive at day 7. From then on
 an object stays until the cleanup command (c) deletes it, and only once no kept copy needs it and its lock has run
