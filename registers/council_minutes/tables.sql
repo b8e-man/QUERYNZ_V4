@@ -46,6 +46,32 @@ CREATE TABLE IF NOT EXISTS council_minutes.capture_set_aside (
     at      timestamptz NOT NULL DEFAULT now()
 );
 
+-- the provider's council-meetings, every document as the provider's own record describes it (track M4; Arthur,
+-- 6 December 2026: everything stored, minutes and agendas read first, the attachments later "so we need to have
+-- fields prepared"). One row per provider record (a document), from the record's metadata alone: no model, no text of
+-- the document. Filled by gather.py after each qv4-council-meetings-pull; a record changed later updates its row, but
+-- never `read_state`, which only a reader moves (stored -> read, or held with a reason). Never wiped by a load
+CREATE TABLE IF NOT EXISTS council_minutes.provider_documents (
+    record_id         text PRIMARY KEY,               -- the provider's record id
+    record_sha256     text NOT NULL,                  -- our document of the record's version catalogued (its JSON)
+    seq               bigint,
+    sha256            text CHECK (sha256 ~ '^[0-9a-f]{64}$'),   -- the document's file, as the record's capture names it
+    url               text,
+    doc_kind          text NOT NULL CHECK (doc_kind IN ('minutes', 'agenda', 'attachment', 'other')),
+    provider_kind     text,                           -- the provider's own word for it, as served
+    meeting_key       text,                           -- the meeting it belongs to (the provider's, else the lane's key)
+    parent_sha256     text CHECK (parent_sha256 ~ '^[0-9a-f]{64}$'),   -- the agenda or minutes an attachment hangs from
+    attachment_no     text,                           -- as the agenda numbers it ("3", "4.1", "B")
+    attachment_title  text,                           -- as the agenda lists it
+    pages             integer CHECK (pages >= 0),
+    bytes             bigint CHECK (bytes >= 0),
+    read_state        text NOT NULL DEFAULT 'stored' CHECK (read_state IN ('stored', 'read', 'held')),
+    held_reason       text,                           -- read_state held: why
+    catalogued_at     timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS council_minutes_provider_documents_meeting ON council_minutes.provider_documents (meeting_key);
+CREATE INDEX IF NOT EXISTS council_minutes_provider_documents_sha ON council_minutes.provider_documents (sha256);
+
 -- ── the reading
 -- load.py drops these and makes them again at every load, from every listing page held: a row met on several
 -- listings is the newest listing's. Each row cites the listing page's sha256, page 1, its row, the reader and the

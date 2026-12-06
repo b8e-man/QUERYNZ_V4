@@ -77,6 +77,25 @@ WHERE NOT EXISTS (SELECT 1 FROM {SCHEMA}.receipts r
 
 HOST = r"^https?://(?:www\.)?([^/:?#]+)"
 
+#: corpora with a receipt rule of their own: their second copy is the other box's disk, not the off-site copy. Arthur,
+#: 6 December 2026 ("agreed"): council-meetings documents are receipted to the provider once BOTH boxes' second disks
+#: hold them, verified by sha256 on each side; they are NOT required to be in the off-site copy (the council set stays
+#: out of it). A record of such a corpus is receipted when its document, and its file where it points at one, are on
+#: the verified list the last store sync left on this box's disk (support.docstore.sync `.held-on-both`: hashed on each
+#: side once, never re-hashed here), and the off-site copy is not asked about it. Every other corpus keeps the off-site
+#: rule unchanged
+TWO_BOX: tuple = ("council-meetings",)
+
+
+def second_copies(corpora=None) -> set:
+    """The hashes held on both boxes' disks, for each TWO_BOX corpus (bytes, as backed_up gives them)."""
+    from support.docstore import sync
+    out: set = set()
+    for c in (TWO_BOX if corpora is None else corpora):
+        for root in landing.CORPUS_ROOTS.get(c, ()):
+            out |= sync.held_on_both(root)
+    return out
+
 
 def backed_up(path: str = MANIFEST) -> tuple[str, set]:
     """(the stamp, every store hash) of the last finished and uploaded off-site copy, read from its manifest's names
@@ -126,14 +145,18 @@ def has(shas: set, sha: str | None) -> bool:
     return bool(sha) and bytes.fromhex(sha) in shas
 
 
-def receipts_due(conn, shas: set) -> list[dict]:
+def receipts_due(conn, shas: set, two_box: set = None, two_box_corpora=None) -> list[dict]:
     """Each record's current version not yet receipted whose document, and whose file where it points at one, is held
-    and backed up."""
+    and backed up: in the off-site copy (`shas`), or, for a corpus with the two-box rule (TWO_BOX), verified on both
+    boxes' disks (`two_box`, second_copies()) and nothing else."""
+    corpora = set(TWO_BOX if two_box_corpora is None else two_box_corpora)
+    two_box = two_box if two_box is not None else (second_copies(corpora) if corpora else set())
     out = []
     for corpus, rid, seq, sha, url, landed, cap, state in conn.execute(CURRENT):
-        if not has(shas, sha):
+        held = two_box if corpus in corpora else shas
+        if not has(held, sha):
             continue
-        if cap is not None and (state not in ("landed", "held") or not has(shas, cap)):
+        if cap is not None and (state not in ("landed", "held") or not has(held, cap)):
             continue
         out.append({"corpus": corpus, "id": rid, "seq": seq, "updated_at": None, "capture_sha256": cap, "url": url,
                     "held_since": landed.isoformat(timespec="seconds"), "_sha": sha})

@@ -1,6 +1,8 @@
 """Where the archive's text is kept (step 8.6; Arthur, 2 November 2026: "use the 4tb HDD"): compressed files on the 4 TB disk
 at /mnt/hdd2, outside the database, which keeps only the catalogue (key, paper, date, title, length, sha256, and the file
-and place of the text). Never on /mnt/hdd (the old estate's disk), never a PostgreSQL tablespace.
+and place of the text). Never on /mnt/hdd, never a PostgreSQL tablespace: the second disks (node2's /mnt/hdd, node1's
+/mnt/hdd1) now hold the new estate's council store under qv4- folders (Arthur, 6 December 2026), beside a few MB of the
+old estate's leftovers that are never touched; this archive's text stays on /mnt/hdd2.
 
 The files are build output: regenerable from the dump, which is the document and is never moved, copied or changed.
 

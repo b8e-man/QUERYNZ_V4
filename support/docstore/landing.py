@@ -15,6 +15,20 @@ landing of the same bytes adds a name and nothing more: `new` is False.
 
 The store root is the second hard disk (`/mnt/hdd2/qv4-docs`), which step
 0 mounted for this. Stdlib plus the psycopg connection a caller passes.
+
+More than one location (track M4; Arthur, 6 December 2026: "use these HDDs to store the council documents"). A corpus
+too big for the main root has a root of its own, named in `CORPUS_ROOTS` (corpus -> its root, one path the code uses on
+both boxes): the provider's council-meetings at `/home/user/qv4-docs-councils`, a link each box holds to the folder on
+its own second disk (node2 `/mnt/hdd/qv4-docs-councils`, node1 `/mnt/hdd1/qv4-docs-councils`). The boxes are fungible
+(Arthur, 6 December 2026: "it is both nodes' second disk"): either writes to its own disk, never across NFS, and
+sync.py brings each disk up to the union of the two, deleting nothing on either. The layout under every root is the
+same (`<root>/<aa>/<sha256>`). A writer asks `root_for(corpus)`; a reader asks by sha alone: `read_bytes(sha)` and
+`locate(sha)` look in the main root first, then in each other root this box has (`roots()`), so nothing that reads by
+sha has to know where a corpus lives. A probe of the file system, not the recorded `docs.documents.path`: read_bytes is
+called in some thirty places with no connection, and the recorded path names the writing box's disk. A document of the
+main root costs nothing extra; one of another root costs one failed open first. A corpus root is never made by a
+landing: one that is not there (the link not made, or its disk not mounted) refuses the landing (`RootAbsent`), so an
+absent disk never fills the disk under it. `QV4_DOCS_ROOTS` (`corpus=path[,path];corpus=path`) replaces the map.
 """
 import datetime as dt
 import os
@@ -24,6 +38,67 @@ from support.docstore import DocumentRef, describe
 ROOT = os.environ.get("QV4_DOCS") or "/mnt/hdd2/qv4-docs"
 HERE = os.path.dirname(os.path.abspath(__file__))
 TABLES_SQL = os.path.join(HERE, "tables.sql")
+#: the council-meetings root: one path on both boxes, a link each box holds to its own second disk's folder (node2
+#: `/mnt/hdd/qv4-docs-councils`, node1 `/mnt/hdd1/qv4-docs-councils`), made by the integrator at release, never by a
+#: landing. The boxes are fungible (Arthur, 6 December 2026): no box is the files' primary, and the code names none
+COUNCIL_ROOT = "/home/user/qv4-docs-councils"
+CORPUS_ROOTS = {"council-meetings": (COUNCIL_ROOT,)}
+
+
+def roots_from_text(text: str) -> dict:
+    """`corpus=path[,path];corpus=path` as {corpus: (paths)}."""
+    out = {}
+    for part in (text or "").split(";"):
+        if "=" in part:
+            corpus, paths = part.split("=", 1)
+            out[corpus.strip()] = tuple(p.strip() for p in paths.split(",") if p.strip())
+    return out
+
+
+if os.environ.get("QV4_DOCS_ROOTS") is not None:
+    CORPUS_ROOTS = roots_from_text(os.environ["QV4_DOCS_ROOTS"])
+
+
+class RootAbsent(OSError):
+    """A corpus's own root is not on this box (its disk not mounted, or the folder not yet made)."""
+
+
+def root_for(corpus: str):
+    """Where a corpus's documents are written on this box: None (the main root, as every function here reads it) for
+    a corpus with no root of its own; else the first of its roots that exists; else RootAbsent."""
+    paths = CORPUS_ROOTS.get(corpus)
+    if not paths:
+        return None
+    for p in paths:
+        if os.path.isdir(p):
+            return p
+    raise RootAbsent(f"{corpus}: none of its document roots is on this box ({', '.join(paths)}): "
+                     "is the disk mounted and the folder made?")
+
+
+def roots() -> list:
+    """Every root a document may be in on this box: the main root first, then each corpus root that exists."""
+    out = [ROOT]
+    for paths in CORPUS_ROOTS.values():
+        for p in paths:
+            if p not in out and os.path.isdir(p):
+                out.append(p)
+    return out
+
+
+def locate(sha256: str):
+    """The path of a document's bytes on this box, looked for in the main root, then each other root; None."""
+    for r in roots():
+        p = path_for(sha256, r)
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def free_gb(path: str) -> float:
+    """Free space under `path`, in GB (10^9 bytes), as an unprivileged writer sees it."""
+    st = os.statvfs(path)
+    return st.f_bavail * st.f_frsize / 1e9
 
 
 def tables_sql() -> str:
@@ -41,6 +116,8 @@ def write_bytes(data: bytes, sha256: str, root: str = None) -> str:
     p = path_for(sha256, root)
     if os.path.exists(p):
         return p
+    if root is not None and any(root in paths for paths in CORPUS_ROOTS.values()) and not os.path.isdir(root):
+        raise RootAbsent(f"the document root {root} is not there: is its disk mounted and the folder made?")
     os.makedirs(os.path.dirname(p), exist_ok=True)
     tmp = p + f".tmp{os.getpid()}"
     with open(tmp, "wb") as f:
@@ -134,7 +211,7 @@ def copy_documents(src, dst, shas, *, root: str = None, src_store: str = "docs",
     for r in rows:
         if r[0] in held:
             continue
-        p = path_for(r[0], root)
+        p = path_for(r[0], root) if root else (locate(r[0]) or path_for(r[0]))
         if not os.path.exists(p):
             out["no bytes"] += 1
             continue
@@ -208,6 +285,17 @@ def addresses_on(conn, hosts) -> list:
 
 
 def read_bytes(ref_or_sha, root: str = None) -> bytes:
+    """A document's bytes: from `root` alone when it is given; else from the main root, then any other root this box
+    has (`locate`). FileNotFoundError where none holds it."""
     sha = ref_or_sha.sha256 if isinstance(ref_or_sha, DocumentRef) else ref_or_sha
-    with open(path_for(sha, root), "rb") as f:
-        return f.read()
+    try:
+        with open(path_for(sha, root), "rb") as f:
+            return f.read()
+    except FileNotFoundError:
+        if root is not None:
+            raise
+        p = locate(sha)
+        if p is None:
+            raise
+        with open(p, "rb") as f:
+            return f.read()

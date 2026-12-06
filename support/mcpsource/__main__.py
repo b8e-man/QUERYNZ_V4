@@ -54,6 +54,12 @@ def main(argv=None) -> int:
     ap.add_argument("--batch", type=int, default=M.ADOPT_BATCH, help="the adopt's documents per batch")
     ap.add_argument("--no-changes", action="store_true", help="the cursor only; skip the change feed")
     ap.add_argument("--no-files", action="store_true", help="skip the download step (the files records point at)")
+    ap.add_argument("--job", default=M.JOB, help="the job name the run is recorded under (a corpus with a job of its own)")
+    ap.add_argument("--lock", default=None, help="take this lock name beside the schema's, not the main pull's: a "
+                    "corpus with a job of its own (OWN_JOB) runs beside the main pull")
+    ap.add_argument("--floor-gb", type=float, default=None, help="stop cleanly, red, when a named corpus's own document "
+                    "root has less free than this (or is not on this box)")
+    ap.add_argument("--no-freshness", action="store_true", help="do not record the MCP's freshness (the main pull does)")
     a = ap.parse_args(argv)
     from support import db, jobrun
     if a.adopt:
@@ -67,13 +73,24 @@ def main(argv=None) -> int:
               + f" into {a.database}.{a.schema} in {res['seconds']} s")
         return 0 if res["ok"] else 1
     started = jobrun.now()
+    guard = {}
+    if a.floor_gb is not None:
+        stop = M.floor_guard(a.corpus, a.floor_gb)
+        why = stop()
+        if why:          # before a single request: the disk is short, or not there
+            print(f"{M.SOURCE}: RED: {why}")
+            M.write_moved(os.environ.get("QV4_MOVED"), [])
+            if a.runs or a.database == "querynz_v4":
+                jobrun.record(a.job, False, why[:2000], started, {}, path=a.runs)
+            return 1
+        guard["stop"] = stop
     client = M.Client(timeout=a.timeout_s)
     with db.connect(db.OWNER_KEY, a.database, autocommit=True) as conn:
         conn.execute("SET statement_timeout = '60s'")
         # every landing is its own commit; a crash can lose only the last moment's, in order, so the cursor
         # never runs past a page whose rows were lost, and the bytes are already on disk
         conn.execute("SET synchronous_commit = off")
-        t = M.Tables(conn, a.schema)
+        t = M.Tables(conn, a.schema, lock=a.lock)
         t.create()
         if not t.try_lock():
             if not a.rewalk:
@@ -107,15 +124,18 @@ def main(argv=None) -> int:
             try:
                 res = M.pull_all(conn, client, a.schema, only=a.corpus, log=log, budget_s=a.budget_s,
                                  pause_s=a.pause_s, rewalk=a.rewalk, follow=not a.no_changes, files=not a.no_files,
-                                 on_listing=fresh)
+                                 on_listing=None if a.no_freshness else fresh, **guard)
             except (M.McpError, M.ShapeError) as e:     # `corpora` itself did not answer: a red run, recorded
                 detail = f"`corpora` failed: {type(e).__name__}: {e}"[:2000]
                 print(f"{M.SOURCE}: RED: {detail}")
                 if a.runs or a.database == "querynz_v4":
-                    jobrun.record(M.JOB, False, detail, started, {}, path=a.runs)
+                    jobrun.record(a.job, False, detail, started, {}, path=a.runs)
                 return 1
         finally:
             t.unlock()
+    for c in a.corpus or ():
+        if c not in res:        # an announced corpus the MCP does not serve yet: nothing asked, nothing red
+            log(f"{M.SOURCE}: {c}: not served by `corpora` yet; nothing taken")
     ok = M.outcome(res)
     # what moved, for the worker: a lane's load follows only a pull that moved a corpus it reads (jobs.toml then_needs)
     M.write_moved(os.environ.get("QV4_MOVED"), M.moved(res))
@@ -126,7 +146,7 @@ def main(argv=None) -> int:
     figures.update({f"{k}_files_{f}": v["files"].get(f) for k, v in res.items() if v.get("files")
                     for f in ("landed", "held", "caught", "waiting", "calls")})
     if a.runs or a.database == "querynz_v4":
-        jobrun.record(M.JOB, ok, detail[:2000], started, figures, path=a.runs)
+        jobrun.record(a.job, ok, detail[:2000], started, figures, path=a.runs)
     return 0 if ok else 1
 
 
