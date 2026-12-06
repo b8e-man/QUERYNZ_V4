@@ -192,3 +192,7 @@ corpus 8 Dec; CDX rows from 8 Dec at the archive's pace; weekly cycle from 9 Dec
 counts-by-year report 12 Dec. Pace: 5 s floor, at most 200 listing probes, 200 CDX pages, 100 Common Crawl queries and
 200 captures a night. Expect White Pages detail pages to challenge (/ycaptcha): failed reads, so the current copy may
 be sitemap URLs plus archived copies.
+
+## 6 December 2026, 06:02 UTC: samples asked for today (estate-directories-samples@2026-12-06, in-883330c7957af9b9)
+
+Three samples per corpus as soon as the collectors build runs today, instead of 8 December; the bulk on its dates.

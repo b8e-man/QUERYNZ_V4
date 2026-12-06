@@ -110,6 +110,8 @@ reading's key, never a copy of the text; text already in a lane table indexed in
 
 S0 first; then S1, S2, S3, S4 in parallel; S5 once S2 and S4 run on news; S6 last.
 
+**Started 6 December 2026 beside R** (Arthur: "go for it"): S0, S1 (pgvector 0.8.0 from Fedora's repository, his sudo), S2, S4 and S5 build now, since none writes much change log; the embedding profile is drafted now; the embedding RUN (S3) waits for his word, and the backfill (S6) for R's exit test.
+
 ## How the agents run
 
 - Each agent works in its own working copy (worktree) on its own folders, named in its brief with this plan, the
