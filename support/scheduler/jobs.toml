@@ -175,7 +175,7 @@ deadline_s = 16200
 query_timeout_s = 7200
 class = "due"
 priority = 14
-command = ["python", "-m", "support.offsite", "copy", "--mode=extend", "--extend-locks=0"]   # send once (Arthur unticked the current-version expiry, 6 December 2026 21:11); locks extended once the upload key has s3:PutObjectRetention
+command = ["python", "-m", "support.offsite", "copy", "--mode=extend", "--extend-locks=1"]   # send once (Arthur unticked the current-version expiry, 6 December 2026 21:11); locks extended (Arthur gave the upload key s3:PutObjectRetention, 7 December 2026)
 boxes = ["node2"]   # the document store and the spool are node2's disk; from node1 every file crossed NFS and the run hit its deadline (1 December 2026)
 requires = ["pg_dump", "gpg", "zstd"]
 at_local = "21:00"
