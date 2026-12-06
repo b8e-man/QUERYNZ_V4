@@ -61,4 +61,5 @@ to judge liberally, but let's apply these rules to the first read we do."
   from the store by `--regate` whenever the gates change.
 - Measured by `python -m registers.news.gold.gates_check` on Arthur's judged answers of tranches 2-7. The golden
   sample's tranches are never gated.
+- From tranche 8 the golden sample asks of the production read, not a trial (Arthur, 7 December 2026): `python -m registers.news.gold.production [--tranche N] [--days 7]` samples articles the current READER read in the window from pub.news_read, pub.news_read_items (kept items) and the reader store by key, and writes the review set news-gold-N with questions.build2's kinds, words and skip rules (no claims: production has no claims pass).
 - Queued by hand on Arthur's word only; no timer queues it.
