@@ -271,7 +271,7 @@ def test_the_published_view_flags_a_residential_address_in_the_database():
             assert res and all(r[1] is None and r[2] is True and r[3] is None for r in res)
             biz = [r for r in rows if r[0] == "business" and not r[2]]
             assert biz and all(r[1] is not None for r in biz)
-            n = conn.execute(f"SELECT count(*) FROM {schema}.pub_private_directory_listings WHERE address_is_home "
+            n = conn.execute(f"SELECT count(*) FROM {load.private_of(schema)}.pub_private_directory_listings WHERE address_is_home "
                              "AND address IS NOT NULL").fetchone()[0]
             assert n == len([r for r in rows if r[2]])                   # whole in the private view, flagged
             homes = conn.execute(f"SELECT count(*) FROM {schema}.pub_directory_address_occupiers "

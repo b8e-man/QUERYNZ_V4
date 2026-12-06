@@ -68,7 +68,14 @@ def table(schema: str, t: str, private: bool = False) -> str:
     prefixed by the schema they stand for (`directories_private_observations`)."""
     if schema == SCHEMA:
         return f"{PRIVATE if private else SCHEMA}.{t}"
-    return f"{schema}.{PRIVATE if private else SCHEMA}_{t}"
+    return f"{private_of(schema) if private else schema}.{PRIVATE if private else SCHEMA}_{t}"
+
+
+def private_of(schema: str) -> str:
+    """The private twin of a scratch or staging schema, `<schema>_private`, as every lane names it: a home address
+    never sits in a schema the session reader can see, a test's scratch schema included (6 December 2026: the shared
+    sample fill put this lane's private address columns beside party_returns' published ones)."""
+    return PRIVATE if schema == SCHEMA else f"{schema[:55]}_private"
 
 
 _NAMES = re.compile(r"(?<![A-Za-z0-9_])(directories_private|directories|pub_private|pub)\.([a-z_]+)")
@@ -81,16 +88,23 @@ def sql(name: str, schema: str = SCHEMA) -> str:
         text = f.read()
     if schema == SCHEMA:
         return text
-    return _NAMES.sub(lambda m: f"{schema}.{m.group(1)}_{m.group(2)}", text)
+    return _NAMES.sub(lambda m: f"{private_of(schema) if m.group(1).endswith('_private') else schema}."
+                             f"{m.group(1)}_{m.group(2)}", text)
 
 
 def create_tables(conn, schema: str) -> None:
-    for s in ((SCHEMA, PRIVATE) if schema == SCHEMA else (schema,)):
+    for s in (schema, private_of(schema)):
         conn.execute(f"CREATE SCHEMA IF NOT EXISTS {s}")
     for v, private in VIEWS:
         conn.execute(f"DROP VIEW IF EXISTS {table(schema, v, private)} CASCADE")
     for t, private in TABLES:
         conn.execute(f"DROP TABLE IF EXISTS {table(schema, t, private)} CASCADE")
+        if private and schema != SCHEMA:          # the first scaffold's names: private tables in the scratch schema itself
+            conn.execute(f"DROP TABLE IF EXISTS {schema}.{PRIVATE}_{t} CASCADE")
+    if schema != SCHEMA:
+        for v, private in VIEWS:
+            if private:
+                conn.execute(f"DROP VIEW IF EXISTS {schema}.{PRIVATE}_{v} CASCADE")
     conn.execute(sql("tables.sql", schema))
     unlog_staging(conn, schema)   # a staging build writes no WAL; the lane's own schema stays logged (R2, 6 December 2026)
 

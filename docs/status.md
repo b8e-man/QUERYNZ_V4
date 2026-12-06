@@ -9,16 +9,14 @@ take every job (ruling 145); jobs run from the release copy
 
 ## Done
 
-- To 14 November: steps 0 to 3, 4.1 to 4.4, 4.9, 5.1 to 5.5, 6.1 to
-  6.3, step 8; rulings 132 to 175; the takeover drill passed.
+- To 14 Nov: steps 0-3, 4.1-4.4, 4.9, 5.1-5.5, 6.1-6.3, 8; rulings
+  132-175; the takeover drill passed.
 - News register (17 to 24 Nov): the old estate's copy and the
   provider's estate-news in one table; 180 sites judged, 38 retired,
   9 ready; a site the provider holds elsewhere is ready only when every
   old address is there (20 Nov).
-- Comments (18 to 24 Nov): the provider's pages, estate-comments
-  (Coral, WordPress) and estate-substack read into news_private.comments,
-  each linked to its article and commenter; Substack free posts into
-  the articles table once their files land.
+- Comments (18-24 Nov): estate-comments and estate-substack read into
+  news_private.comments, each linked to its article and commenter.
 - The gold sample: tranche 7 (140 questions) on the board.
 - 25 Nov: the off-site restore rehearsal passed, equal, in 6.1 h (was
   over 12 h: it ran on node1 over NFS; now pinned to node2). Links:
@@ -28,8 +26,7 @@ take every job (ruling 145); jobs run from the release copy
   on node2 22:00-05:45 (shift_tick). The news read (news-article v1,
   gates 2) runs row after row (until_empty). Every reading carries its
   serving id (support/recipes). Review agent removed (ruling 180).
-- 26-27 Nov: board tabs news, paper, feeds (curation: research/
-  curation-plan.md, overnight-2026-11-26.md).
+- 26-27 Nov: board tabs news, paper, feeds.
 
 ## Running
 
@@ -40,9 +37,8 @@ take every job (ruling 145); jobs run from the release copy
 
 ## Half-done
 
-- Workplan (6 Dec): docs/research/workplan-replication-then-search.md: WAL
-  first (207-242 GB/day vs 64), files mirrored to node1, council
-  meetings on the second disks, then keyword and meaning search.
+- Workplan (6 Dec): research/workplan-replication-then-search.md. WAL
+  (207-242 GB/day vs 64): R0-R3 built and released 6 Dec, measuring.
 - Provider asks open: estate-news-gaps@2026-11-21 (first landings
   26 Nov); estate-lane-gaps@2026-11-25 (REA 27, WorkSafe 5, tenancy 504).
 - Reader configurations (support/recipes): tranches 2-6 to build:
