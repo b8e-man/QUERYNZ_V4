@@ -18,43 +18,56 @@ Words used here:
   means not even the account's owner can shorten it. Your bucket gives every new upload a 30-day COMPLIANCE lock.
 - **Lifecycle rule**: an instruction the bucket follows by itself, such as "delete X after N days".
 
-What the console showed on 6 December: versioning on, Object Lock COMPLIANCE with a 30-day default, objects under
-`qv4/` in STANDARD, and one lifecycle rule, `archive-old-versions`, that permanently deletes noncurrent versions 45
-days after they become noncurrent.
+What the console showed on 6 December: versioning on; Object Lock COMPLIANCE with a 30-day default; objects under
+`qv4/` in STANDARD; two lifecycle rules over the whole bucket:
 
-What that means: the bucket never removes a *current* object, so the nightly copy did not need to send anything
-again. Each re-send only made the earlier upload a noncurrent version, kept and billed for 45 more days. The new
-mode sends each object once.
+1. `archive-old-versions`: moves noncurrent versions to Glacier Deep Archive 7 days after they become noncurrent.
+2. A second rule: **expires current versions 45 days after upload**, and permanently deletes noncurrent versions 45
+   days after they become noncurrent.
+
+What that means: the second rule is why the nightly copy sends every needed object again before 45 days. Each
+re-send keeps the object alive. The earlier upload becomes a noncurrent version. Rule 1 moves it to Deep Archive,
+and rule 2 deletes it 38 days later. That is the overhead: the link is busy every night, and the size of the backup
+is capped by what the link can re-send in 45 days. The new mode (extend) sends each object once. It can only run
+once the bucket stops expiring current versions.
 
 ---
 
-## (a) The lifecycle rule: check one box, change nothing else
+## (a) Untick "Expire current versions of objects" on the second rule
 
-**Why:** the new mode sends each object once and relies on the bucket never deleting a current object. If the rule
-also expires current versions, the bucket would quietly drop backups the copy still needs.
+**What it changes:** the bucket stops deleting a backup 45 days after it was uploaded. Nothing else changes. Old
+versions are still deleted 45 days after they are replaced, and still moved to Deep Archive at day 7. From then on
+an object stays until the cleanup command (c) deletes it, and only once no kept copy needs it and its lock has run
+out.
+
+**Why it must come first:** the new mode sends each object once. If the rule still expired current versions, every
+backup would vanish at day 45 and never be sent again. **Until you confirm this untick, the copy stays in resend
+mode.** That is the code's default, so nothing breaks while you wait.
 
 Console:
 
-1. S3, open `BUCKET`, the **Management** tab, **Lifecycle rules**, open `archive-old-versions`.
-2. Under **Lifecycle rule actions**, look at **Expire current versions of objects**.
-   - **Not ticked**: nothing to do. Tell the integrator "not ticked"; that is the signal to switch the copy to
-     extend mode.
-   - **Ticked**: untick it, save the rule, and tell the integrator. Until then the copy stays in resend mode.
-3. Leave **Permanently delete noncurrent versions** as it is (45 days). It clears the extra versions the old
-   re-sending made. The lock still guards each version until its date.
-4. If the rule also has **Transition noncurrent versions** to an archive class, it can stay: it only touches old
-   versions nobody restores from. See (d) for what archive classes cost.
-5. If **Delete expired object delete markers** is offered and unticked, you may tick it. It removes empty
-   placeholders left after a delete. Harmless either way.
+1. S3, open `BUCKET`, the **Management** tab, **Lifecycle rules**. Open the second rule (the one whose actions
+   include deleting noncurrent versions after 45 days).
+2. Under **Lifecycle rule actions**, untick **Expire current versions of objects**.
+3. Leave **Permanently delete noncurrent versions of objects** ticked, at 45 days. It clears the extra versions
+   the old re-sending made. Each is still guarded by its own lock until its date.
+4. If **Delete expired object delete markers or incomplete multipart uploads** is offered, you may tick it. It
+   removes empty placeholders. Harmless either way.
+5. Save. Leave `archive-old-versions` as it is (see (d)).
+6. Tell the integrator "unticked". That is the signal to set `MODE = "extend"`.
 
-CLI equivalent (read only, shows the rule):
+CLI equivalent. The rules are replaced as a whole, so read them, edit, and write them back:
 
 ```
+aws s3api get-bucket-lifecycle-configuration --bucket BUCKET > lifecycle.json
+# edit lifecycle.json: in the second rule, delete the "Expiration": {"Days": 45} block;
+# keep its "NoncurrentVersionExpiration" and the whole archive-old-versions rule
+aws s3api put-bucket-lifecycle-configuration --bucket BUCKET --lifecycle-configuration file://lifecycle.json
 aws s3api get-bucket-lifecycle-configuration --bucket BUCKET
 ```
 
-In the output, a rule with an `"Expiration": {"Days": ...}` block expires current versions. That block must not be
-there. `NoncurrentVersionExpiration` and `NoncurrentVersionTransitions` are fine.
+In the last output, no rule may contain an `"Expiration"` block with `"Days"` (an `"Expiration"` holding only
+`"ExpiredObjectDeleteMarker": true` is fine).
 
 ---
 
@@ -195,18 +208,18 @@ What the classes mean for this copy:
 | GLACIER (Flexible) | 90 days | minutes to 12 hours, after a restore request | No: the rehearsal and a restore would stall |
 | DEEP_ARCHIVE | 180 days | 12 to 48 hours, after a restore request | No: ruling 103's 180-day minimum, a two-day wait in a disaster |
 
-**Recommendation:** keep `qv4/` in STANDARD, with no transition of current versions. A transition of *noncurrent*
-versions (if `archive-old-versions` has one) is acceptable: nothing restores from them. But each moved version
-then pays the class's minimum stay. With the 45-day deletion, Deep Archive's 180-day minimum would bill four months
-more than the data lives. If the rule moves noncurrent versions to Deep Archive or Glacier Flexible, removing that
-transition saves money now that re-sending stops making new noncurrent versions. Revisit the class once the council
-set is whole and its size is known.
+**Recommendation:** keep `qv4/` in STANDARD, with no transition of current versions. `archive-old-versions` moves
+*noncurrent* versions to Deep Archive at day 7, and they are deleted at day 45. Deep Archive bills a 180-day
+minimum, so each moved version is billed for about 4.5 months more than it lives, plus a small charge per object
+moved. At Deep Archive's price that is still close to what 45 days in STANDARD would cost, so the rule does little
+harm. Once extend mode stops the re-sending, it will have almost nothing to move. You may leave it or delete it;
+nothing restores from noncurrent versions. Revisit the class once the council set is whole and its size is known.
 
 ---
 
 ## Order
 
-1. (a) Tell the integrator whether "Expire current versions" is ticked.
+1. (a) Untick "Expire current versions of objects", and tell the integrator.
 2. (b) Then the integrator switches the copy to `MODE = "extend"`. The first night reads each needed object's lock
    once and extends the ones within 7 days; later nights only compare a list.
 3. (c) Whenever convenient; nothing breaks without it, old copies just stay until it runs.

@@ -74,13 +74,15 @@ NOSPOOL_STOP_S = REFRESH_STOP_S - 4500     # 2.5 h with the deadline of 4.5 h; m
 URGENT_DAYS = 35
 WARN_DAYS = 40            # an object the newest copy needs, last sent longer ago than this: the record is not ok
 # THE BACKUP REWORK (Arthur, 6 December 2026: "resending everything all the time is a massive overhead"). The bucket as
-# Arthur's console shows it (6 December): versioned, Object Lock COMPLIANCE with a 30-day default, objects STANDARD, one
-# lifecycle rule that deletes NONCURRENT versions 45 days after they become noncurrent. A current object is never
-# removed by the bucket, so the premise of the re-sending below ("the bucket removes an object 45 days after its last
-# sending") was false: sending an object again under its own name only made the earlier upload a noncurrent version,
-# kept 45 more days and billed twice. How an object the newest copy needs is kept:
-#   "resend"  the old way, sent again every REFRESH_DAYS (refresh, resend_packs); the default until the integrator flips
-#             it after Arthur confirms "Expire current versions" is not ticked (docs/research/backup-rework-console-steps.md)
+# Arthur's console shows it (6 December): versioned, Object Lock COMPLIANCE with a 30-day default, objects STANDARD, and
+# two lifecycle rules: `archive-old-versions` moves noncurrent versions to Glacier Deep Archive at day 7; the second
+# expires CURRENT versions 45 days after upload and permanently deletes noncurrent versions 45 days after they become
+# noncurrent. So every re-send below kept the object alive and left its earlier upload as a noncurrent version in Deep
+# Archive (a 180-day minimum charge). How an object the newest copy needs is kept:
+#   "resend"  sent again every REFRESH_DAYS before the 45-day expiry (refresh, resend_packs). The default, and the only
+#             safe mode while the bucket still expires current versions
+#   ...       the integrator flips MODE once Arthur confirms "Expire current versions of objects" is unticked
+#             (docs/research/backup-rework-console-steps.md, (a))
 #   "extend"  sent once, never again; the spool keeps only what is in flight (trim). With EXTEND_LOCKS, each night a
 #             needed object's lock date is pushed forward in place (s3:PutObjectRetention, no bytes) when it falls within
 #             EXTEND_AHEAD_DAYS, to LOCK_DAYS from now: past an object's first 30 days, its only guard against deletion
@@ -822,7 +824,8 @@ class Run:
             self.log("  spool trim: skipped, the lock pass was not whole")
             return {"objects": 0, "bytes": 0, "skipped": "the lock pass was not whole"}
         # Without the lock pass, an object is known held by its sending: every object a sent manifest names was uploaded
-        # by a run that then wrote that manifest (send before manifest), and the bucket removes no current object.
+        # by a run that then wrote that manifest (send before manifest), and in extend mode (only once the current-version
+        # expiry is unticked) the bucket removes no current object.
         out = spool_trim(self.spool, self.man, load_json(os.path.join(self.spool, RETENTION_FILE)) or {}, self.now,
                          assume_held=not self.extend_locks and bool(self.man.get("sent")))
         self.log(f"  spool trim: {out['objects']:,} objects removed ({out['bytes'] / 1e9:,.1f} GB); "
