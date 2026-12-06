@@ -104,6 +104,14 @@ card = 1
 default = "qwen38-27b"
 timezone = "Pacific/Auckland"
 
+# A box may stand its standing server on its first `cards` cards only (a profile with card_unit, one server a card):
+# the card manager drains, stops the other cards' units and leaves those cards free and unreserved for the planner;
+# with the row removed it unloads what the planner put there and starts the card units again (cards.py, cards_tick).
+# Every stop, unload and load is a swap-ledger line.
+[[standing.cards]]
+box = "node1"
+cards = 1   # Arthur 7 December 2026: run the embedding on one gpu; remove when qv4-search-embed is done
+
 [[standing.shift]]
 box = "node2"
 start_local = "22:00"

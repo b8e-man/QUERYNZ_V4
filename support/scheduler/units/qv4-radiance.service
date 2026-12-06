@@ -3,11 +3,15 @@ Description=QueryNZV4 model server — Qwen 3.8 27B, one Radiance server a card 
 # The estate's text-reader and review model on both boxes (profiles.toml, profile qwen38-27b; Arthur, 26 November
 # 2026: "let's switch everything to 3.8 27b"). This unit is the proxy (support/scheduler/fanout.py) on the port the
 # standing server has always had; the servers are qv4-radiance-card@0 (:8070) and qv4-radiance-card@1 (:8071), and
-# are part of this unit: starting it starts both, stopping or restarting it stops or restarts both. The card manager
-# reads the model back through it and records the load; it stops and starts this unit in the night window of
-# jobs.toml [night_window] only (ruling 129); the watchdog reads both servers' counters through it. Until 26 November
-# 2026 this unit ran Flash-Next across both cards (ruling 121; the git history of this file).
-Requires=qv4-radiance-card@0.service qv4-radiance-card@1.service
+# are part of this unit: starting it starts the cards it stands, stopping or restarting it stops or restarts them.
+# The card manager reads the model back through it and records the load; it stops and starts this unit in the night
+# window of jobs.toml [night_window] only (ruling 129); the watchdog reads the servers' counters through it. Until 26
+# November 2026 this unit ran Flash-Next across both cards (ruling 121; the git history of this file).
+# The cards it stands (Arthur, 7 December 2026: "run it on one gpu"): QV4_STANDING_CARDS, every card by default. When
+# jobs.toml [[standing.cards]] stands this box's server on fewer, the card manager writes the card units it stands to
+# %S/qv4/qv4-radiance-cards.env (~/.local/state/qv4/) and stops the others itself, each a swap-ledger line; with the
+# line removed it removes the file and starts them again. No Requires= on the card units: a card unit stopped for the
+# planner leaves the proxy up, and the proxy passes over a server that refuses.
 After=qv4-radiance-card@0.service qv4-radiance-card@1.service
 StartLimitIntervalSec=600
 StartLimitBurst=3
@@ -15,6 +19,9 @@ StartLimitBurst=3
 [Service]
 Type=notify
 WorkingDirectory=/home/user/querynzv4-release
+Environment="QV4_STANDING_CARDS=qv4-radiance-card@0.service qv4-radiance-card@1.service"
+EnvironmentFile=-%S/qv4/qv4-radiance-cards.env
+ExecStartPre=/usr/bin/systemctl --user start $QV4_STANDING_CARDS
 ExecStart=/home/user/querynzv4-release/.venv/bin/python -m support.scheduler.fanout --port 8060 --backends http://127.0.0.1:8070,http://127.0.0.1:8071
 Environment=PYTHONUNBUFFERED=1
 TimeoutStartSec=300

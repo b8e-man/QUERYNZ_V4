@@ -116,6 +116,9 @@ NIGHT_WORD = os.path.join(LIVE, "scheduler", "night-word.json")    # Arthur's wo
 BESIDE_HEADROOM_GB = 2.0      # a page profile loads beside another estate's server only with this much over its measured memory
 INBOX_CARDS = os.environ.get("QV4_INBOX_CARDS") or "/home/user/querynzv4-work/inbox/cards"
 _CATALOGUE = object()
+#: where the card manager tells a standing unit which card units it stands (`<unit>-cards.env`, read by the unit's
+#: EnvironmentFile as %S/qv4/...; 7 December 2026): on the box's own disk, so it outlives a reboot
+STATE_DIR = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "qv4")
 
 
 def server_binary(profile_programs: dict, prefer: str = None, profile: reg.Profile = None) -> str | None:
@@ -214,7 +217,7 @@ class Manager:
 
     def __init__(self, *, popen=None, ask=None, models_dir: str = None, log=None, reservations: list = None,
                  active_seconds=None, window=_CATALOGUE, systemctl=None, read_cards=None, clock=None, sleep=None,
-                 mark: str = None, inbox: str = None, word: str = None, schedule=_CATALOGUE):
+                 mark: str = None, inbox: str = None, word: str = None, schedule=_CATALOGUE, state_dir: str = None):
         self.popen = popen or subprocess.Popen
         self.ask = ask or pb.ask_server
         self.models_dir = models_dir
@@ -227,6 +230,10 @@ class Manager:
         self.shift_state: str | None = None          # None | draining | starting: a swap of standing server under way
         self.shift_from: str | None = None
         self.shift_retry_at = 0.0
+        # a standing server on fewer cards (jobs.toml [[standing.cards]]; Arthur, 7 December 2026)
+        self.cards_state: str | None = None          # None | draining: a card unit about to stop for the planner
+        self.cards_retry_at = 0.0
+        self.state_dir = state_dir or STATE_DIR
         # the serving id of each server by (port, profile) (support.recipes.serving; Arthur, 26 November 2026: the
         # reader configuration recorded against the records it produces); a spawned server's at its load, a standing
         # server's the first time a piece asks, dropped when the card's server changes
@@ -399,7 +406,8 @@ class Manager:
             self.night_logged.discard("shift-wait")
             self.log(f"standing: {due} is due on {worker.box}; {old.name}'s cards drain, then {old.unit} stops")
         idx = sorted(c["index"] for c in worker.profile.get("cards") or []
-                     if f"{worker.box}:{c['index']}" not in {r.key for r in self.reservations})[:max(old.cards, new.cards)]
+                     if f"{worker.box}:{c['index']}" not in {r.key for r in self.reservations})[
+            :max(self.stand_count(worker, old), self.stand_count(worker, new))]
         if self.shift_state == "draining":
             for card in idx:
                 q.upsert_card(worker.conn, worker.schema, worker.box, card, draining=True)
@@ -442,9 +450,10 @@ class Manager:
             served = self._wait_standing(new)
             secs = round(self.clock() - t0, 1)
             ok = served == new.model
-            for card in idx[:new.cards]:
+            for card in idx[:self.stand_count(worker, new)]:
                 q.record_swap(worker.conn, worker.schema, worker.box, card, "load",
-                              f"standing schedule: {new.unit} serves {new.model} on :{new.port} across {new.cards} card(s)",
+                              f"standing schedule: {new.unit} serves {new.model} on :{new.port} across "
+                              f"{self.stand_count(worker, new)} card(s)",
                               from_profile=self.shift_from, to_profile=new.name, by_worker=worker.name,
                               load_seconds=secs if ok else None, served_model=served, ok=ok,
                               detail=f"systemctl restart exit {rc}; {served!r} read back in {secs}s")
@@ -458,14 +467,175 @@ class Manager:
             self.standing_seen[new.name] = True      # the load is recorded above; mark_standing marks the cards
 
     def standing_cards(self, worker, prof: reg.Profile) -> list[int]:
+        return [i for i in self._box_cards(worker) if i not in self.servers][:self.stand_count(worker, prof)]
+
+    def _box_cards(self, worker) -> list[int]:
         reserved = {r.key for r in self.reservations}
-        idx = sorted(c["index"] for c in worker.profile.get("cards") or [] if f"{worker.box}:{c['index']}" not in reserved)
-        return [i for i in idx if i not in self.servers][:prof.cards]
+        return sorted(c["index"] for c in worker.profile.get("cards") or [] if f"{worker.box}:{c['index']}" not in reserved)
+
+    # ── a standing server on fewer cards (Arthur, 7 December 2026: "run it on one gpu") ───────────────────────────
+
+    def stand_count(self, worker, prof) -> int:
+        """The cards this box stands `prof` on: jobs.toml [[standing.cards]] for the box, when the profile is one
+        server a card (card_unit); else all its cards."""
+        n = self.schedule.cards_for(worker.box) if self.schedule is not None else None
+        if n is None or not getattr(prof, "card_unit", None):
+            return prof.cards
+        return max(1, min(prof.cards, n))
+
+    def cards_env_path(self, prof) -> str:
+        stem = prof.unit[:-len(".service")] if prof.unit.endswith(".service") else prof.unit
+        return os.path.join(self.state_dir, f"{stem}-cards.env")
+
+    def _write_cards_env(self, prof, units: list[str] | None) -> None:
+        """Tell the unit which card units its next start brings up: the file when it stands on fewer cards, none
+        (the unit's own default, every card) when it stands on all. Written only when it changes."""
+        path = self.cards_env_path(prof)
+        want = f"QV4_STANDING_CARDS={' '.join(units)}\n" if units else None
+        try:
+            with open(path, encoding="utf-8") as f:
+                have = f.read()
+        except OSError:
+            have = None
+        if have == want:
+            return
+        try:
+            if want is None:
+                os.remove(path)
+            else:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path + ".tmp", "w", encoding="utf-8") as f:
+                    f.write(want)
+                os.replace(path + ".tmp", path)
+            self.night_logged.discard("cards-env")
+            self.log(f"standing cards: {path} " + (f"names {' '.join(units)}" if units else "removed (every card)"))
+        except OSError as e:
+            self._once("cards-env", f"standing cards: {path} not written: {type(e).__name__}: {e}")
+
+    def _card_busy(self, worker, card: int) -> str | None:
+        """A job running here on the profile the worker loaded on `card`."""
+        s = self.servers.get(card)
+        if s is None:
+            return None
+        with worker.lock:
+            running = sorted(r.jt.name for r in worker.running.values() if r.jt.profile == s.prof.name)
+        return running[0] if running else None
+
+    def _wait_card(self, prof, card: int, timeout: float = START_TIMEOUT_S) -> str | None:
+        t0, last = self.clock(), None
+        while True:
+            a = self.ask(prof.card_port + card)
+            if a["healthy"] and a["served"] == prof.model:
+                return a["served"]
+            last = a["served"] or last
+            if self.clock() - t0 >= timeout:
+                return last
+            self.sleep(2)
+
+    def cards_tick(self, worker) -> None:
+        """jobs.toml [[standing.cards]] (Arthur, 7 December 2026): a box stands its standing server on its first n
+        cards. A card past n: the server's cards drain (its views start no new piece here), then that card's own unit
+        stops and the card is left free and NOT reserved, so the planner's rules place a profile on it. A card within
+        n whose unit is down (the line removed): the profile the planner put there finishes its pieces, is unloaded,
+        and the card's unit starts and is read back. Each stop, unload and start is a swap-ledger line (hard limit
+        25). Acts only while the box stands the server as scheduled and its proxy unit runs: a stopped unit is never
+        started here."""
+        if self.schedule is None or self.shift_state is not None or self.night_state != "standing" or self.standing_now is None:
+            return
+        prof = worker.profiles.get(self.standing_now)
+        progs = worker.profile.get("programs") or {}
+        if prof is None or not prof.standing or not getattr(prof, "card_unit", None) or not progs.get(prof.binary):
+            return
+        idx = self._box_cards(worker)[:prof.cards]
+        n = self.stand_count(worker, prof)
+        keep, free = idx[:n], idx[n:]
+        unit = {k: prof.card_unit.format(card=k) for k in idx}
+        self._write_cards_env(prof, [unit[k] for k in keep] if free else None)
+        if self.systemctl("is-active", prof.unit) != 0:
+            self.cards_state = None
+            return
+        cfg = f"jobs.toml [[standing.cards]]: {worker.box} stands {prof.name} on {n} of its {prof.cards} card(s)"
+        up = [k for k in free if self.systemctl("is-active", unit[k]) == 0]
+        if up:
+            if self.cards_state is None:
+                self.cards_state = "draining"
+                self.night_logged.discard("cards-wait")
+                self.log(f"standing cards: {cfg}; {prof.name}'s cards drain, then {', '.join(unit[k] for k in up)} stops")
+            for card in idx:
+                if card not in self.servers:
+                    q.upsert_card(worker.conn, worker.schema, worker.box, card, draining=True)
+            views = self._views(worker, prof.name)
+            with worker.lock:
+                running = sorted(r.jt.name for r in worker.running.values() if r.jt.profile in views)
+            if running:
+                self._once("cards-wait", f"standing cards: {prof.name} drains; {running[0]} still has pieces in flight here")
+                return
+            for k in up:
+                rc = self.systemctl("stop", unit[k])
+                q.record_swap(worker.conn, worker.schema, worker.box, k, "stop",
+                              f"{cfg}; {unit[k]} stopped, the card is free for the planner", from_profile=prof.name,
+                              by_worker=worker.name, ok=rc == 0, detail=f"systemctl stop exit {rc}")
+                q.upsert_card(worker.conn, worker.schema, worker.box, k, profile=None, port=None, pid=None, holder=None,
+                              draining=False, slots=None, slots_busy=None, reserved=False, reserved_why=None,
+                              worker=worker.name)
+                runs.placement(f"{worker.box}:{k}", "stop", None, cfg, prof.name)
+                self.log(f"standing cards: card {k}: {unit[k]} stopped (exit {rc}); the card is free for the planner")
+            for k in keep:
+                q.upsert_card(worker.conn, worker.schema, worker.box, k, draining=False)
+            self.cards_state = None
+            return
+        self.cards_state = None
+        rows = {c["card"]: c for c in q.cards(worker.conn, worker.schema, worker.box)}
+        for k in free:
+            # stopped before this worker looked (a reboot, an earlier worker): the row must not say the server holds it
+            if k not in self.servers and (rows.get(k) or {}).get("profile") == prof.name:
+                q.upsert_card(worker.conn, worker.schema, worker.box, k, profile=None, port=None, pid=None, holder=None,
+                              draining=False, slots=None, slots_busy=None, reserved=False, reserved_why=None,
+                              worker=worker.name)
+        if self.clock() < self.cards_retry_at:
+            return
+        for k in keep:
+            if self.systemctl("is-active", unit[k]) == 0:
+                continue
+            s = self.servers.get(k)
+            if s is not None:
+                busy = self._card_busy(worker, k)
+                q.upsert_card(worker.conn, worker.schema, worker.box, k, reserved=True,
+                              reserved_why=f"{cfg}: {unit[k]} returns to this card once {s.prof.name} is unloaded")
+                if busy:
+                    self._once(f"cards-back-{k}", f"standing cards: card {k} returns to {prof.name} once {busy} "
+                                                  f"finishes its pieces on {s.prof.name}")
+                    continue
+                self.unload(worker, k, f"{cfg}: {unit[k]} returns to the card")
+            t0 = self.clock()
+            rc = self.systemctl("start", unit[k])
+            served = self._wait_card(prof, k)
+            secs = round(self.clock() - t0, 1)
+            ok = served == prof.model
+            q.record_swap(worker.conn, worker.schema, worker.box, k, "load",
+                          f"{cfg}; {unit[k]} serves {prof.model} on :{prof.card_port + k} behind {prof.unit}",
+                          to_profile=prof.name, by_worker=worker.name, load_seconds=secs if ok else None,
+                          served_model=served, ok=ok, detail=f"systemctl start exit {rc}; {served!r} read back in {secs}s")
+            self.night_logged.discard(f"cards-back-{k}")
+            if not ok:
+                self.cards_retry_at = self.clock() + 120
+                q.upsert_card(worker.conn, worker.schema, worker.box, k, profile=None, port=None, pid=None, holder=None,
+                              draining=False, slots=None, slots_busy=None, reserved=True,
+                              reserved_why=f"{cfg}: {unit[k]} started (exit {rc}) but did not answer with {prof.model}; "
+                                           f"tried again in two minutes")
+                self.log(f"standing cards: card {k}: {unit[k]} did not answer with {prof.model} ({served!r}); "
+                         f"tried again in two minutes")
+                return
+            q.upsert_card(worker.conn, worker.schema, worker.box, k, profile=prof.name, port=prof.port, pid=None,
+                          holder=None, draining=False, slots=prof.slots, slots_busy=None, reserved=False,
+                          reserved_why=None, worker=worker.name)
+            runs.placement(f"{worker.box}:{k}", "standing", None, cfg, prof.name)
+            self.log(f"standing cards: card {k}: {unit[k]} answers with {prof.model} ({secs}s); {prof.name} stands on it again")
 
     def mark_standing(self, worker) -> None:
         """Read each standing server's model back and mark its cards."""
-        if self.shift_state is not None:
-            return                    # a scheduled swap holds the cards; shift_tick marks them
+        if self.shift_state is not None or self.cards_state is not None:
+            return                    # a scheduled swap holds the cards; shift_tick (or cards_tick) marks them
         for prof in self.standing_profiles(worker):
             if self.night_holds(prof.name):
                 continue              # the night window holds its cards; night_tick marks them (ruling 129)
@@ -641,6 +811,7 @@ class Manager:
         demands = q.demands(worker.conn, worker.schema, worker.registry, now=now)
         self.night_tick(worker, now, demands)
         self.shift_tick(worker, now, demands)
+        self.cards_tick(worker)
         self.mark_standing(worker)
         self.watchdog(worker, demands)
         self.sample(worker, demands)

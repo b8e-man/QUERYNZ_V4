@@ -225,6 +225,9 @@ class Shift:
 class Schedule:
     default: str                    # the standing profile outside every shift
     shifts: tuple = ()              # Shift, in order: the first that holds the hour wins
+    # (box, n): the box stands its standing server on its first n cards only, the rest free for the planner
+    # (`[[standing.cards]]`; Arthur, 7 December 2026: "run it on one gpu"). A box not named stands it on all its cards.
+    cards: tuple = ()
 
     def due(self, box: str, now: dt.datetime) -> str:
         """The standing profile `box` stands at `now`."""
@@ -235,3 +238,14 @@ class Schedule:
 
     def profiles(self) -> set:
         return {self.default} | {s.profile for s in self.shifts}
+
+    def profiles_of(self, box: str) -> set:
+        """The standing profiles `box` may stand at some hour."""
+        return {self.default} | {s.profile for s in self.shifts if s.box == box}
+
+    def cards_for(self, box: str) -> int | None:
+        """How many cards `box` stands its standing server on; None = all the profile's cards."""
+        for b, n in self.cards:
+            if b == box and isinstance(n, int) and not isinstance(n, bool):
+                return n
+        return None

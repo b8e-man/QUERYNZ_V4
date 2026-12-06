@@ -36,6 +36,7 @@ def _never_the_live_folder(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(cards, "NIGHT_WORD", str(tmp_path / "live-never" / "night-word.json"))
     monkeypatch.setattr(cards, "INBOX_CARDS", str(tmp_path / "live-never" / "inbox"))
     monkeypatch.setattr(cards, "LOGS", str(tmp_path / "live-never" / "servers"))
+    monkeypatch.setattr(cards, "STATE_DIR", str(tmp_path / "state-never"))     # the standing units' cards file
 
 
 @pytest.fixture(autouse=True)
