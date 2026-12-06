@@ -157,3 +157,18 @@ def test_kept_stamps_are_the_newest_copies_and_the_young_ones():
     assert C.kept_stamps(sparse, now) == sparse, "old copies are kept while they are the newest few"
 
 
+def test_extend_mode_without_lock_extension_sends_once_calls_no_lock_and_trims_what_was_sent(tmp_path):
+    """EXTEND_LOCKS off (the upload key without s3:PutObjectRetention): nothing sent again, no lock call, and the
+    spool still let go, because every object a sent manifest names was uploaded before it."""
+    spool, bucket, trees, _s, _r = setup(tmp_path)
+    for d in (0, 1, 40, 80):
+        bucket.now = MONDAY + dt.timedelta(days=d)
+        r = C.Run(now=bucket.now, spool=spool, env=ENV, client=bucket, connect=no_database, log=lambda *a: None,
+                  mode="extend", extend_locks=False)
+        r.run(databases={}, trees=trees, tree_options={"c": {"spool": False, "pack_bytes": 2000}})
+    assert bucket.count("get_object_retention") == 0 and bucket.count("put_object_retention") == 0
+    assert len([k for k in bucket.puts if "manifest" not in k]) == 3, "each object sent once, never again"
+    left = {n for s in os.listdir(os.path.join(spool, "objects")) for n in os.listdir(os.path.join(spool, "objects", s))}
+    assert left == {"manifest.json.gpg"} and r.refreshed["trimmed"]["objects"] == 0, "trimmed on the first night"
+
+

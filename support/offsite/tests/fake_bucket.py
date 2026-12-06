@@ -97,6 +97,8 @@ class LockedBucket:
                 continue
             for n, v in enumerate(self.versions[k]):
                 row = {"Key": k, "VersionId": v["vid"], "IsLatest": n == len(self.versions[k]) - 1}
+                if not v["marker"]:
+                    row["Size"] = os.path.getsize(self._path(k, v["vid"]))
                 (ms if v["marker"] else vs).append(row)
         return {"Versions": vs, "DeleteMarkers": ms, "IsTruncated": False}
 

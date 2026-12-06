@@ -67,19 +67,24 @@ REFRESH_STOP_S = 13500    # no object's re-sending begins after this long in the
 NOSPOOL_STOP_S = REFRESH_STOP_S - 4500     # 2.5 h with the deadline of 4.5 h; moves with REFRESH_STOP_S
 URGENT_DAYS = 35
 WARN_DAYS = 40            # an object the newest copy needs, last sent longer ago than this: the record is not ok
-# THE BACKUP REWORK (Arthur, 6 December 2026: "resending everything all the time is a massive overhead"). How an object
-# the newest copy needs is kept in the bucket:
-#   "resend"  sent again before the bucket's 45-day removal (refresh, resend_packs): the way until Arthur's console
-#             changes (docs/research/backup-rework-console-steps.md) are confirmed
-#   "extend"  sent once; each night its lock date is pushed forward in place (s3:PutObjectRetention, no bytes) when it
-#             falls within EXTEND_AHEAD_DAYS, to LOCK_DAYS from now; the spool keeps only what is in flight (trim).
-#             Only once the bucket's 45-day removal of current objects is gone: the lock does not stop a lifecycle rule
-# The integrator flips it here, or for one run through QV4_OFFSITE_MODE.
+# THE BACKUP REWORK (Arthur, 6 December 2026: "resending everything all the time is a massive overhead"). The bucket as
+# Arthur's console shows it (6 December): versioned, Object Lock COMPLIANCE with a 30-day default, objects STANDARD, one
+# lifecycle rule that deletes NONCURRENT versions 45 days after they become noncurrent. A current object is never
+# removed by the bucket, so the premise of the re-sending below ("the bucket removes an object 45 days after its last
+# sending") was false: sending an object again under its own name only made the earlier upload a noncurrent version,
+# kept 45 more days and billed twice. How an object the newest copy needs is kept:
+#   "resend"  the old way, sent again every REFRESH_DAYS (refresh, resend_packs); the default until the integrator flips
+#             it after Arthur confirms "Expire current versions" is not ticked (docs/research/backup-rework-console-steps.md)
+#   "extend"  sent once, never again; the spool keeps only what is in flight (trim). With EXTEND_LOCKS, each night a
+#             needed object's lock date is pushed forward in place (s3:PutObjectRetention, no bytes) when it falls within
+#             EXTEND_AHEAD_DAYS, to LOCK_DAYS from now: past an object's first 30 days, its only guard against deletion
+# The integrator flips MODE here, or for one run through QV4_OFFSITE_MODE (and EXTEND_LOCKS through QV4_OFFSITE_EXTEND_LOCKS=0).
 MODES = ("resend", "extend")
 MODE = os.environ.get("QV4_OFFSITE_MODE") or "resend"
+EXTEND_LOCKS = os.environ.get("QV4_OFFSITE_EXTEND_LOCKS", "1") != "0"   # needs s3:PutObjectRetention on the upload key
 LOCK_MODE = os.environ.get("QV4_OFFSITE_LOCK_MODE") or "COMPLIANCE"     # or GOVERNANCE: the bucket's own mode
 LOCK_DAYS = 30            # a lock extended tonight holds until now + this
-EXTEND_AHEAD_DAYS = 14    # a needed object's lock is extended once it would lapse within this
+EXTEND_AHEAD_DAYS = 7     # a needed object's lock is extended once it would lapse within this
 HOLD_WARN_DAYS = 3        # a needed object whose lock lapses within this after the night's pass: the record is not ok
 RETENTION_FILE = "retention.json"   # in the spool: "<stamp>/<name>" -> retain-until (UTC, iso) as last read or set
 CHUNK = 1 << 20
@@ -211,8 +216,10 @@ class Run:
     None); `man` is the one this run is writing."""
 
     def __init__(self, *, full: bool = None, local_only: bool = False, now: dt.datetime = None,
-                 spool: str = None, env: dict = None, client=None, connect=None, log=print, mode: str = None):
+                 spool: str = None, env: dict = None, client=None, connect=None, log=print, mode: str = None,
+                 extend_locks: bool = None):
         self.mode = mode or MODE
+        self.extend_locks = EXTEND_LOCKS if extend_locks is None else extend_locks
         if self.mode not in MODES:
             raise ValueError(f"off-site mode {self.mode!r} is not one of {MODES}")
         # a local-only run keeps its own state, so its unsent stamps are
@@ -808,7 +815,10 @@ class Run:
         if r.get("failed") or r.get("missing") or r.get("not_reached"):
             self.log("  spool trim: skipped, the lock pass was not whole")
             return {"objects": 0, "bytes": 0, "skipped": "the lock pass was not whole"}
-        out = spool_trim(self.spool, self.man, load_json(os.path.join(self.spool, RETENTION_FILE)) or {}, self.now)
+        # Without the lock pass, an object is known held by its sending: every object a sent manifest names was uploaded
+        # by a run that then wrote that manifest (send before manifest), and the bucket removes no current object.
+        out = spool_trim(self.spool, self.man, load_json(os.path.join(self.spool, RETENTION_FILE)) or {}, self.now,
+                         assume_held=not self.extend_locks and bool(self.man.get("sent")))
         self.log(f"  spool trim: {out['objects']:,} objects removed ({out['bytes'] / 1e9:,.1f} GB); "
                  f"{out['kept']:,} kept ({out['kept_bytes'] / 1e9:,.1f} GB)")
         return out
@@ -858,7 +868,8 @@ class Run:
             os.remove(os.path.join(self.spool, "current.json"))
         if not self.local_only:
             if self.mode == "extend":
-                self.refreshed = self.extend(started)
+                self.refreshed = (self.extend(started) if self.extend_locks
+                                  else {"mode": "extend", "locks": "not extended (EXTEND_LOCKS off)"})
                 self.refreshed["trimmed"] = self.trim()     # reads the pass's counts from self.refreshed
             else:
                 self.refreshed = self.refresh(started)
