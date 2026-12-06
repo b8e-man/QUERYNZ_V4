@@ -63,7 +63,7 @@ from registers.courts import pieces as PC
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROPOSED = os.path.join(HERE, "profile-proposed.jsonl")
-READER = "registers.courts.read 8"   # 8: the text items by shape (textitems.py); 7: tranche 5 shapes; a Waitangi report's Wai numbers and inquiry district (waitangi.py)
+READER = "registers.courts.read 9"   # 9: each record says whether a suppression reaches it and how many pages are unread (search S2, 6 December 2026); 8: the text items by shape (textitems.py); 7: tranche 5 shapes; a Waitangi report's Wai numbers and inquiry district (waitangi.py)
 CAPTION_READER = caption.VERSION + "; " + outcome.VERSION
 
 #: the profiles, by the kind of document they read
@@ -108,7 +108,7 @@ WAIT_PAGES = "waiting: page reader"
 WAIT_TEXT = "waiting: text reader"
 #: what a documents row takes from the row of the record its file was read under
 SHARED_READING = ("profile", "profile_version", "outcome", "pages", "read_from", "text_chars", "pieces", "citation", "case_numbers",
-                  "dated", "summary", "model", "model_reader", "inquiry")
+                  "dated", "summary", "model", "model_reader", "inquiry", "pages_unread")
 
 # ── the shapes ────────────────────────────────────────────────────────────────────────────────────────────────
 PRESS = re.compile(r"This (?:summary|media release) is provided to assist|^\s*MEDIA (?:RELEASE|STATEMENT)\s*$|^\s*PRESS SUMMARY\s*$", re.M)
@@ -722,7 +722,8 @@ def _read(entries, orders, store, data_of, now) -> Result:
                "text_chars": None, "pieces": None, "citation": None, "case_numbers": [], "dated": None, "summary": None,
                "model": None, "model_reader": None, "mcp_citation": e.get("mcp_citation"),
                "mcp_doc_date": mcp_date(e.get("mcp_doc_date")), "mcp_court": e.get("mcp_court"),
-               "mcp_court_reclassified_at": e.get("mcp_court_reclassified_at"), "inquiry": None, "loaded_at": now}
+               "mcp_court_reclassified_at": e.get("mcp_court_reclassified_at"), "inquiry": None,
+               "pages_unread": None, "suppressed": False, "loaded_at": now}
         res.documents.append(doc)
         sha = e.get("capture")
         if sha and primary[sha] is not e:
@@ -761,7 +762,7 @@ def _read(entries, orders, store, data_of, now) -> Result:
         texts, how, unread = _texts_of(data, sha, store, scanned_version)
         npages = page_total(data)
         slug, why = recognise(e, data, texts)
-        doc.update(pages=npages, read_from=how, text_chars=sum(len(t) for t in texts.values()))
+        doc.update(pages=npages, read_from=how, text_chars=sum(len(t) for t in texts.values()), pages_unread=len(unread))
         if slug == SCANNED:
             doc.update(profile=SCANNED, profile_version=scanned_version, outcome=WAIT_PAGES)
             res.set_aside.append((e["record_id"], "read", f"{why}; pages {unread[:5]}{'…' if len(unread) > 5 else ''} unread"))
@@ -863,6 +864,11 @@ def _read(entries, orders, store, data_of, now) -> Result:
         doc.update({k: first[k] for k in SHARED_READING})
         for item, stage, reason in [a for a in res.set_aside if a[0] == first["key"]]:
             res.set_aside.append((doc["key"], stage, f"{reason}; the same file as record {first['key']}"))
+    # every record whose file, citation or case a suppression reaches (a judgment's banner or order, a release's or
+    # transcript's banner, the ledger), as the people rows above are withheld by: the search store holds its text
+    # (track S2, 6 December 2026: pub.court_search_text)
+    for doc in res.documents:
+        doc["suppressed"] = bool(doc.get("document")) and _hidden_for(doc, suppressed, orders)
     _once(res)
     n_in, n_out = len(entries), sum(1 for d in res.documents if d["outcome"] in ("read", WAIT_PAGES, WAIT_TEXT, "set aside", "caught"))
     if n_in != n_out:

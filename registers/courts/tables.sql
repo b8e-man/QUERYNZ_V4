@@ -40,6 +40,8 @@ CREATE TABLE IF NOT EXISTS courts.documents (
     mcp_court         text,                            -- the MCP record's own `court`, as it gives it (the provider re-files records under another court)
     mcp_court_reclassified_at timestamptz,             -- the MCP record's `court_reclassified_at`: when the provider re-filed it (4 November 2026)
     inquiry           text,                            -- a Waitangi Tribunal report's district inquiry, as its title names it (waitangi.py; the courts plan, 3 December 2026)
+    pages_unread      integer,                         -- a PDF's pages with no text layer the page reader has not read yet; NULL for a case page or no file
+    suppressed        boolean NOT NULL DEFAULT false,  -- a suppression reaches its file, citation or case (read._hidden_for): the search store holds it
     loaded_at         timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS documents_case_slug ON courts.documents (case_slug);
