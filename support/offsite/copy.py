@@ -67,6 +67,21 @@ REFRESH_STOP_S = 13500    # no object's re-sending begins after this long in the
 NOSPOOL_STOP_S = REFRESH_STOP_S - 4500     # 2.5 h with the deadline of 4.5 h; moves with REFRESH_STOP_S
 URGENT_DAYS = 35
 WARN_DAYS = 40            # an object the newest copy needs, last sent longer ago than this: the record is not ok
+# THE BACKUP REWORK (Arthur, 6 December 2026: "resending everything all the time is a massive overhead"). How an object
+# the newest copy needs is kept in the bucket:
+#   "resend"  sent again before the bucket's 45-day removal (refresh, resend_packs): the way until Arthur's console
+#             changes (docs/research/backup-rework-console-steps.md) are confirmed
+#   "extend"  sent once; each night its lock date is pushed forward in place (s3:PutObjectRetention, no bytes) when it
+#             falls within EXTEND_AHEAD_DAYS, to LOCK_DAYS from now; the spool keeps only what is in flight (trim).
+#             Only once the bucket's 45-day removal of current objects is gone: the lock does not stop a lifecycle rule
+# The integrator flips it here, or for one run through QV4_OFFSITE_MODE.
+MODES = ("resend", "extend")
+MODE = os.environ.get("QV4_OFFSITE_MODE") or "resend"
+LOCK_MODE = os.environ.get("QV4_OFFSITE_LOCK_MODE") or "COMPLIANCE"     # or GOVERNANCE: the bucket's own mode
+LOCK_DAYS = 30            # a lock extended tonight holds until now + this
+EXTEND_AHEAD_DAYS = 14    # a needed object's lock is extended once it would lapse within this
+HOLD_WARN_DAYS = 3        # a needed object whose lock lapses within this after the night's pass: the record is not ok
+RETENTION_FILE = "retention.json"   # in the spool: "<stamp>/<name>" -> retain-until (UTC, iso) as last read or set
 CHUNK = 1 << 20
 SCHEMA_RETRY_S = 60.0     # a failed schema dump is tried once more after this pause
 REPEATABLE_READ = 3   # psycopg.IsolationLevel.REPEATABLE_READ, without importing the driver here
@@ -196,7 +211,10 @@ class Run:
     None); `man` is the one this run is writing."""
 
     def __init__(self, *, full: bool = None, local_only: bool = False, now: dt.datetime = None,
-                 spool: str = None, env: dict = None, client=None, connect=None, log=print):
+                 spool: str = None, env: dict = None, client=None, connect=None, log=print, mode: str = None):
+        self.mode = mode or MODE
+        if self.mode not in MODES:
+            raise ValueError(f"off-site mode {self.mode!r} is not one of {MODES}")
         # a local-only run keeps its own state, so its unsent stamps are
         # never named by a manifest the bucket is meant to hold
         self.spool = os.path.join(spool or SPOOL, "local-only") if local_only else (spool or SPOOL)
@@ -269,6 +287,8 @@ class Run:
         if fate == P.LOCAL:
             return ""
         if frozen:
+            if getattr(self, "mode", "resend") == "extend":
+                return ""       # its objects' locks are extended in place; nothing is read or sent again
             age = self.now - stamp_time(old["stamp"])
             return "refresh" if age >= dt.timedelta(days=P.REFRESH_DAYS) else ""
         return "weekly full" if self.full else ""
@@ -515,8 +535,9 @@ class Run:
             self.save_progress()
             return
         budget = opts.get("night_bytes") or float("inf")
-        self.resend_packs({k: (tree, root, p) for k, p in packs.items()}, started, NOSPOOL_STOP_S,
-                          min_days=URGENT_DAYS)
+        if self.mode == "resend":     # in extend mode an object is sent once; its lock is extended after the manifest
+            self.resend_packs({k: (tree, root, p) for k, p in packs.items()}, started, NOSPOOL_STOP_S,
+                              min_days=URGENT_DAYS)
         held = {f[0] for p in packs.values() for f in p["files"]}
         new = []
         for ino, sha in scan_store(root, held):
@@ -684,6 +705,114 @@ class Run:
                  f"sent {out['oldest_days']} days ago")
         return out
 
+    # ── extend mode: hold what the copy needs by its lock, not by sending it again ──
+    def read_retention(self, stamp: str, name: str):
+        """The object's retain-until (UTC) as the bucket holds it on its current version: a datetime, None when it
+        has no lock, or "missing" when the bucket has no current version of it."""
+        from support.offsite import error_code
+        try:
+            r = self.client.get_object_retention(Bucket=self.env["OFFSITE_BUCKET"], Key=f"{PREFIX}/{stamp}/{name}")
+        except Exception as exc:  # noqa: BLE001 — sorted by the bucket's code
+            code = error_code(exc)
+            if code == "NoSuchObjectLockConfiguration":
+                return None
+            if code in ("NoSuchKey", "404", "NotFound", "MethodNotAllowed"):   # gone, or a delete marker on top
+                return "missing"
+            raise
+        return utc((r.get("Retention") or {}).get("RetainUntilDate"))
+
+    def extend(self, started: float) -> dict:
+        """After the manifest: every object the newest copy needs (and its own manifest) whose lock would lapse
+        within EXTEND_AHEAD_DAYS gets its lock date set to LOCK_DAYS from now on its current version
+        (s3:PutObjectRetention: a metadata call, no bytes). The lock dates are kept in the spool's RETENTION_FILE, so
+        a night is a list compare: the bucket is asked only of an object never seen (once) and told only of one due.
+        An object the bucket has lost is sent again from the spool if it is there, else counted `missing`. A refusal
+        of the call itself (the upload key lacks the permission) stops the pass with one warning."""
+        from support.offsite import error_code
+        from support.offsite.restore import objects_needed
+        if self.client is None:
+            self.client = s3_client(self.env)
+        path = os.path.join(self.spool, RETENTION_FILE)
+        held = load_json(path) or {}
+        now = self.now.astimezone(dt.timezone.utc)
+        ahead, target = now + dt.timedelta(days=EXTEND_AHEAD_DAYS), now + dt.timedelta(days=LOCK_DAYS)
+        packs = self.nospool_packs()
+        needed = sorted(set(objects_needed(self.man)) | {(self.stamp, "manifest.json.gpg")})
+        out = {"mode": "extend", "needed": len(needed), "read": 0, "extended": 0, "failed": 0, "missing": 0,
+               "sent_again": 0, "not_reached": 0}
+        refused = False
+        for stamp, name in needed:
+            key = f"{stamp}/{name}"
+            if refused or time.monotonic() - started > REFRESH_STOP_S:
+                out["not_reached"] += 1
+                continue
+            until = utc(held[key]) if held.get(key) else None
+            if key not in held:
+                try:
+                    until = self.read_retention(stamp, name)
+                except Exception as exc:  # noqa: BLE001 — counted; a refusal stops the pass
+                    out["failed"] += 1
+                    if error_code(exc) == "AccessDenied":
+                        refused = True
+                        self.warnings.append("the upload key may not read an object's lock (s3:GetObjectRetention); "
+                                             "the console steps, (b)")
+                    continue
+                out["read"] += 1
+                if until == "missing":
+                    local = self.object_path(stamp, name)
+                    if (stamp, name) not in packs and os.path.exists(local):
+                        self.put(stamp, name, local)
+                        out["sent_again"] += 1
+                        self.warnings.append(f"{key}: not in the bucket; sent again from the spool")
+                        until = self.read_retention(stamp, name)
+                        until = None if until == "missing" else until
+                    else:
+                        out["missing"] += 1
+                        self.warnings.append(f"{key}: the newest copy needs it and the bucket has no current version")
+                        continue
+                held[key] = until.isoformat() if until else ""
+            if until is not None and until > ahead:
+                continue
+            try:
+                self.client.put_object_retention(Bucket=self.env["OFFSITE_BUCKET"], Key=f"{PREFIX}/{key}",
+                                                 Retention={"Mode": LOCK_MODE, "RetainUntilDate": target})
+            except Exception as exc:  # noqa: BLE001 — counted; a refusal stops the pass
+                out["failed"] += 1
+                if error_code(exc) == "AccessDenied":
+                    refused = True
+                    self.warnings.append("the upload key may not extend an object's lock (s3:PutObjectRetention); "
+                                         "the console steps, (b)")
+                continue
+            held[key] = target.isoformat()
+            out["extended"] += 1
+            if out["extended"] % 500 == 0:
+                write_json(path, held)
+        # kept: what the copy needs, and what the spool still holds (a confirmed entry is what lets trim remove it)
+        keep = {f"{s}/{o}" for s, o in needed}
+        write_json(path, {k: v for k, v in held.items()
+                          if k in keep or os.path.exists(os.path.join(self.spool, "objects", k))})
+        lapse = [utc(held[k]) for k in keep if held.get(k)]
+        out["soonest_days"] = round(min(((u - now).total_seconds() / 86400 for u in lapse), default=LOCK_DAYS), 1)
+        out["unlocked"] = sum(1 for k in keep if k in held and not held[k])
+        self.log(f"  locks: {out['needed']} objects the copy needs, {out['extended']} extended to "
+                 f"{target.date()}, {out['read']} read, {out['failed']} failed, {out['missing']} missing, "
+                 f"{out['not_reached']} not reached; the soonest lapses in {out['soonest_days']} days")
+        return out
+
+    def trim(self) -> dict:
+        """Extend mode only, after a whole lock pass: the spool keeps only what is in flight (spool_trim). A night
+        whose pass failed, missed an object or ran out of time trims nothing: the spool is then the fallback."""
+        r = self.refreshed if isinstance(self.refreshed, dict) else {}
+        if self.mode != "extend" or self.local_only:
+            return {"objects": 0, "bytes": 0, "skipped": "not extend mode"}
+        if r.get("failed") or r.get("missing") or r.get("not_reached"):
+            self.log("  spool trim: skipped, the lock pass was not whole")
+            return {"objects": 0, "bytes": 0, "skipped": "the lock pass was not whole"}
+        out = spool_trim(self.spool, self.man, load_json(os.path.join(self.spool, RETENTION_FILE)) or {}, self.now)
+        self.log(f"  spool trim: {out['objects']:,} objects removed ({out['bytes'] / 1e9:,.1f} GB); "
+                 f"{out['kept']:,} kept ({out['kept_bytes'] / 1e9:,.1f} GB)")
+        return out
+
     def put(self, stamp: str, name: str, local: str) -> None:
         if self.client is None:
             self.client = s3_client(self.env)
@@ -728,7 +857,11 @@ class Run:
         if os.path.exists(os.path.join(self.spool, "current.json")):     # a run with nothing to copy saved none
             os.remove(os.path.join(self.spool, "current.json"))
         if not self.local_only:
-            self.refreshed = self.refresh(started)
+            if self.mode == "extend":
+                self.refreshed = self.extend(started)
+                self.refreshed["trimmed"] = self.trim()     # reads the pass's counts from self.refreshed
+            else:
+                self.refreshed = self.refresh(started)
         return self.man
 
 
@@ -743,6 +876,87 @@ def objects_of(entry: dict, stamp: str) -> list:
 
 def stamp_time(stamp: str) -> dt.datetime:
     return dt.datetime.strptime(stamp, "%Y%m%dT%H%M%S").astimezone()
+
+
+KEEP_COPIES = 7     # prune keeps every object the newest KEEP_COPIES complete copies name ...
+KEEP_DAYS = 30      # ... and every object a complete copy younger than KEEP_DAYS names
+
+
+def kept_stamps(stamps, now: dt.datetime) -> list:
+    """Of the complete copies' stamps, the ones kept: the newest KEEP_COPIES and any younger than KEEP_DAYS."""
+    stamps = sorted(set(stamps))
+    young = {s for s in stamps if now - stamp_time(s) <= dt.timedelta(days=KEEP_DAYS)}
+    return sorted(set(stamps[-KEEP_COPIES:]) | young)
+
+
+def spool_trim(spool: str, man: dict, held: dict, now: dt.datetime, dry_run: bool = False,
+               assume_held: bool = False) -> dict:
+    """Extend mode's spool: only objects in flight stay. Removed: an object whose lock the bucket has answered for
+    (`held`, the retention file: its current version is there), and an object of an earlier stamp the newest copy
+    `man` does not name (superseded; the bucket's copy is prune's). Kept: an object the newest copy needs that the
+    bucket has not answered for, and the sealed manifest of a kept copy (prune reads it). `assume_held` counts every
+    object the newest copy needs as answered for: what the first whole lock pass will let go. Returns counts."""
+    from support.offsite.restore import objects_needed
+    needed = {f"{s}/{o}" for s, o in objects_needed(man)}
+    root = os.path.join(spool, "objects")
+    stamps = sorted(os.listdir(root)) if os.path.isdir(root) else []
+    complete = [s for s in stamps if os.path.exists(os.path.join(root, s, "manifest.json.gpg"))]
+    keep_manifests = set(kept_stamps(complete + [man["stamp"]], now))
+    out = {"objects": 0, "bytes": 0, "kept": 0, "kept_bytes": 0, "superseded_bytes": 0, "held_bytes": 0}
+    for stamp in stamps:
+        d = os.path.join(root, stamp)
+        for name in sorted(os.listdir(d)):
+            key, path = f"{stamp}/{name}", os.path.join(d, name)
+            size = os.path.getsize(path)
+            if name == "manifest.json.gpg":
+                gone = stamp not in keep_manifests and stamp < man["stamp"]
+                why = "superseded_bytes"
+            elif key in needed:
+                gone = key in held or assume_held
+                why = "held_bytes"
+            else:
+                gone = stamp < man["stamp"] or key in held
+                why = "superseded_bytes"
+            if not gone:
+                out["kept"] += 1
+                out["kept_bytes"] += size
+                continue
+            out["objects"] += 1
+            out["bytes"] += size
+            out[why] += size
+            if not dry_run:
+                os.remove(path)
+        if not dry_run and not os.listdir(d):
+            os.rmdir(d)
+    return out
+
+
+def trim_report(log=print) -> int:
+    """What extend mode's spool trim would free today, removing nothing: with the lock dates known now, and once the
+    first whole lock pass has answered for every object the newest copy needs."""
+    man = load_json(os.path.join(SPOOL, "manifest.json"))
+    if not man:
+        log("no manifest in the spool")
+        return 1
+    held = load_json(os.path.join(SPOOL, RETENTION_FILE)) or {}
+    now = dt.datetime.now().astimezone()
+    for label, assume in (("with the lock dates known now", False), ("after the first whole lock pass", True)):
+        r = spool_trim(SPOOL, man, held, now, dry_run=True, assume_held=assume)
+        log(f"{label}: {r['objects']:,} objects, {r['bytes'] / 1e9:,.1f} GB freed ({r['superseded_bytes'] / 1e9:,.1f} GB "
+            f"superseded, {r['held_bytes'] / 1e9:,.1f} GB held by the bucket); {r['kept']:,} objects, "
+            f"{r['kept_bytes'] / 1e9:,.1f} GB kept")
+    return 0
+
+
+def utc(when):
+    """A lock date as an aware UTC datetime: from the bucket's datetime or the retention file's iso text."""
+    if when is None or when == "":
+        return None
+    if isinstance(when, str):
+        when = dt.datetime.fromisoformat(when)
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=dt.timezone.utc)
+    return when.astimezone(dt.timezone.utc)
 
 
 def load_json(path: str):
@@ -959,12 +1173,20 @@ def run_job(argv) -> int:
     again = r.refreshed if man else {}
     rec["sent_again"] = again
     rec["files_left"] = sum(t.get("left", 0) for t in man["trees"].values()) if man else 0
-    if again.get("oldest_days", 0) > WARN_DAYS:
+    if again.get("mode") == "extend":
+        if again.get("missing") or again.get("failed") or again.get("unlocked"):
+            ok, why = False, (f"locks: {again.get('missing', 0)} objects the copy needs missing from the bucket, "
+                              f"{again.get('failed', 0)} calls failed, {again.get('unlocked', 0)} unlocked")
+        elif again.get("soonest_days", LOCK_DAYS) < HOLD_WARN_DAYS:
+            ok, why = False, f"an object the copy needs has its lock lapse in {again['soonest_days']} days"
+    elif again.get("oldest_days", 0) > WARN_DAYS:
         ok, why = False, f"an object the copy needs was last sent {again['oldest_days']} days ago (the bucket keeps 45)"
     rec.update({"ok": ok, "why": why, "at": dt.datetime.now().astimezone().isoformat(timespec="seconds")})
     write_json(RECORD, rec)
+    held = (f"{again.get('extended', 0)} locks extended, {(again.get('trimmed') or {}).get('bytes', 0) / 1e9:.1f} GB "
+            "trimmed from the spool") if again.get("mode") == "extend" else f"{again.get('objects', 0)} objects sent again"
     detail = why or (f"{rec['kind']} {rec['stamp']}: {rec['copied']} pieces, {rec['sealed_bytes'] / 1e9:.2f} GB sealed; "
-                     f"{again.get('objects', 0)} objects sent again, {rec['files_left']} files left")
+                     f"{held}, {rec['files_left']} files left")
     jobrun.record(JOB, ok, detail, started, {k: rec.get(k) for k in ("stamp", "kind", "copied", "sealed_bytes")})
     print(f"offsite copy: {'ok' if ok else 'FAILED'} {detail}")
     if not ok or rec.get("warnings"):

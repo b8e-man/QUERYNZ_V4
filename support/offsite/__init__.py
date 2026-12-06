@@ -43,6 +43,11 @@ def s3_client(env: dict):
                         aws_access_key_id=env["OFFSITE_KEY_ID"], aws_secret_access_key=env["OFFSITE_SECRET"])
 
 
+def error_code(exc) -> str:
+    """The bucket's error code of a failed call ('' for an error that is not the bucket's)."""
+    return str((getattr(exc, "response", None) or {}).get("Error", {}).get("Code", ""))
+
+
 def upload(client, bucket: str, key: str, path: str, attempts: int = UPLOAD_ATTEMPTS, sleep=time.sleep) -> None:
     last = None
     for i in range(attempts):
