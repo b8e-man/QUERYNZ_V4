@@ -44,3 +44,34 @@ SELECT n.key, n.name, n.name_names_address, n.kind, n.role, n.role_text, n.role_
        n.of_organisation, n.of_organisation_names_address, n.source_table, n.source_key, n.dated, n.citation_url,
        n.document, n.page, n.place, n.read_from, n.reader, n.model, n.profile, n.profile_version, n.loaded_at
 FROM parliament.people n;
+
+-- The search store's text (track S2, 6 December 2026; contract docs/contracts/search.md): one row a written
+-- question, API item or archived page, its text as the views above publish it (title first), in place, read by
+-- support.search by key. `key` is the table's name and the row's key, so the three never meet. A record the source
+-- no longer serves is `withdrawn` (its row stays, its passages go). The change time is the load's: the lane is
+-- rebuilt whole each night, so it is the one time that never lets the cursor pass a row by. `text_names_address` is
+-- true where any part's shape names an address (hard limit 15 at a product's surface; the search's snippet withholds
+-- every address shape). No suppression order binds the lane: Parliament's own publications.
+CREATE OR REPLACE VIEW pub.parliament_text AS
+SELECT 'written_question:' || w.key AS key, w.document, w.profile AS kind, w.question_released_on AS dated,
+       w.loaded_at, CASE WHEN w.served THEN 'current' ELSE 'withdrawn' END AS item_state,
+       CASE WHEN NOT w.served THEN 'withdrawn by the source' END AS state_why,
+       concat_ws(E'\n\n', w.title, w.question_text, w.reply_text) AS text,
+       coalesce(w.question_text_names_address, false) OR coalesce(w.reply_text_names_address, false) AS text_names_address,
+       NULL::text AS citation_url
+FROM parliament.written_questions w
+UNION ALL
+SELECT 'api_item:' || a.key, a.document, a.profile, a.publication_on, a.loaded_at,
+       CASE WHEN a.served THEN 'current' ELSE 'withdrawn' END,
+       CASE WHEN NOT a.served THEN 'withdrawn by the source' END,
+       concat_ws(E'\n\n', a.title, a.text),
+       coalesce(a.title_names_address, false) OR coalesce(a.text_names_address, false), a.citation_url
+FROM parliament.api_items a
+UNION ALL
+SELECT 'wayback_page:' || p.key, p.document, p.profile,
+       CASE WHEN p.dated ~ '^\d{4}-\d{2}-\d{2}$' THEN p.dated::date END, p.loaded_at,
+       CASE WHEN p.served THEN 'current' ELSE 'withdrawn' END,
+       CASE WHEN NOT p.served THEN 'withdrawn by the source' END,
+       concat_ws(E'\n\n', p.html_title, p.text),
+       coalesce(p.html_title_names_address, false) OR coalesce(p.text_names_address, false), p.citation_url
+FROM parliament.wayback_pages p;

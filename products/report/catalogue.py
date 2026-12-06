@@ -547,6 +547,7 @@ NOT_READ = {
     "minister_diary_releases": "a diary release, a document; its entries and attendees are read",
     "mp_interest_editions": "an edition of the register, a document; its returns are read",
     "papers_past_items": "Papers Past is searched, never mined (hard limit 17): no person is built from it",
+    "parliament_text": "the three tables' text in one view, for the search store (support.search), read by key",
     "parliament_api_items": "an item as Parliament's interface lists it, a document; its people are in parliament_people",
     "parliament_wayback_pages": "an archived page, a document; its people are in parliament_people",
     "party_board_pages": "a party site's page as captured, a document; its roles are in party_board_roles",
