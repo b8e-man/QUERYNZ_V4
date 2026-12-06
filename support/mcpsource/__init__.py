@@ -60,6 +60,11 @@ the record at the place before the cursor (or the highest seq taken, if lower; a
 Complete when the last seq taken is `max_seq`; a count that fell is then no fault. The cursor of places is still
 counted beside it, and a re-walk still walks by place.
 
+A corpus with a job of its own (OWN_JOB; 6 December 2026, council-meetings on both boxes' second disks) is passed by
+unless `--corpus` names it, and its job takes a lock of its own (`--lock`), so it runs beside the main pull. Its
+documents land in its own root (support.docstore.landing CORPUS_ROOTS, `corpus_root`), and `--floor-gb` stops the run
+cleanly and red, before a page or a file, when that root has too little free or is not there (`floor_guard`).
+
     pull(conn, client, corpus)            one corpus, from its stored cursor
     pull_by_seq(conn, client, corpus)     one corpus, from the last seq taken to max_seq
     pull_all(conn, client)                every corpus `corpora` names, then each one's change feed, then the files
@@ -230,8 +235,11 @@ def check_seq_page(page, corpus: str, after: int) -> list:
 
 
 class Tables:
-    def __init__(self, conn, schema: str = SCHEMA):
+    def __init__(self, conn, schema: str = SCHEMA, lock: str = None):
+        # the pull's lock: one per schema, or per `lock` name (a corpus with a job of its own takes its own, so it runs
+        # beside the main pull; the two never take the same corpus, OWN_JOB)
         self.conn, self.schema = conn, schema
+        self.lock = schema if not lock else f"{schema}/{lock}"
 
     def t(self, name: str) -> str:
         return f"{self.schema}.{name}"
@@ -252,10 +260,10 @@ class Tables:
         return {r[0]: r[1] for r in self.conn.execute(f"SELECT corpus, cursor FROM {self.t('cursors')}")}
 
     def try_lock(self) -> bool:
-        return self.conn.execute("SELECT pg_try_advisory_lock(%s, hashtext(%s))", (LOCK_KEY, self.schema)).fetchone()[0]
+        return self.conn.execute("SELECT pg_try_advisory_lock(%s, hashtext(%s))", (LOCK_KEY, self.lock)).fetchone()[0]
 
     def unlock(self) -> None:
-        self.conn.execute("SELECT pg_advisory_unlock(%s, hashtext(%s))", (LOCK_KEY, self.schema))
+        self.conn.execute("SELECT pg_advisory_unlock(%s, hashtext(%s))", (LOCK_KEY, self.lock))
 
     def changes_since(self, corpus: str):
         """The stamp the change feed was last followed to; with none yet, an
@@ -325,10 +333,52 @@ class Tables:
                                   (after_seq, max_seq, corpus))
 
 
+#: corpora a job of their own pulls (M4, 6 December 2026): the main pull, its re-walk and its change feeds pass them
+#: by unless `--corpus` names them, so the council backfill (1.3 to 2.2 TB) never slows the six-hourly pull
+OWN_JOB = {"council-meetings": "qv4-council-meetings-pull"}
+
+
+FLOOR = "floor:"
+
+
+def floor_guard(corpora, floor_gb: float, free_gb=None, root_of=None):
+    """A `stop` for the pull: None while every named corpus's own root is on this box with at least `floor_gb` free;
+    else the line saying why the run stops ("floor: ..."), checked before each page and each file. A corpus of the
+    main root is not guarded here (its disk is the off-site copy's and the boxes check's)."""
+    from support.docstore import landing
+    free_gb = free_gb or landing.free_gb
+    root_of = root_of or landing.root_for
+
+    def stop():
+        for c in corpora or ():
+            try:
+                root = root_of(c)
+            except landing.RootAbsent as e:
+                return f"{FLOOR} {e}"
+            if root is None:
+                continue
+            gb = free_gb(root)
+            if gb < floor_gb:
+                return (f"{FLOOR} {root} has {gb:,.0f} GB free, under the {floor_gb:,.0f} GB floor: {c} stops here and "
+                        "takes nothing more until space is made")
+        return None
+    return stop
+
+
+def corpus_root(corpus: str, root: str = None):
+    """The document root a corpus lands in: `root` when a caller names one (the tests' scratch store), else the
+    corpus's own root on this box (support.docstore.landing.root_for; None, the main root, for most)."""
+    if root is not None:
+        return root
+    from support.docstore.landing import root_for
+    return root_for(corpus)
+
+
 def land_record(conn, corpus: str, record: dict, fetched_at: str, root: str = None, land=None):
     """(sha256, new) for one record landed under its names (its bytes as served: an `id` stays its own type)."""
     if land is None:
         from support.docstore.landing import land
+    root = corpus_root(corpus, root)
     data = record_bytes(record)
     ref, new = land(data, name=record_name(corpus, str(record["id"])), source=SOURCE, conn=conn, name_kind="file",
                     content_type="application/json", fetched_at=fetched_at, root=root)
@@ -393,7 +443,7 @@ def seq_start(conn, client, corpus: str, schema: str = SCHEMA, sleep=time.sleep,
 
 def pull_by_seq(conn, client, corpus: str, schema: str = SCHEMA, limit: int = PAGE, pause_s: float = PAUSE_S,
                 budget_s: float = None, max_pages: int = None, root: str = None, land=None, shape=None, log=None,
-                sleep=time.sleep) -> dict:
+                sleep=time.sleep, stop=None) -> dict:
     """Take `corpus` by seq (the provider's `after_seq`, live 5 December 2026) from the last seq taken to `max_seq`
     (or the budget). The resume point is a seq, stable and never reused, so a withdrawal below it moves nothing and
     receipts (which let the provider delete) are safe; the cursor of places is still counted beside it. ShapeError or
@@ -413,6 +463,10 @@ def pull_by_seq(conn, client, corpus: str, schema: str = SCHEMA, limit: int = PA
             break
         if budget_s is not None and time.monotonic() - t0 > budget_s:
             out["stopped"] = "budget"
+            break
+        why = stop() if stop else None
+        if why:                                   # a floor or a guard of the caller's: the run stops cleanly here
+            out["stopped"] = why
             break
         page = client.call_retrying("records", {"corpus": corpus, "after_seq": after, "limit": limit,
                                                 "include_text": True}, sleep=sleep, log=log)
@@ -438,7 +492,7 @@ def pull_by_seq(conn, client, corpus: str, schema: str = SCHEMA, limit: int = PA
 
 def pull(conn, client, corpus: str, schema: str = SCHEMA, limit: int = PAGE, pause_s: float = PAUSE_S,
          budget_s: float = None, max_pages: int = None, root: str = None, land=None, shape=None, log=None,
-         sleep=time.sleep, rewalk: bool = False) -> dict:
+         sleep=time.sleep, rewalk: bool = False, stop=None) -> dict:
     """Take `corpus` from its stored cursor to the end the MCP serves (or
     the budget). Returns the counts; ShapeError or McpError leaves the
     cursor at the last page landed.
@@ -450,7 +504,7 @@ def pull(conn, client, corpus: str, schema: str = SCHEMA, limit: int = PAGE, pau
     finds the rest already held."""
     t = Tables(conn, schema)
     shape = shape if shape is not None else shapes().get(corpus)
-    stop = t.cursor_of(corpus) if rewalk else None
+    upto = t.cursor_of(corpus) if rewalk else None
     cursor = start = t.rewalk_at(corpus) if rewalk else t.cursor_of(corpus)       # a re-walk resumes where it stopped
     t0 = time.monotonic()
     out = {"corpus": corpus, "from": start, "pages": 0, "landed": 0, "held": 0, "caught": 0, "drift": 0,
@@ -462,10 +516,14 @@ def pull(conn, client, corpus: str, schema: str = SCHEMA, limit: int = PAGE, pau
         if budget_s is not None and time.monotonic() - t0 > budget_s:
             out["stopped"] = "budget"
             break
-        if stop is not None and cursor >= stop:
+        why = stop() if stop else None
+        if why:                                   # a floor or a guard of the caller's: the run stops cleanly here
+            out["stopped"] = why
+            break
+        if upto is not None and cursor >= upto:
             break
         page = client.call_retrying("records", {"corpus": corpus, "cursor": cursor,
-                                                "limit": limit if stop is None else min(limit, stop - cursor),
+                                                "limit": limit if upto is None else min(limit, upto - cursor),
                                                 "include_text": True}, sleep=sleep, log=log)
         recs = check_page(page, corpus, cursor)
         out["total"] = page.get("total")
@@ -486,11 +544,11 @@ def pull(conn, client, corpus: str, schema: str = SCHEMA, limit: int = PAGE, pau
             sleep(pause_s)
     if rewalk and out["stopped"] == "end":
         t.set_rewalk_at(corpus, None)                    # walked to the end: the next re-walk starts from 0
-    if rewalk and out["total"] is not None and stop is not None and out["total"] < stop and out["stopped"] == "end":
+    if rewalk and out["total"] is not None and upto is not None and out["total"] < upto and out["stopped"] == "end":
         # the MCP removed records: every one it still serves was walked and landed or found held, so the cursor
         # comes back to its count and the next arrivals are taken from there
         t.commit_page(corpus, out["total"], out["total"], [], [], {}, move=True)
-        out["cursor reset"] = f"{stop} to {out['total']}"
+        out["cursor reset"] = f"{upto} to {out['total']}"
         cursor = out["total"]
     out["to"] = cursor
     return out
@@ -527,7 +585,8 @@ def _earlier(stamp: str, seconds: int = 0) -> str:
 
 
 def follow_changes(conn, client, corpus: str, schema: str = SCHEMA, limit: int = PAGE, pause_s: float = PAUSE_S,
-                   root: str = None, land=None, shape=None, log=None, sleep=time.sleep, budget_s: float = None) -> dict:
+                   root: str = None, land=None, shape=None, log=None, sleep=time.sleep, budget_s: float = None,
+                   stop=None) -> dict:
     """The MCP's change feed for `corpus` from the stamp followed last: each
     record it serves lands (bytes it changed are a second document under
     the same names; the rest are found held) with an arrival row at its
@@ -546,6 +605,10 @@ def follow_changes(conn, client, corpus: str, schema: str = SCHEMA, limit: int =
     while True:
         if budget_s is not None and time.monotonic() - t0 > budget_s:
             out["stopped"] = "budget"
+            break
+        why = stop() if stop else None
+        if why:                                   # a floor or a guard of the caller's: the run stops cleanly here
+            out["stopped"] = why
             break
         page = client.call_retrying("changes", {"corpus": corpus, "since": _earlier(since), "cursor": cursor,
                                                 "limit": limit, "include_text": True}, sleep=sleep, log=log)
@@ -662,6 +725,11 @@ def _held_bytes(conn, sha: str, root: str = None):
     try:
         return read_bytes(sha, root=root)
     except OSError:
+        if root is None:
+            return None
+    try:
+        return read_bytes(sha)          # held in another root (the main store): landed again into this one from disk
+    except OSError:
         return None
 
 
@@ -675,6 +743,7 @@ def _take_file(conn, client, t: "Tables", fp: tuple, root, land, held, log, slee
     corpus, seq, rsha, rid, url, ctype, want = fp
     if land is None:
         from support.docstore.landing import land
+    root = corpus_root(corpus, root)
     if held is None:
         held = lambda sha: _held_bytes(conn, sha, root)         # noqa: E731
     data, calls, why, new = held(want), 0, None, False
@@ -756,7 +825,7 @@ def files_waiting(conn, schema: str = SCHEMA) -> dict:
 
 def download_files(conn, client, corpus: str, schema: str = SCHEMA, pause_s: float = PAUSE_S, budget_s: float = None,
                    root: str = None, land=None, held=None, log=None, sleep=time.sleep, clock=time.monotonic,
-                   max_files: int = None) -> dict:
+                   max_files: int = None, stop=None) -> dict:
     """The waiting file pointers of `corpus`, in order of place, each taken
     (`_take_file`) and its row updated in its own transaction, so a run that
     stops on its budget (or the server going away) resumes at the next
@@ -773,6 +842,10 @@ def download_files(conn, client, corpus: str, schema: str = SCHEMA, pause_s: flo
     for fp in rows:
         if budget_s is not None and clock() - t0 > budget_s:
             out["stopped"] = "budget"
+            break
+        why = stop() if stop else None
+        if why:                                   # a floor or a guard of the caller's: the run stops cleanly here
+            out["stopped"] = why
             break
         if max_files is not None and out["landed"] + out["caught"] + out["held"] >= max_files:
             out["stopped"] = "file limit"
@@ -803,6 +876,8 @@ def pull_all(conn, client, schema: str = SCHEMA, only=None, log=None, follow: bo
         raise ShapeError(f"`corpora` is not the MCP's shape: {type(listing).__name__}")
     if on_listing:      # every corpus of the listing, `only` or not: the freshness record (ruling 159, freshness.py)
         on_listing(corpora)
+    # a corpus with a job of its own (OWN_JOB) is taken only when `only` names it: never by the main pull or its re-walk
+    corpora = [c for c in corpora if c["name"] not in OWN_JOB or (only and c["name"] in only)]
     held = Tables(conn, schema).cursors()
     seqs = Tables(conn, schema).seqs()
     res = {}
@@ -850,7 +925,7 @@ def pull_all(conn, client, schema: str = SCHEMA, only=None, log=None, follow: bo
                 continue
             try:
                 ch = follow_changes(conn, client, name, schema, log=log,
-                                    **{k: v for k, v in kw.items() if k in ("sleep", "pause_s", "land", "root", "budget_s")})
+                                    **{k: v for k, v in kw.items() if k in ("sleep", "pause_s", "land", "root", "budget_s", "stop")})
             except (McpError, ShapeError) as e:
                 res[name]["error"] = f"changes: {type(e).__name__}: {e}"[:500]
                 continue
@@ -869,7 +944,7 @@ def pull_all(conn, client, schema: str = SCHEMA, only=None, log=None, follow: bo
                 continue
             try:
                 fl = download_files(conn, client, name, schema, budget_s=left, log=log,
-                                    **{k: v for k, v in kw.items() if k in ("sleep", "pause_s", "land", "root", "held")})
+                                    **{k: v for k, v in kw.items() if k in ("sleep", "pause_s", "land", "root", "held", "stop")})
             except (McpError, ShapeError) as e:
                 res[name]["error"] = f"files: {type(e).__name__}: {e}"[:500]
                 continue
@@ -1028,9 +1103,12 @@ def write_moved(path, corpora: list) -> None:
 def outcome(res: dict) -> bool:
     """Green when every corpus answered and reached the MCP's cursor with
     nothing caught (a record or a file) and no field new to us. Files left
-    waiting on the budget are not red: the next night takes them."""
+    waiting on the budget are not red: the next night takes them. A run stopped on a disk floor is red (FLOOR): the
+    gathering has stopped until space is made."""
     for r in res.values():
         if "error" in r or r["caught"] or r["drift"]:
+            return False
+        if any(str(x.get("stopped") or "").startswith(FLOOR) for x in (r, r.get("files") or {}, r.get("changes") or {})):
             return False
         if (not r.get("rewalk") and r.get("source_cursor") is not None and r["to"] < r["source_cursor"]
                 and r["stopped"] == "end"):

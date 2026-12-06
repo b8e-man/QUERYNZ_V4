@@ -1512,8 +1512,10 @@ priority = 100
 # is inert until it does); its shape is not yet in shapes.json, so the first pull that takes it is red on new fields
 # until the shape is recorded. The provider deletes a record's bytes 14 days after our receipt (hermes-cull-plan@2026-12-05)
 # and arms this corpus first; its backfill is 1.3 to 2.2 TB by the provider's estimate against 1.9 TB free on
-# /mnt/hdd2 (5 December 2026): the files' storage is Arthur's word before the pull takes them whole. HELD OUT of the command (integrator, 6 December 2026) until Arthur rules on the storage: add
-# "--corpus", "council-meetings" here and to then_needs below when he does
+# /mnt/hdd2 (5 December 2026): the files' storage is Arthur's word before the pull takes them whole. HELD OUT of the command (integrator, 6 December 2026), to go back in when he ruled.
+# Arthur ruled 6 December 2026 (the second disks): the corpus is taken by its own job,
+# qv4-council-meetings-pull, never by this one (support.mcpsource OWN_JOB; this pull and its re-walk pass it by), and
+# queues no load or reader: "we dont need to start reading the council records yet"
 command = ["python", "-m", "support.mcpsource", "--budget-s", "12600", "--corpus", "gets",
            "--corpus", "parliament-papers", "--corpus", "parliament-sc-evidence", "--corpus", "court-mlc-data",
            "--corpus", "beehive", "--corpus", "parliament-wayback", "--corpus", "parliament-written-questions",
@@ -1569,6 +1571,34 @@ command = ["python", "-m", "support.mcpsource.receipts_main"]   # sending from 6
 boxes = ["node2"]   # the off-site manifest is on node2's disk
 at_local = "23:30"
 nice = 10
+
+# ── the councils' meetings on both boxes' second disks (track M4; Arthur, 6 December 2026) ──
+[jobs.qv4-council-meetings-pull]
+description = "The provider's council-meetings taken whole (every record, and every file it points at: minutes, agendas, every attachment) into the council store, /home/user/qv4-docs-councils, the link each box holds to its own second disk (node2 /mnt/hdd, node1 /mnt/hdd1), so whichever box runs it writes to its own disk, never across NFS. Its own lock, so it runs beside qv4-mcp-pull, which passes the corpus by. By after_seq (resumable), one request at a time 2 s apart, 8.5 hours a night off-peak; stops cleanly, red, when the store has under 300 GB free or is not there. Then the prepared fields of each new record from its metadata (council_minutes.provider_documents; nothing read, no model). Queues no load or reader (Arthur: 'we dont need to start reading the council records yet'); then qv4-council-store-sync."
+needs = "processor"
+requires = ["qv4-mcp-tunnel"]   # the MCP is reached through the tunnel unit; no `boxes`: the boxes are fungible
+memory_gb = 1.0
+deadline_s = 32400              # the budget (30,600 s) and the catalogue after it
+query_timeout_s = 600
+class = "due"
+priority = 140
+command = ["python", "-m", "registers.council_minutes.gather"]
+then = ["qv4-council-store-sync"]
+at_local = "22:00"
+nice = 10
+enabled = false                 # the integrator enables it once the store's folders and links are made on both boxes
+
+[jobs.qv4-council-store-sync]
+description = "The council store held whole on both boxes' second disks (Arthur, 6 December 2026: 'it is both nodes' second disk'): from whichever box it runs on, what this box holds and the other lacks is sent, then what the other holds and this lacks is fetched (rsync --ignore-existing over ssh, never --delete, 40 MB/s, at most 3 hours each way); a side under 300 GB free receives nothing. Then both sides compared, neither the reference (files only on each side, sizes, a sample hashed on both); each new file hashed on BOTH sides (at most 3 hours a run) into the verified list .held-on-both, written on both disks with .last-sync.json: the council receipts read it (Arthur, 6 December 2026: receipted once both boxes hold them, verified by sha256 on each side). After each qv4-council-meetings-pull, green or red (the pull is nightly, so the sync is too; a follower has no clock of its own)."
+needs = "processor"
+memory_gb = 0.5
+deadline_s = 36000                # two directions of 3 h, 3 h of hashing, the listings
+query_timeout_s = 60
+class = "due"
+priority = 145
+command = ["python", "-m", "support.docstore.sync", "--corpus", "council-meetings", "--stop-after-min", "180"]
+nice = 10
+enabled = false                 # with qv4-council-meetings-pull, by the integrator
 
 # ── the Beehive's text reader (beehive-2; Arthur, 31 October 2026 08:40) ──
 [jobs.qv4-beehive-read]

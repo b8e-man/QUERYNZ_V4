@@ -71,6 +71,29 @@ def test_a_record_is_receipted_only_when_it_and_its_file_are_held_and_backed_up(
     assert got[0]["capture_sha256"] == F and got[0]["held_since"] == "2026-12-01T03:00:00+00:00"
 
 
+def test_council_meetings_are_receipted_on_both_boxes_and_every_other_corpus_on_the_off_site_copy(tmp_path):
+    """Arthur, 6 December 2026 ("agreed"): council-meetings documents are receipted once both boxes' second disks hold
+    them, verified by sha256 on each side, never on the off-site copy; every other corpus keeps the off-site rule."""
+    _, offsite = R.backed_up(manifest(tmp_path, [A, F]))
+    both = {bytes.fromhex(B), bytes.fromhex(G)}
+    rows = [("council-meetings", "m1", 1, B, "https://c/1", T, G, "landed"),    # record and file verified on both
+            ("council-meetings", "m2", 2, A, "https://c/2", T, F, "landed"),    # off-site only: not enough here
+            ("council-meetings", "m3", 3, B, "https://c/3", T, F, "landed"),    # its file not on both
+            ("courts", "r1", 1, A, "https://x/1", T, F, "held"),                # off-site: receipted as before
+            ("courts", "r2", 2, B, "https://x/2", T, G, "held")]                # both boxes is not the courts' rule
+    got = R.receipts_due(Conn(rows), offsite, two_box=both, two_box_corpora=("council-meetings",))
+    assert [(r["corpus"], r["id"]) for r in got] == [("council-meetings", "m1"), ("courts", "r1")]
+    assert R.TWO_BOX == ("council-meetings",)
+
+
+def test_the_two_box_list_is_read_from_the_sync_s_verified_list_on_this_box_s_disk(tmp_path, monkeypatch):
+    from support.docstore import landing
+    monkeypatch.setattr(landing, "CORPUS_ROOTS", {"council-meetings": (str(tmp_path),)})
+    assert R.second_copies() == set()
+    (tmp_path / ".held-on-both").write_text(f"{B}\n{G}\nnot a hash\n")
+    assert R.second_copies() == {bytes.fromhex(B), bytes.fromhex(G)}
+
+
 def test_parts_are_gzip_json_lines_under_the_limit_and_carry_no_private_key():
     rows = [{"corpus": "c", "id": str(i), "seq": i, "_sha": A, "url": hashlib.sha256(str(i).encode()).hexdigest() * 3}
             for i in range(20000)]

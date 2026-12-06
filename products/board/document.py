@@ -118,11 +118,14 @@ def path_in_store(sha: str, store: str = None) -> str:
     64 hex characters or resolves anywhere else (a link out of the store)."""
     if not SHA.fullmatch(sha or ""):
         return ""
-    base = os.path.realpath(store or root())
-    p = os.path.realpath(os.path.join(base, sha[:2], sha))
-    if not p.startswith(base + os.sep) or not os.path.isfile(p):
-        return ""
-    return p
+    # without a named store: the main root, then each other root this box has (a corpus of its own root, such as
+    # the council meetings on the second disks; support/docstore/landing.py roots)
+    for b in ([store] if store else [root()] + landing.roots()[1:]):
+        base = os.path.realpath(b)
+        p = os.path.realpath(os.path.join(base, sha[:2], sha))
+        if p.startswith(base + os.sep) and os.path.isfile(p):
+            return p
+    return ""
 
 
 def fetch(conn, sha: str, store: str = None) -> tuple:

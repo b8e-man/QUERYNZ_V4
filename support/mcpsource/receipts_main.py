@@ -25,6 +25,9 @@ def main(argv=None) -> int:
     from support import db
     stamp, shas = R.backed_up(a.manifest)
     print(f"receipts: off-site copy {stamp}: {len(shas)} store files backed up", flush=True)
+    if R.TWO_BOX:       # their own rule: verified on both boxes' disks, never the off-site copy (Arthur, 6 December 2026)
+        print(f"receipts: {len(R.second_copies())} files of {', '.join(R.TWO_BOX)} verified on both boxes' disks",
+              flush=True)
     with db.connect(db.OWNER_KEY, a.database, autocommit=True) as conn:
         conn.execute("SET statement_timeout = '30min'")
         conn.execute(R.TABLES)
@@ -33,7 +36,7 @@ def main(argv=None) -> int:
             print(f"receipts: {n} records backed up over {R.OVERDUE_DAYS} days and not receipted")
             return 1 if n else 0
         due = R.receipts_due(conn, shas)
-        hold = [] if a.no_holdings else R.holdings_due(conn, shas)
+        hold = [] if a.no_holdings else R.holdings_due(conn, shas | R.second_copies())   # either copy rule
         by: dict = {}
         for r in due:
             by[r["corpus"]] = by.get(r["corpus"], 0) + 1
