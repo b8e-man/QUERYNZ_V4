@@ -632,7 +632,7 @@ def index_page(ds: list, conn, f: dict, today: dt.date = None) -> str:
 
 def block(d: Domain, got: list, error: str, thin: str, f: dict, n: int = None) -> str:
     """One domain on the index: its name and count in the window (`n`, else the stories given), its newest TOP stories
-    as lines, a way to all of them."""
+    as lines; the name opens the domain (Arthur, 7 December 2026: no Open button)."""
     to = href(d.key)
     n = len(got) if n is None else n
     count = f"{n}{'+' if n >= LIMIT else ''} {'story' if n == 1 else 'stories'}"
@@ -642,9 +642,8 @@ def block(d: Domain, got: list, error: str, thin: str, f: dict, n: int = None) -
     if not got:
         return f'<section class="pp-dom" data-d="{esc(d.key)}">{head}<p class="why">Nothing in this window.</p></section>'
     lines = "".join(line(d, x, {}) for x in newest_first(got)[:TOP])
-    more = f'<a class="all" href="{esc(to)}">Open {esc(d.label)}</a>'
     return (f'<section class="pp-dom" data-d="{esc(d.key)}">{head}' + (f'<p class="thin">{esc(thin)}</p>' if thin else "")
-            + (f'<ul class="pp-lines">{lines}</ul>' if lines else "") + more + "</section>")
+            + (f'<ul class="pp-lines">{lines}</ul>' if lines else "") + "</section>")
 
 
 def feed_line(h, f: dict) -> str:

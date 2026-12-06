@@ -117,7 +117,8 @@ body:has(.paper.civic) main{background:#eef1f4;color-scheme:light}
 .paper.civic .pp-line.grp .pp-lines{margin:0 0 .4rem 5.1rem;border-top:0}
 .paper.civic .pp-line.grp .pp-line{border-bottom:0;padding:.25rem 0;font-size:13.5px}
 /* the index: every domain's lead and its next stories */
-.paper.civic .pp-index{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,26rem),1fr));gap:2.2rem 2.4rem;margin-top:1.4rem}
+.paper.civic .pp-index{columns:26rem;column-gap:2.4rem;margin-top:1.4rem}
+.paper.civic .pp-index .pp-dom{break-inside:avoid;margin:0 0 2.2rem}
 .paper.civic .pp-dom{border-left:3px solid var(--dom);padding:0 0 0 1.1rem}
 .paper.civic .pp-dom h2{display:flex;align-items:baseline;gap:.6rem;margin:0 0 .6rem;font:600 15px var(--body)}
 .paper.civic .pp-dom h2 a{color:var(--dom);text-decoration:none}

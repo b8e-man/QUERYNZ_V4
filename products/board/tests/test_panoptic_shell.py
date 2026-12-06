@@ -60,7 +60,7 @@ def test_the_index_shows_each_domains_newest_stories_as_lines_and_a_raising_doma
     assert '<h2><a href="/panoptic/courts">Courts</a><span class="n">5 stories</span></h2>' in courts
     assert "<h3>" not in courts and 'class="lead"' not in courts, "no lead"
     assert courts.count('class="pp-line"') == 5 and courts.index("Newest of all") < courts.index("Old but connected")
-    assert '>Open Courts</a>' in courts
+    assert '>Open Courts</a>' not in courts, "no Open button: the name opens the domain (Arthur, 7 December 2026)"
     gazette = html[html.index('<section class="pp-dom" data-d="gazette">'):]
     assert 'Could not be read: RuntimeError: relation' in gazette
     assert html.index('data-d="courts"') < html.index('data-d="gazette"')
