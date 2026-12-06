@@ -1,6 +1,16 @@
-# Council minutes and agendas (registers/council_minutes). Read documents only: an attachment enters when it is read
-# (workplan M4: read_state stored | read | held).
+# Council minutes (registers/council_minutes): one item a minutes PDF the lane has read (pub.council_minutes_text), its
+# text the document store's text layer. Agendas and attachments are not read, so not indexed (workplan M4: an
+# attachment enters when it is read).
 order = 5
-state = "planned"
+state = "built"
 kinds = ["council-minutes-standard", "council-minutes-text", "council-minutes-scanned"]
-text_from = "readings"
+view = "pub.council_minutes_text"  # registers/council_minutes/publish.sql
+key = "key"                        # the minutes PDF's sha256
+sha256 = "document"
+kind = "kind"
+date = "meeting_date"
+changed = "loaded_at"              # the nightly rebuild's: the lane is rebuilt whole
+item_state = "item_state"
+state_why = "state_why"
+text_from = "docstore"
+notes = "A minutes PDF read as mixed is indexed by its text layer, as the lane read it; the page reader's pages are not in it."

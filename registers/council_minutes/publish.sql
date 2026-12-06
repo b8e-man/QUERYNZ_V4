@@ -45,3 +45,17 @@ SELECT d.key, d.meeting_key, d.kind, d.format, d.file, d.url, d.size_as_printed,
                      ELSE 'the council''s own meeting listing on its InfoCouncil site' END::text AS source,
        d.document, d.page, d.place, d.loaded_at, d.source AS copied_from
 FROM council_minutes.documents d;
+
+-- The search store's items (track S2, 6 December 2026; contract docs/contracts/search.md): one row a minutes PDF the
+-- lane has read (minutes_read state `read`), its text read by key from the document store's text layer by
+-- support.search (a minutes PDF read as `mixed` has the same text layer the lane read it by; its page-reader pages
+-- are not in it). An agenda, an attachment, a provider's copy and a file that is not minutes are not read, so not
+-- here (workplan M4: a council attachment enters when it is read). A public-excluded part or a public forum item is
+-- in the text whole, as the council published it (ruling 142: flagged, never cut); no suppression order binds the
+-- lane. The change time is the load's: the lane is rebuilt whole each night.
+CREATE OR REPLACE VIEW pub.council_minutes_text AS
+SELECT r.document AS key, r.document, r.profile AS kind, m.meeting_date, m.loaded_at, 'current'::text AS item_state,
+       NULL::text AS state_why, m.council, m.body, m.minutes_url, r.read_from, r.pages
+FROM council_minutes.minutes_read r
+JOIN council_minutes.meetings m ON m.key = r.meeting_key
+WHERE r.state = 'read' AND r.profile IS NOT NULL;
