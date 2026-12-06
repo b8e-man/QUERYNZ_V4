@@ -60,7 +60,7 @@ def test_the_gathering_job_takes_the_corpus_alone_and_queues_no_reader():
     assert pull["command"] == ["python", "-m", "registers.council_minutes.gather"]
     assert pull["then"] == ["qv4-council-store-sync"] and "then_needs" not in pull and "boxes" not in pull
     assert "boxes" not in sync and "--delete" not in " ".join(sync["command"])
-    assert pull["enabled"] is False and sync["enabled"] is False          # the integrator enables both at release
+    assert pull["enabled"] is True and sync["enabled"] is True            # enabled at release, 6 December 2026 (Arthur: gather now)
     main = jobs["qv4-mcp-pull"]
     assert K.CORPUS not in main["command"] and all(K.CORPUS not in v for v in main["then_needs"].values())
     args = gather.pull_args(type("A", (), {"database": "d", "pull_schema": "s", "floor_gb": 300.0, "pause_s": 2.0,

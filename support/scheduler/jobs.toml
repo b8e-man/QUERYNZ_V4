@@ -1586,7 +1586,7 @@ command = ["python", "-m", "registers.council_minutes.gather"]
 then = ["qv4-council-store-sync"]
 at_local = "22:00"
 nice = 10
-enabled = false                 # the integrator enables it once the store's folders and links are made on both boxes
+enabled = true   # Arthur, 6 December 2026: gather the council documents to both boxes' second disks now
 
 [jobs.qv4-council-store-sync]
 description = "The council store held whole on both boxes' second disks (Arthur, 6 December 2026: 'it is both nodes' second disk'): from whichever box it runs on, what this box holds and the other lacks is sent, then what the other holds and this lacks is fetched (rsync --ignore-existing over ssh, never --delete, 40 MB/s, at most 3 hours each way); a side under 300 GB free receives nothing. Then both sides compared, neither the reference (files only on each side, sizes, a sample hashed on both); each new file hashed on BOTH sides (at most 3 hours a run) into the verified list .held-on-both, written on both disks with .last-sync.json: the council receipts read it (Arthur, 6 December 2026: receipted once both boxes hold them, verified by sha256 on each side). After each qv4-council-meetings-pull, green or red (the pull is nightly, so the sync is too; a follower has no clock of its own)."
@@ -1598,7 +1598,7 @@ class = "due"
 priority = 145
 command = ["python", "-m", "support.docstore.sync", "--corpus", "council-meetings", "--stop-after-min", "180"]
 nice = 10
-enabled = false                 # with qv4-council-meetings-pull, by the integrator
+enabled = true   # Arthur, 6 December 2026: gather the council documents to both boxes' second disks now
 
 # ── the Beehive's text reader (beehive-2; Arthur, 31 October 2026 08:40) ──
 [jobs.qv4-beehive-read]

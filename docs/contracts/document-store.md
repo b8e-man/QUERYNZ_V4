@@ -25,3 +25,11 @@ the old estate's 424 returns held under two names each.
    1.10): copied by hash from the old `var/staging/` folders; exported
    once from old tables where no file was kept; or captured once, politely,
    through the fetch gate. The lane's spec says which.
+
+## Corpus roots (6 December 2026)
+
+A corpus may have a root of its own (`landing.CORPUS_ROOTS`): `council-meetings` is held at `/home/user/qv4-docs-councils`,
+a link each box keeps to its own second disk (node2 `/mnt/hdd`, node1 `/mnt/hdd1`); the boxes are fungible, so the
+store is whole on both, made so by the symmetric `qv4-council-store-sync` (never deleting). A writer takes
+`root_for(corpus)`; `read_bytes` and `locate` look in the main root, then in each corpus root present on the box. A
+dangling link raises `RootAbsent`; nothing is written under an unmounted disk.
