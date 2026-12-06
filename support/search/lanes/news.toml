@@ -1,14 +1,17 @@
-# The news lane (registers/news). Planned: S2's news agent checks the view against this file, says what a withdrawn
-# or retired article looks like in it (item_state), and sets state = "built".
+# The news lane (registers/news): one item an article holding text, read by the model or not (pub.news_search_text,
+# registers/news/publish.sql; S2, 6 December 2026). The view reads news_private.articles in place: no copy.
 order = 1
-state = "planned"
+state = "built"
 kinds = ["news-article"]
-view = "pub.news_read_text"        # exists (registers/news/publish.sql): the read articles' text, a view, not a copy
+view = "pub.news_search_text"
 key = "url_key"
-sha256 = "document"                # sha256 of the text as held: a news article has no document file
+sha256 = "document"                # sha256 of the article's text as held (a news article has no document file);
+                                   # the key pub.news_read_text and the links lane's sightings carry
 kind = "=news-article"
-date = "dated"                     # published_at::date
-changed = "read_at"
+date = "dated"                     # published_at as a New Zealand calendar date
+changed = "changed_at"             # news_private.articles.text_changed_at: moved when the text is replaced or held
+item_state = "state"               # current | held; never withdrawn (no source tells the lane an article was taken down)
+state_why = "state_why"            # held: a copy of a Gazette notice the Gazette suppresses (registers.news.load.held)
 text_from = "column"
-text = "text"
-notes = "In place: the text stays in news_private.articles and is read through the view by key."
+text = "text"                      # the headline, a blank line, the text: a hit's offsets count in this
+notes = "In place: the text stays in news_private.articles and is read through the view by key, 200 at a time."

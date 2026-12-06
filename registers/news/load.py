@@ -86,7 +86,9 @@ def take_old(conn) -> int:
             text = CASE WHEN EXCLUDED.chars > a.chars THEN EXCLUDED.text ELSE a.text END,
             source = CASE WHEN EXCLUDED.chars > a.chars THEN EXCLUDED.source ELSE a.source END,
             chars = greatest(a.chars, EXCLUDED.chars),
-            old_id = EXCLUDED.old_id
+            old_id = EXCLUDED.old_id,
+            text_changed_at = CASE WHEN EXCLUDED.chars > a.chars AND EXCLUDED.text IS DISTINCT FROM a.text
+                                   THEN now() ELSE a.text_changed_at END
     """, {"upto": upto})
     n = cur.rowcount
     conn.execute("INSERT INTO news_private.old_taken (upto, rows) VALUES (%s, %s)", (newest, n))
@@ -170,12 +172,47 @@ def read_provider(conn, limit: int = None, read=None, reread_empty: bool = False
                         source = CASE WHEN EXCLUDED.chars >= a.chars THEN EXCLUDED.source ELSE a.source END,
                         parser = CASE WHEN EXCLUDED.chars >= a.chars THEN EXCLUDED.parser ELSE a.parser END,
                         chars = greatest(a.chars, EXCLUDED.chars),
-                        capture_sha256 = EXCLUDED.capture_sha256
+                        capture_sha256 = EXCLUDED.capture_sha256,
+                        text_changed_at = CASE WHEN EXCLUDED.chars >= a.chars AND EXCLUDED.text IS DISTINCT FROM a.text
+                                               THEN now() ELSE a.text_changed_at END
                 """, {"url": url, "host": host, "title": (x.title or None), "author": x.author,
                       "pub": _when(x.published_at), "cats": list(x.categories or []), "text": text,
                       "chars": len(text), "sha": sha, "parser": name, "fetched": fetched})
         n[state] += 1
     return n
+
+
+# ── what the search store holds back (docs/contracts/search.md; hard limit 16) ──
+
+#: the url_key of an article that copies a Gazette notice (22,652 read articles on 6 December 2026)
+GAZETTE_NOTICE = "gazette.govt.nz/notice/id/"
+#: every article to hold back whole, with why: an article copying a notice the gazette lane marks suppressed (the
+#: Gazette's robots file names it, a suppression request; registers/gazette/spec.md). The news lane can withhold no
+#: name in its text name by name, so a suppressed notice's copy is held, never cut.
+HELD_SQL = f"""
+    SELECT a.url_key, 'a copy of Gazette notice ' || g.notice || ', which the Gazette suppresses (pub.gazette_notices)'
+    FROM pub.gazette_notices g JOIN news_private.articles a ON a.url_key = '{GAZETTE_NOTICE}' || lower(g.notice)
+    WHERE g.status = 'suppressed'"""
+
+
+def held(conn, held_sql: str = HELD_SQL, schema: str = "news_private") -> dict:
+    """`schema`.search_held made again from `held_sql` (url_key, why); each article entering or leaving it has its
+    text_changed_at moved, so pub.news_search_text yields it again to the search store. Returns the counts."""
+    with conn.transaction():
+        conn.execute("CREATE TEMP TABLE news_held_now (url_key text PRIMARY KEY, why text NOT NULL) ON COMMIT DROP")
+        conn.execute(f"INSERT INTO news_held_now (url_key, why) SELECT DISTINCT ON (1) * FROM ({held_sql}) h")
+        rows = conn.execute(f"""
+            INSERT INTO {schema}.search_held AS h (url_key, why) SELECT url_key, why FROM news_held_now
+            ON CONFLICT (url_key) DO UPDATE SET why = EXCLUDED.why RETURNING url_key, (xmax = 0)""").fetchall()
+        entered = [k for k, new in rows if new]
+        left = [k for (k,) in conn.execute(
+            f"DELETE FROM {schema}.search_held h WHERE NOT EXISTS (SELECT 1 FROM news_held_now n "
+            f"WHERE n.url_key = h.url_key) RETURNING url_key").fetchall()]
+        if entered or left:
+            conn.execute(f"UPDATE {schema}.articles SET text_changed_at = clock_timestamp() WHERE url_key = ANY(%s)",
+                         (entered + left,))
+        conn.execute("DROP TABLE news_held_now")
+    return {"held": len(rows), "entered": len(entered), "left": len(left)}
 
 
 # ── each site's move ──
@@ -351,6 +388,9 @@ def main(argv=None) -> int:
                 counts["commenters"] = comments.commenters(conn)
                 print("comments:", counts["comments"], "records:", counts["comment records"],
                       "substack posts:", counts["substack posts"], "commenters:", counts["commenters"], flush=True)
+            if every:          # the articles the search store holds back (pub.news_search_text)
+                counts["held"] = held(conn)
+                print("held from search:", counts["held"], flush=True)
             if every or a.sites:
                 counts["sites"] = sites(conn)
                 print("sites:", counts["sites"], flush=True)

@@ -42,6 +42,11 @@ CREATE TABLE IF NOT EXISTS news_private.articles (
 );
 CREATE INDEX IF NOT EXISTS articles_host ON news_private.articles (host, published_at);
 CREATE INDEX IF NOT EXISTS articles_published ON news_private.articles (published_at);   -- the board's news tab sorts by it
+-- when the row's text last changed (the search store's cursor, pub.news_search_text; 6 December 2026). The rows held
+-- before the column was added take the moment it was added (a constant default: no rewrite of the table). The load
+-- moves it whenever it replaces an article's text, and when a Gazette notice the article copies becomes suppressed.
+ALTER TABLE news_private.articles ADD COLUMN IF NOT EXISTS text_changed_at timestamptz NOT NULL DEFAULT now();
+CREATE INDEX IF NOT EXISTS articles_text_changed ON news_private.articles (text_changed_at, url_key);
 
 -- every provider page read, and what became of it (never wiped)
 CREATE TABLE IF NOT EXISTS news_private.provider_read (
@@ -200,3 +205,13 @@ CREATE TABLE IF NOT EXISTS news_private.read_items (
     PRIMARY KEY (url_key, kind, n)
 );
 CREATE INDEX IF NOT EXISTS read_items_kept ON news_private.read_items (kind) WHERE kept;
+
+-- the articles the search store must hold back whole (hard limit 16; docs/contracts/search.md: "a document the lane
+-- cannot withhold name by name is held"), one row an article, rebuilt by every load (load.held): today a copy of a
+-- Gazette notice the gazette lane marks suppressed. An article entering or leaving it has its text_changed_at moved,
+-- so the search store's cursor yields it again. Regenerable.
+CREATE TABLE IF NOT EXISTS news_private.search_held (
+    url_key   text PRIMARY KEY,
+    why       text NOT NULL,
+    since     timestamptz NOT NULL DEFAULT now()
+);
