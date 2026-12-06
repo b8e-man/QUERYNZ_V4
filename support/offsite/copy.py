@@ -35,6 +35,12 @@ and made again when sent again, sent only if its plain bytes hash as first
 recorded (copy_nospool_tree, resend_packs). It comes after every other
 piece and is paced by its night's budget.
 
+In MODE "extend" (THE BACKUP REWORK, below the constants) nothing is sent
+again: each needed object's lock is extended in place (extend) and the
+spool keeps only what is in flight (trim, spool_trim).
+
+    python -m support.offsite trim            what extend mode's trim would free, removing nothing
+
 A run killed part-way resumes: a run younger than RESUME_HOURS that wrote
 no manifest is carried on, and its sent pieces are not sent again."""
 import datetime as dt

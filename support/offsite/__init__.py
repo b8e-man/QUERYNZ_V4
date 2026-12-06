@@ -9,6 +9,7 @@ equality (19 October).
     copy.py      the nightly copy           python -m support.offsite copy [--full] [--local]
                                             python -m support.offsite plan
     restore.py   the rehearsal              python -m support.offsite restore [--source local]
+    prune.py     the cleanup, its own key   python -m support.offsite.prune [--delete]
 
 This file holds what both use: the old estate's off-site credentials, read
 from their file at the moment of use and never printed (hard limit 1), and
