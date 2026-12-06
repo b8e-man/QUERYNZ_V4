@@ -25,3 +25,26 @@ the rest left for the next night; no tree is read whole again; an object nearing
 a record is not ok past 40 days. Open: the first run.
 
 3 December 2026: the full copy of 1 December (row 9412) and the nightly of 1 December (row 9517: 49 pieces, 1.81 GB, nothing left) ended ok. The nightly of 2 December (row 10030) failed at the schema dump of querynz_v4 (pg_dump rc 1; the kept error was the query's tail, not its cause). Changed: a failed schema dump is tried once more after a minute and its error kept from its first line. A copy queued at once; the card closes on a good run.
+
+6 December 2026: the closing run came (5 December nightly ok, nothing left, oldest object 26 days), so the copy restores
+whole again. The card stays open for its cause, the bucket's 45-day removal, now carded here as THE BACKUP REWORK (Arthur,
+6 December 2026: "resending everything all the time is a massive overhead that limits our backup size by our bandwidth
+and thrashes my internet connection. These has to be a better way"; "card the backup rework").
+
+What is wrong: every object the newest copy needs is uploaded again before 45 days. The copy is capped at about the
+nightly upload times 45 days (measured link 3.7-10 MB/s: about 1 TB of council packs, the council set being 1.3-2.2 TB),
+the link is busy every night, and if the objects sit in a storage class with a minimum charge (Deep Archive: 180 days,
+ruling 103) each re-send is billed again.
+
+The rework (standard for a locked bucket):
+1. The bucket's 45-day removal of current objects goes; nothing is removed while a copy needs it.
+2. The lock (COMPLIANCE, the guard against deletion with our key) stays; the nightly copy EXTENDS the lock date of each
+   object the newest copy needs in place (s3:PutObjectRetention: a metadata call, no bytes) instead of uploading it again.
+3. A separate delete key removes an object no copy needs once its lock lapses; the upload key still cannot delete.
+4. Each file is sent once: documents (immutable, by sha256) never again; tables as now (changes nightly, whole on Sunday).
+5. The spool on /mnt/hdd2 (935 GB) shrinks to what is in flight; the no-spool council tree's re-send machinery goes.
+Our code, not a new tool (Kopia does this, but the manifests and the restore drill stay ours).
+
+Arthur's part, in the AWS console (steps written for him first): the lifecycle rule, s3:PutObjectRetention for the upload
+key, the delete key, and the storage class and lock mode of `qv4/`. Owner: support/offsite. Closes on: a week of nights
+with no object re-uploaded, the council set held whole off-site, and the restore rehearsal equal.
