@@ -1,5 +1,16 @@
-# Hansard (registers/hansard): one item a section or a sitting day (pub.hansard_sections, pub.hansard_days); S2 chooses.
+# Hansard (registers/hansard): one item a sitting day the MCP holds (pub.hansard_day_text), its whole text. The
+# old transcript's sections (pub.hansard_sections) are the same days' text and are not indexed again.
 order = 3
-state = "planned"
-kinds = ["hansard-day", "mcp-hansard-debates-record", "hansard-export"]
+state = "built"
+kinds = ["mcp-hansard-debates-record"]
+view = "pub.hansard_day_text"      # registers/hansard/publish.sql: a view over hansard_private.day_texts
+key = "key"                        # the sitting day, YYYY-MM-DD
+sha256 = "document"                # the landed record's hash
+kind = "kind"
+date = "sitting_on"
+changed = "loaded_at"              # the nightly rebuild's; see the view's comment
+item_state = "item_state"
+state_why = "state_why"
 text_from = "column"
+text = "text"
+notes = "Parliament's own record, current always. No estate-wide list of suppressed names exists for a lane outside the courts to withhold by (each lane keeps its own, private)."

@@ -406,3 +406,12 @@ CREATE TABLE IF NOT EXISTS gazette_private.uncut (
     value      text NOT NULL,
     PRIMARY KEY (key, col)
 );
+
+-- every notice's text as the line read printed it, whole (a suppressed notice's is in suppressed_notices only), and
+-- whether cut.find finds a property in it: the search store's text, published only through pub.gazette_notice_text
+-- (track S2, 6 December 2026). Regenerable: made again from the documents at every load
+CREATE TABLE IF NOT EXISTS gazette_private.notice_texts (
+    key            text PRIMARY KEY,                        -- gazette.notices.key
+    text           text NOT NULL,
+    names_address  boolean NOT NULL
+);

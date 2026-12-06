@@ -1,5 +1,16 @@
-# Parliament papers (registers/parliament): written questions, API items, archived pages.
+# Parliament papers (registers/parliament): written questions, API items (bills, papers, select committee evidence,
+# reports and submissions, SOPs) and archived parliament.nz pages, one view (pub.parliament_text).
 order = 6
-state = "planned"
+state = "built"
 kinds = ["mcp-parliament-written-question", "mcp-parliament-api-item", "mcp-parliament-wayback-page"]
+view = "pub.parliament_text"       # registers/parliament/publish.sql: over the three tables, in place
+key = "key"                        # "<table>:<the row's key>"
+sha256 = "document"                # the landed record's hash
+kind = "kind"
+date = "dated"
+changed = "loaded_at"              # the nightly rebuild's: the lane is rebuilt whole
+item_state = "item_state"          # current, or withdrawn where the source no longer serves the record
+state_why = "state_why"
 text_from = "column"
+text = "text"
+notes = "Parliament's own publications: no suppression order binds the lane. The whole lane reloads nightly, so every row's change time moves; the store reads text again only where the record's hash changed."

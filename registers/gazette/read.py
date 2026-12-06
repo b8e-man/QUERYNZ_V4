@@ -113,6 +113,10 @@ class Result:
     #: appointee's or a JP's address, a plaintiff's address for service, an applicant, a liquidator's contact lines,
     #: a record the reader could not cut, a revocation's words
     kept: list = field(default_factory=list)
+    #: every notice's text as the line read printed it, whole, with whether cut.find finds a property in it:
+    #: (notice key, text, names_address), for gazette_private.notice_texts (the search store's text, track S2, 6
+    #: December 2026); a suppressed notice's is in `suppressed` only
+    texts: list = field(default_factory=list)
     set_aside: list = field(default_factory=list)      # (item, stage, reason)
     counts: dict = field(default_factory=dict)
 
@@ -557,6 +561,7 @@ def read(export_bytes: bytes, export_sha: str, only=None, loaded_at: str = None,
             records, unread = _read_office(out, fam, ov[fam], nid, line, base, doc)
             office[fam][1 if records else 2] += 1
             status = ("read, part set aside" if unread else "read") if records else "set aside"
+        out.texts.append((f"gazette/{nid}", line["text"] or "", cut.find(line["text"] or "") is not None))
         out.notices.append({
             "key": f"gazette/{nid}", **base, "place": f"notice {nid}",
             "reader": reader, "profile": profile, "profile_version": version,

@@ -1,5 +1,23 @@
-# The Gazette (registers/gazette): one item a notice (pub.gazette_notices), DigitalNZ's and the old export's.
+# The Gazette (registers/gazette): one item a notice (pub.gazette_notice_text), the export's, DigitalNZ's and the
+# provider's, its published title and its text whole.
 order = 4
-state = "planned"
-kinds = ["gazette-notices-export"]
+state = "built"
+kinds = ["gazette-notices-export", "gazette-liquidator-appointment", "gazette-winding-up-application",
+         "gazette-removal-notice", "gazette-receivership", "gazette-public-appointment", "gazette-mortgagee-possession",
+         "gazette-celebrant-list", "gazette-overseas-company-ceasing", "gazette-society-dissolution",
+         "gazette-creditors-notice", "gazette-board-intervention", "gazette-bankruptcy-list", "gazette-restoration-notice",
+         "gazette-bankruptcy-notice", "gazette-jp-list", "gazette-no-asset-procedure-list", "gazette-director-prohibition",
+         "gazette-judicial-appointment", "gazette-register-rectification", "gazette-administration",
+         "gazette-amalgamation-proposal", "gazette-reserve-appointment", "gazette-office-change", "gazette-transfer-out",
+         "gazette-mental-health-director", "gazette-deed-of-company-arrangement"]
+view = "pub.gazette_notice_text"   # registers/gazette/publish.sql: over gazette_private.notice_texts, in place
+key = "key"                        # gazette/<notice number>
+sha256 = "document"                # the export's or the DigitalNZ answer's hash the notice was read from
+kind = "kind"                      # the profile the notice was read by
+date = "published_on"
+changed = "loaded_at"              # the nightly rebuild's: the lane is rebuilt whole
+item_state = "item_state"          # held: suppressed by the Gazette, or naming a person the lane withholds
+state_why = "state_why"
 text_from = "column"
+text = "text"
+notes = "The text carries addresses whole (ruling 102), flagged in text_names_address; the search's snippet withholds address shapes and refuses an address-shaped question (hard limit 15)."

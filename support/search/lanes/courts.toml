@@ -1,9 +1,23 @@
-# The courts lane (registers/courts): judgments and decisions. Planned for S2: a published view naming each judgment's
-# page readings (text_from = readings), with names a suppression covers withheld by the lane (registers/courts/suppress.py).
+# The courts lane (registers/courts): one item a file (judgments and decisions, tribunal decisions, Waitangi Tribunal
+# documents, media releases, transcripts, case pages), keyed by its sha256 (pub.court_search_text). The text is read by
+# the lane's own adapter (registers/courts/search.py, `adapter` below): the text layer and the page reader's stored
+# readings, page by page, by key. The generic docstore path reads the text layer only; S6 runs the lane's adapter.
 order = 2
-state = "planned"
+state = "built"
 kinds = ["courts-judgment", "courts-nzsc-judgment", "courts-nzca-judgment", "courts-nzhc-civil-judgment",
          "courts-nzhc-criminal-judgment", "courts-nzdc-judgment", "courts-maori-court-judgment",
-         "courts-era-determination", "courts-hrrt-decision", "courts-tribunal-decision"]
-text_from = "readings"
-notes = "A judgment whose text a suppression covers and the lane cannot withhold name by name is item_state held."
+         "courts-era-determination", "courts-era-early-determination", "courts-hrrt-decision", "courts-tribunal-decision",
+         "courts-waitangi-record-document", "courts-waitangi-report", "courts-case-page", "courts-counsel-submission",
+         "courts-media-release", "courts-hearing-transcript", "courts-scanned-document", "courts-case-synopsis",
+         "courts-unrecognised"]
+view = "pub.court_search_text"     # registers/courts/publish.sql
+key = "key"                        # the file's sha256
+sha256 = "document"
+kind = "kind"
+date = "dated"
+changed = "changed_at"             # the load's, or a later suppression order's
+item_state = "item_state"          # held: a suppression reaches it, or the lane has not read it
+state_why = "state_why"
+text_from = "docstore"
+adapter = "registers.courts.search"
+notes = "A file any suppression reaches (its banner or order, its case's, the ledger) is held whole: the text cannot be withheld name by name. So is a file the lane has not recognised, or with pages the page reader has not read."

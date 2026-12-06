@@ -79,3 +79,25 @@ of disk with the vectors and both indexes, spread over nights.
 - **S6 (backfill):** lane by lane, news first, off-peak, under the budget R leaves: drop the GIN, `index.run` in
   paced batches, build the GIN; then vectors (S3) and the HNSW index built once after; each lane's WAL read from the
   ledger (`QV4_JOB` set) before the next starts.
+
+## S2: the other lanes (6 December 2026)
+
+Each lane's view is in its `publish.sql`, declared in `support/search/lanes/<lane>.toml`, proved on the sample into a
+scratch schema with `index.run` and a words-only `query.search`, two hits read back by key. Live figures through the
+read login (counts and averages only); passages at the sample's own characters a passage; change log at 1.9 GB a
+million passages for words loaded in bulk (GIN after, about 0.1 GB a million more).
+
+| Lane | View | Live rows | Average text | Passages (est.) | Change log (est.) |
+| --- | --- | --- | --- | --- | --- |
+| hansard | `pub.hansard_day_text` (a sitting day, in place over `hansard_private.day_texts`) | 1,862 | 307,624 | 0.46 M | 0.9 GB |
+| parliament | `pub.parliament_text` (written questions, API items, archived pages; withdrawn where not served) | 801,925 | about 1,520 | 1.5 M | 2.8 GB |
+| gazette | `pub.gazette_notice_text` (over the new `gazette_private.notice_texts`; 575 held) | 208,513 | not on live until the next load; sample 6,359 | 0.4 to 0.8 M | 0.8 to 1.5 GB |
+| courts | `pub.court_search_text` (one a file; text by `registers/courts/search.py`) | 121,628 files, about 95,400 current | 29,554 | 2.4 M | 4.6 GB |
+| council_minutes | `pub.council_minutes_text` (minutes read only; text layer) | 971 | about 14,000 to 18,000 | 0.014 M | 0.03 GB |
+
+Every lane above is rebuilt whole each night, so its change time is the load's (a lane's own stamps arrive out of
+order and would let a cursor pass a late row); a nightly pass re-yields every item and reads text only where the
+document's hash changed. Courts adds a later suppression order's time. Held: a Gazette notice the Gazette suppresses
+or that names a person the lane withholds; a court file any suppression reaches, or one the lane has not read. The
+courts text needs the lane's adapter (`adapter = "registers.courts.search"`): S6 runs `registers.courts.search` for it.
+Papers Past is never a lane (`registry.NEVER`, hard limit 17).

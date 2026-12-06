@@ -10,6 +10,9 @@ import tomllib
 from support.search.adapter import Source
 
 LANES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lanes")
+#: lanes never indexed, and why: a declaration file for one is a problem, whatever its state (track S2, 6 December 2026)
+NEVER = {"papers_past": "hard limit 17: Papers Past is searched, not mined; it is searched inside the history product "
+                        "alone (registers/papers_past, its own search) and its text never enters this store"}
 _FIELDS = set(Source.__dataclass_fields__) - {"extra", "kinds"}
 
 
@@ -36,4 +39,5 @@ def sources(directory: str = None) -> dict:
 
 
 def problems(directory: str = None) -> list:
-    return [f"{lane}: {p}" for lane, s in sources(directory).items() for p in s.problems()]
+    out = [f"{lane}: {p}" for lane, s in sources(directory).items() for p in s.problems()]
+    return out + [f"{lane}: never indexed ({why})" for lane, why in NEVER.items() if lane in sources(directory)]

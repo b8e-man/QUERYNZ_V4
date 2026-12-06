@@ -102,3 +102,18 @@ SELECT p.key, p.name, p.kind, p.role, p.role_text, p."of", p.day, p.sitting_on, 
 FROM hansard.people p
 JOIN hansard.days d ON d.key = p.day
 LEFT JOIN hansard.day_sections s ON s.key = p.section;
+
+-- The search store's text (track S2, 6 December 2026; contract docs/contracts/search.md): one row a sitting day the
+-- MCP holds, its whole text as the provider's pdftotext gave it, a view over the private twin (indexed in place, not
+-- copied; read by support.search by key). The day's text covers the old transcript's 137 days too, so the old
+-- sections are not indexed twice. `document` is the landed record's hash (its text changes only with a new record).
+-- The change time is the load's: the lane is rebuilt whole each night, and a day the provider lands late carries an
+-- old capture time, so only `loaded_at` never lets the cursor pass a day by (1,862 rows a night; the text is read
+-- again only where the document changed). Parliament's own record: no suppression order binds the lane, so every
+-- day is current (a Member may name a person under privilege; see docs/legal/positions/hansard.md).
+CREATE OR REPLACE VIEW pub.hansard_day_text AS
+SELECT d.key, d.document, d.profile AS kind, d.sitting_on, d.loaded_at, 'current'::text AS item_state,
+       NULL::text AS state_why, t.text, d.pdf_url
+FROM hansard.days d
+JOIN hansard_private.day_texts t USING (key)
+WHERE coalesce(t.text, '') <> '';
