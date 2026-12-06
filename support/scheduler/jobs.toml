@@ -426,6 +426,27 @@ pieces = true
 can_share = true
 concurrency = 4
 
+# Track S3 (Arthur, 6 December 2026: "do the embedding pass right now"). A job of its own, not qv4-embed retargeted:
+# qv4-embed reads a document-store file page by page and keeps its vectors as readings, one piece a file; this one
+# reads the search store's owed passages by key through each lane's adapter and writes search.vectors, which Arthur
+# ruled is the kept reading (no copy in the readings store). Pieces: owed doc_id ranges of 2,000 documents (about
+# 4,600 news passages). The HNSW index is dropped before the bulk load and built after, by hand through the
+# integrator: python -m support.search.embed --drop-index / --build-index.
+[jobs.qv4-search-embed]
+description = "The search store's vectors (track S3): each owed passage's text read by key through its lane's adapter, embedded by bge-m3 on the embedding profile, written to search.vectors as halfvec(1024); the document marked made. Pieces are owed doc_id ranges of 2,000 documents."
+needs = "model-profile"
+profile = "embedding"
+memory_gb = 1.0
+deadline_s = 3600
+query_timeout_s = 600
+class = "whenever"
+priority = 146
+command = ["python", "-m", "support.search.embed"]
+pieces_command = ["python", "-m", "support.search.embed", "--pieces"]
+pieces = true
+can_share = true
+concurrency = 8
+
 [jobs.qv4-questions]
 description = "Holds the review-and-questions profile on one card while a product is served (ruling 22's default: no card kept empty; part of the slots kept for live questions). Standing; enabled when a product is served."
 needs = "model-profile"

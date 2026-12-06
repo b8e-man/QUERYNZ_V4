@@ -65,8 +65,13 @@ of disk with the vectors and both indexes, spread over nights.
   `support/search/lanes/<lane>.toml`, set `state = "built"`, and prove it on the sample: `support.search.index.run`
   into a scratch schema, counts, a few `query.search` hits read back by key. Tell the integrator the view's row
   count and average text length (S6's size). Do not write to `search.*` on live.
-- **S3 (embedding; a reading task):** the draft profile `search-embedding` says what it reads; it runs only on
-  Arthur's word and inside the WAL budget. Read the owed passages by key through the lane's adapter, cut by rule p1
+- **S3 (embedding; a reading task): BUILT 6 December 2026** on Arthur's word ("do the embedding pass right now";
+  the profile `search-embedding` version 2, active; the vectors are the kept reading, no copy in the readings store).
+  `support/search/embed.py`, job `qv4-search-embed` (contract, "Vectors"). Expected: about 55 passages a second a card
+  (the old estate's bge-m3 burst on one R9700, 14 September 2026: 53 to 60 rows a second a pinned card), so 6.5 million
+  news passages about 33 hours on one card, 16 on two; change log about 16 GB for the vectors (2.5 GB a million) plus
+  about 1 GB for the documents' state, and the HNSW build about its own size again (12 to 15 GB). The brief as S0 wrote it:
+  it runs only on Arthur's word and inside the WAL budget. Read the owed passages by key through the lane's adapter, cut by rule p1
   and check the offsets match the stored ones, call `support.modelclient.embed()` on the `embedding` profile, check
   the served model from `/v1/models`, write `search.vectors` and set `vector_state = 'made'`; add a `models` row first.
 - **S4 (query, `products/board`):** call `support.search.query.search(conn, Query(...))`; embed the question on the

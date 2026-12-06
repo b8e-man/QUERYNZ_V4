@@ -65,3 +65,26 @@ The board reads the hit's text by key, for the hits on screen only, and shows a 
 passage around the first question word. Every address shape in the passage is replaced by `[address withheld]`
 before the window is cut (hard limit 15). A question shaped like an address is refused, so no product can use the
 search to find who lives at an address. A suppressed name cannot be shown: it was never handed in.
+
+## Vectors (`support/search/embed.py`, track S3; job `qv4-search-embed`)
+
+Arthur, 6 December 2026: "do the embedding pass right now", given after he was told what the document profile
+`search-embedding` reads (now version 2, active). Decided with it: **the vectors in `search.vectors`, keyed by the
+document's sha256, the model (`search.models`) and the passage rule, are the kept reading for ruling 50**; no second
+copy goes to the readings store (`qv4-embed`, which did that for document-store files, is left as it was).
+
+A piece is a range of `doc_id`s (`LO-HI`, 2,000 owed documents; `python -m support.search.embed --pieces` lists them
+from the partial index `documents_vectors_owed`). For each current document owing vectors in its range it reads the
+text by key through the lane's adapter (the declaration's `adapter` module where one is named, else the view), skips
+and counts a document whose lane no longer holds it current, whose sha256 or text hash moved, or that rule p1 cuts
+differently from the stored offsets (all left `owed`; the next index run refreshes or marks them), sends each
+passage's text in requests of 32 to the server the scheduler placed for profile `embedding` (`QV4_MODEL_URL`; the
+served model read from `/v1/models` before any vector is made, and on every request by the model client), checks
+1,024 dimensions and not all zeros, L2-normalises, writes one `ext.halfvec` row a passage (upsert on
+`(doc_id, n, model_id)`) and sets `vector_state = 'made'`, committing every 200 documents: all of a document's
+vectors or none, and a piece run again does only what is still owed. The `models` row (profile `embedding`, the
+served model, 1024, `cls`, `p1`, `search-embedding@<version>`) is written once, under an advisory lock. Each piece
+appends one line of counts and seconds to `<live>/search/embeds.jsonl`; never text.
+
+The HNSW index is dropped before a bulk load (`--drop-index`) and built once after (`--build-index`,
+`maintenance_work_mem` 8 GB and 7 parallel workers by default), both through the integrator.
