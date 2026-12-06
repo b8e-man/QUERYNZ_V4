@@ -168,7 +168,7 @@ nice = 10
 # querynz_v4 once a copy restored from the bucket to equality (19 October).
 
 [jobs.qv4-offsite-copy]
-description = "The off-site copy (track B, ruling 21): every table and file tree the delete rule keeps, registers first, then the documents, then the readings; changes nightly, the tables whole on Sunday, an object nearing the bucket's 45 days sent again; the press graph frozen (sent when it moves, or every 28 days). Replaces the step 1.8 dump of querynz_v4 once its restore from the bucket is proven. 21:00 NZDT, finished before the old estate's push (01:38) takes the link; a run cut off at its deadline resumes the next night."
+description = "The off-site copy (track B, ruling 21): every table and file tree the delete rule keeps, registers first, then the documents, then the readings; changes nightly, the tables whole on Sunday, an object nearing the bucket's 45 days sent again; the press graph frozen (sent when it moves, or every 28 days); last, the council-meetings store with no spool copy, its objects made from the store's own files and paced at 60 GB a night (Arthur, 6 December 2026). Replaces the step 1.8 dump of querynz_v4 once its restore from the bucket is proven. 21:00 NZDT, finished before the old estate's push (01:38) takes the link; a run cut off at its deadline resumes the next night."
 needs = "processor"
 memory_gb = 5.0   # peak 4,936 MB on 1 December 2026; 1.5 was declared
 deadline_s = 16200

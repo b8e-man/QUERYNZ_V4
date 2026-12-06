@@ -35,6 +35,7 @@ import fnmatch
 import os
 
 from support import db
+from support.docstore.landing import COUNCIL_ROOT
 
 SEND, LOCAL, OUT = "send", "local", "out"
 FULL_WEEKDAY = 6          # Sunday (Monday is 0): the checkpoint lands before the working week
@@ -112,6 +113,21 @@ TREES = {
                  "stored model readings, run records, check records, the freeze patches",
                  ("llama", "site")),
     "qv4-inbox": ("/home/user/querynzv4-work/inbox", SEND, "merge requests and notes a session or Arthur typed", ()),
+    # Arthur, 6 December 2026: "I still want the council documents backed up". The council-meetings store (1.3 to
+    # 2.2 TB once the backfill lands), whole on both boxes' second disks behind one link (landing.COUNCIL_ROOT)
+    "qv4-docs-councils": (COUNCIL_ROOT, SEND, "the council-meetings store: captured documents by hash", ()),
+}
+# What a tree may set beyond its fate; a tree not named here is spooled and unpaced.
+#   spool        False: no copy of its objects is kept in the spool. For a tree of files named by their sha256 and
+#                never changed (`<root>/<aa>/<sha256>`): its objects are made from the store's own files when first
+#                sent and again each time they are sent again (copy.seal_pack); the manifest names each object's files
+#                by sha and size, and an object made again is sent only if its plain bytes have the sha256 recorded.
+#                A spool copy of 2 TB would not fit beside the spool's 935 GB.
+#   night_bytes  the most sealed bytes of the tree one night carries, new objects and objects sent again together;
+#                what does not fit waits for the next night.
+#   pack_bytes   the plain bytes of one object (a file bigger than this is an object of its own).
+TREE_OPTIONS = {
+    "qv4-docs-councils": {"spool": False, "night_bytes": 60_000_000_000, "pack_bytes": 4_000_000_000},
 }
 # The old estate's trees, read only, no longer sent (11 November 2026, above); support.oldcopy copies them in and
 # support.oldcopy.consumed judges them.
