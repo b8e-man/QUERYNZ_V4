@@ -9,7 +9,9 @@ read back with the same `COPY ... TO STDOUT` holds the same rows: the same
 count and the same order-free sum of each row's hash (a multiset hash).
 Order cannot be compared: a table loaded by COPY does not read back in load
 order (PostgreSQL 18's bulk insert, measured 19 October). Every file of
-every tree gives its recorded sha256.
+every tree gives its recorded sha256; a spool-less tree's (the council
+store's) are its names, checked on a sample of its objects (PACK_SAMPLE_BYTES)
+unless `--whole`.
 
 The order of a restore: the schema before data (pg_restore
 --section=pre-data), every table's rows, the sequences (a value the copy
@@ -79,6 +81,10 @@ SERVER_LOCALE = {"encoding": "UTF8", "provider": "libc", "collate": "C.UTF-8", "
 JOBS = 8
 FETCH_STREAMS = 4
 CHECK_PAGES = 131_072        # 1 GB of 8 kB pages per read-back range
+# A spool-less tree (the council store, up to 2.2 TB) is rehearsed on a sample of its objects, about this many plain
+# bytes (the oldest, the newest, and objects spread between): the whole would not fit on /mnt/hdd2 beside the spool,
+# nor come down the link in the rehearsal's 12 hours. `--whole` restores every object.
+PACK_SAMPLE_BYTES = 20_000_000_000
 
 
 class Source:
@@ -161,8 +167,9 @@ class Source:
         return path
 
 
-def objects_needed(man: dict, databases=None, trees=None) -> list:
-    """Every object a restore of `man` reads, in the order it reads them."""
+def objects_needed(man: dict, databases=None, trees=None, sample_bytes=None) -> list:
+    """Every object a restore of `man` reads, in the order it reads them. A spool-less tree's objects are all of
+    them, or the rehearsal's sample of them (`sample_bytes`, copy.pack_sample)."""
     out = []
     for database in (sorted(man["databases"]) if databases is None else databases):
         dbm = man["databases"][database]
@@ -171,6 +178,9 @@ def objects_needed(man: dict, databases=None, trees=None) -> list:
             if piece.startswith(database + ":") and v["fate"] == "send":
                 out += [(seg["stamp"], seg["object"]) for seg in segments(v)]
     for tree in (sorted(man["trees"]) if trees is None else trees):
+        if "packs" in man["trees"][tree]:
+            out += [(p["stamp"], p["object"]) for p in C.pack_sample(man["trees"][tree], sample_bytes)]
+            continue
         name = C.object_name(f"tree:{tree}") + ".tar.zst.gpg"
         out += [(st, name) for st in sorted({f[3] for f in man["trees"][tree]["files"].values()})]
     return out
@@ -533,7 +543,67 @@ def set_sequences(root: str, database: str, recorded: dict) -> None:
 
 # ── one tree ────────────────────────────────────────────────────────────
 
-def restore_tree(tree: str, tm: dict, src: Source, passphrase: str, root: str, log=print) -> dict:
+def pack_path(src: Source, tm: dict, pack: dict, passphrase: str) -> str:
+    """A spool-less object, local: from the bucket as any object; from the local source, which keeps no copy of it,
+    made again from the store into the work folder (the same bytes the copy sends again, checked by their sha256)."""
+    if src.kind != "local":
+        return src.fetch(pack["stamp"], pack["object"])
+    path = os.path.join(src.work, "objects", pack["stamp"], pack["object"])
+    if not os.path.exists(path):
+        meta = C.seal_pack(path + ".part", tm["root"], pack["files"], passphrase)
+        if (meta["sha256"], meta["plain_bytes"]) != (pack["sha256"], pack["plain_bytes"]):
+            os.remove(path + ".part")
+            raise RuntimeError(f"object {pack['stamp']}/{pack['object']} made again differs from the one sent")
+        os.replace(path + ".part", path)
+    return path
+
+
+def restore_packs(tree: str, tm: dict, src: Source, passphrase: str, root: str, log=print,
+                  sample_bytes=None) -> dict:
+    """A spool-less tree: each object of the sample (or every object) opened, every file it holds written under
+    `<root>/trees/<tree>/<aa>/<sha256>` and checked: its bytes hash to its name and have the recorded size; a file the
+    manifest names in the object and the object lacks is bad."""
+    t = time.monotonic()
+    dest = os.path.join(root, "trees", tree)
+    chosen = C.pack_sample(tm, sample_bytes)
+    want, got, bad = {}, {}, []
+    for pack in chosen:
+        rels = {f"{sha[:2]}/{sha}": size for sha, size in pack["files"]}
+        want.update(rels)
+        gpg, zstd = C.opened(pack_path(src, tm, pack, passphrase), passphrase)
+        with tarfile.open(fileobj=zstd.stdout, mode="r|") as tar:
+            for m in tar:
+                if m.name not in rels or not m.isfile():
+                    continue
+                out = os.path.join(dest, m.name)
+                if not os.path.realpath(out).startswith(os.path.realpath(dest) + os.sep):
+                    bad.append(m.name)
+                    continue
+                os.makedirs(os.path.dirname(out), exist_ok=True)
+                h, n = hashlib.sha256(), 0
+                with tar.extractfile(m) as f, open(out, "wb") as o:
+                    for chunk in iter(lambda: f.read(C.CHUNK), b""):
+                        h.update(chunk)
+                        n += len(chunk)
+                        o.write(chunk)
+                got[m.name] = (h.hexdigest(), n)
+        zstd.wait()
+        gpg.wait()
+    for rel, size in want.items():
+        if got.get(rel) != (os.path.basename(rel), size):
+            bad.append(rel)
+    total = len(tm.get("packs") or {})
+    rec = {"files": len(want), "equal": len(want) - len(set(bad) & set(want)), "bad": len(set(bad)),
+           "objects": len(chosen), "objects_held": total, "sampled": len(chosen) < total,
+           "bytes": sum(p["plain_bytes"] for p in chosen), "seconds": round(time.monotonic() - t, 1)}
+    log(f"  tree {tree}: {rec['objects']:,} of {total:,} objects, {rec['files']:,} files, {rec['equal']:,} equal, "
+        f"{rec['seconds']} s")
+    return rec
+
+
+def restore_tree(tree: str, tm: dict, src: Source, passphrase: str, root: str, log=print, sample_bytes=None) -> dict:
+    if "packs" in tm:
+        return restore_packs(tree, tm, src, passphrase, root, log, sample_bytes)
     t = time.monotonic()
     dest = os.path.join(root, "trees", tree)
     want = tm["files"]
@@ -574,8 +644,9 @@ def restore_tree(tree: str, tm: dict, src: Source, passphrase: str, root: str, l
 
 def rehearse(source: str = "bucket", databases=None, trees=None, keep: bool = False, root: str = None,
              jobs: int = JOBS, stamp: str = None, spool: str = None, log=print, live=live_locale,
-             run=subprocess.run) -> dict:
+             run=subprocess.run, whole: bool = False) -> dict:
     root = root or ROOT
+    sample = None if whole else PACK_SAMPLE_BYTES
     started = time.monotonic()
     work = os.path.join(root, "work")
     os.makedirs(work, exist_ok=True)
@@ -583,7 +654,7 @@ def rehearse(source: str = "bucket", databases=None, trees=None, keep: bool = Fa
     passphrase = read_env(ENV_FILE)["OFFSITE_PASSPHRASE"]
     stamp = stamp or src.newest_stamp()
     man = read_manifest(src, stamp, passphrase)
-    src.prefetch(objects_needed(man, databases, trees))
+    src.prefetch(objects_needed(man, databases, trees, sample))
     log(f"restore rehearsal from the {source}: copy {stamp} ({man['kind']})")
     rec = {"stamp": stamp, "kind": man["kind"], "source": source,
            "started": dt.datetime.now().astimezone().isoformat(timespec="seconds"), "databases": {}, "trees": {}}
@@ -601,7 +672,7 @@ def rehearse(source: str = "bucket", databases=None, trees=None, keep: bool = Fa
             log(f"  {database}: {loc['collate']} ({loc['provider']}), from the {loc['from']}")
             rec["databases"][database] = restore_database(database, man, src, passphrase, root, jobs, loc, log)
         for tree in (list(man["trees"]) if trees is None else trees):
-            rec["trees"][tree] = restore_tree(tree, man["trees"][tree], src, passphrase, root, log)
+            rec["trees"][tree] = restore_tree(tree, man["trees"][tree], src, passphrase, root, log, sample)
     except Exception as exc:
         failed = True
         rec["why"] = f"{type(exc).__name__}: {exc}"[:500]
@@ -633,8 +704,9 @@ def main(argv=None) -> int:
     ap.add_argument("--jobs", type=int, default=JOBS)
     ap.add_argument("--spool", help="the local copy to restore from (default the copy's own)")
     ap.add_argument("--keep", action="store_true")
+    ap.add_argument("--whole", action="store_true", help="every object of a spool-less tree, not a sample")
     a = ap.parse_args(argv)
-    rec = rehearse(a.source, a.databases, a.trees, a.keep, jobs=a.jobs, stamp=a.stamp, spool=a.spool)
+    rec = rehearse(a.source, a.databases, a.trees, a.keep, jobs=a.jobs, stamp=a.stamp, spool=a.spool, whole=a.whole)
     return 0 if rec["equal"] else 1
 
 

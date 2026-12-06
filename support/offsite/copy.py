@@ -27,6 +27,14 @@ also kept on /mnt/hdd2, so the newest manifest restores from either.
     python -m support.offsite copy --local    seal and keep, send nothing
     python -m support.offsite plan            what tonight would copy, and sizes
 
+A tree with no spool copy (pieces.TREE_OPTIONS, `spool: False`; the council
+store, Arthur 6 December 2026) is the exception to "every object is also
+kept": its files are named by their sha256 and never change, so each object
+is a deterministic tar of named files made from the store when first sent
+and made again when sent again, sent only if its plain bytes hash as first
+recorded (copy_nospool_tree, resend_packs). It comes after every other
+piece and is paced by its night's budget.
+
 A run killed part-way resumes: a run younger than RESUME_HOURS that wrote
 no manifest is carried on, and its sent pieces are not sent again."""
 import datetime as dt
@@ -34,6 +42,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -51,6 +60,12 @@ RESUME_HOURS = 20
 STATEMENT_S = 7200
 TREE_BUDGET_S = 7200      # a night's reading of one tree's changed files; the files left over are the next night's
 REFRESH_STOP_S = 13500    # no object's re-sending begins after this long in the run, 45 minutes before the job's deadline
+# A tree with no spool copy (pieces.TREE_OPTIONS, spool False: the council store). Its new objects come after every
+# other piece and are not begun after NOSPOOL_STOP_S in the run, so the manifest and the spooled objects' re-sending
+# keep their time; an object of it last sent URGENT_DAYS ago is sent again first, before that night's new files, so new
+# files never starve the copy the bucket already holds (the bucket removes an object 45 days after its last sending).
+NOSPOOL_STOP_S = REFRESH_STOP_S - 4500     # 2.5 h with the deadline of 4.5 h; moves with REFRESH_STOP_S
+URGENT_DAYS = 35
 WARN_DAYS = 40            # an object the newest copy needs, last sent longer ago than this: the record is not ok
 CHUNK = 1 << 20
 SCHEMA_RETRY_S = 60.0     # a failed schema dump is tried once more after this pause
@@ -194,6 +209,8 @@ class Run:
         self.man = self._resume() or self._fresh(full)
         self.warnings = self.man.setdefault("warnings", [])
         self.refreshed = {}
+        self.tree_options = P.TREE_OPTIONS
+        self.night_used = {}      # a spool-less tree -> sealed bytes it carried tonight, new and sent again
 
     # ── the manifest ────────────────────────────────────────────────────
     def _fresh(self, full):
@@ -464,17 +481,174 @@ class Run:
         self.log(f"  tree {tree}: {len(files):,} files, {sent:,} copied tonight, {left:,} left for the next night")
         self.save_progress()
 
+    # ── a tree with no spool copy (the council store) ───────────────────
+    def nospool_tmp(self, stamp: str, name: str) -> str:
+        """Where one object of a spool-less tree is sealed on its way out; removed once sent."""
+        return os.path.join(self.spool, "nospool-tmp", f"{stamp}--{name}")
+
+    def copy_nospool_tree(self, tree: str, root: str, opts: dict, started: float) -> None:
+        """A tree of files named by their sha256 and never changed, with no spool copy. First the objects the bucket
+        is closest to letting go (last sent URGENT_DAYS ago), then the files no object holds yet, in the disk's order,
+        sealed into objects of about `pack_bytes` and sent, each object's files named in the manifest by sha and size.
+        Paced: at most `night_bytes` sealed bytes a night (with what refresh() sends again after the manifest), and no
+        new object begun after NOSPOOL_STOP_S; the files left over are the next night's."""
+        entry = self.man["trees"].get(tree) or {}
+        if entry.get("stamp") == self.stamp and entry.get("done"):
+            self.night_used[tree] = entry.get("night_bytes", 0)
+            return
+        prev = (self.prev or {}).get("trees", {}).get(tree) or {}
+        if self.local_only:
+            self.log(f"  tree {tree}: no spool copy, so nothing for a local-only run")
+            return
+        resumed = entry.get("stamp") == self.stamp
+        packs = dict((entry if resumed else prev).get("packs") or {})
+        self.night_used[tree] = entry.get("night_bytes", 0) if resumed else 0
+        shutil.rmtree(os.path.join(self.spool, "nospool-tmp"), ignore_errors=True)
+        rec = {"root": root, "spool": False, "stamp": self.stamp, "packs": packs, "left": 0, "left_bytes": 0,
+               "sent_files": entry.get("sent_files", 0) if resumed else 0,
+               "objects": list(entry.get("objects", [])) if resumed else [],
+               "bytes": entry.get("bytes", 0) if resumed else 0, "done": False}
+        self.man["trees"][tree] = rec
+        if not os.path.isdir(root):
+            self.warnings.append(f"{tree}: its root is not on this box (the link or the disk); its earlier objects kept")
+            rec.update(done=True, absent=True, night_bytes=self.night_used[tree])
+            self.save_progress()
+            return
+        budget = opts.get("night_bytes") or float("inf")
+        self.resend_packs({k: (tree, root, p) for k, p in packs.items()}, started, NOSPOOL_STOP_S,
+                          min_days=URGENT_DAYS)
+        held = {f[0] for p in packs.values() for f in p["files"]}
+        new = []
+        for ino, sha in scan_store(root, held):
+            try:
+                new.append((sha, os.stat(store_path(root, sha)).st_size))
+            except OSError:
+                continue
+        bad, k = set(), sum(1 for p in packs.values() if p["stamp"] == self.stamp)
+        pack_bytes = opts.get("pack_bytes") or 4_000_000_000
+        i = 0
+        while i < len(new):
+            room = budget - self.night_used[tree]
+            if time.monotonic() - started > NOSPOOL_STOP_S or (self.night_used[tree] and new[i][1] > room):
+                break
+            cap = min(pack_bytes, room) if self.night_used[tree] else pack_bytes
+            group, size = [], 0
+            while i < len(new) and (not group or size + new[i][1] <= cap):
+                if new[i][0] not in bad:
+                    group.append(list(new[i]))
+                    size += new[i][1]
+                i += 1
+            if not group:
+                continue
+            name = object_name(f"tree:{tree}") + f".p{k:04d}.tar.zst.gpg"
+            tmp = self.nospool_tmp(self.stamp, name)
+            while group:
+                try:
+                    meta = seal_pack(tmp, root, group, self.env["OFFSITE_PASSPHRASE"])
+                    break
+                except BadMember as exc:
+                    bad.add(exc.sha)
+                    self.warnings.append(f"{tree}/{exc.sha}: {exc.why}; not copied")
+                    group = [f for f in group if f[0] != exc.sha]
+            if not group:
+                continue
+            try:
+                self.put(self.stamp, name, tmp)
+            finally:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+            packs[f"{self.stamp}/{name}"] = {"stamp": self.stamp, "object": name, "files": group, **meta}
+            k += 1
+            self.night_used[tree] += meta["bytes"]
+            rec["sent_files"] += len(group)
+            rec["objects"].append(name)
+            rec["bytes"] += meta["bytes"]
+            rec["night_bytes"] = self.night_used[tree]
+            self.save_progress()
+        rest = [f for f in new[i:] if f[0] not in bad]
+        rec.update(left=len(rest), left_bytes=sum(f[1] for f in rest), done=True, night_bytes=self.night_used[tree],
+                   files=sum(len(p["files"]) for p in packs.values()),
+                   held_bytes=sum(p["bytes"] for p in packs.values()))
+        self.log(f"  tree {tree}: {rec['files']:,} files in {len(packs):,} objects, {rec['sent_files']:,} copied "
+                 f"tonight ({rec['bytes'] / 1e9:,.2f} GB), {rec['left']:,} ({rec['left_bytes'] / 1e9:,.1f} GB) left "
+                 "for the next night")
+        self.save_progress()
+
+    def nospool_packs(self) -> dict:
+        """(stamp, object) -> (tree, root, pack) for every object of a spool-less tree the copy names."""
+        out = {}
+        for tree, tm in self.man["trees"].items():
+            for p in (tm.get("packs") or {}).values():
+                out[(p["stamp"], p["object"])] = (tree, tm["root"], p)
+        return out
+
+    def resend_packs(self, packs: dict, started: float, stop_s: float, min_days: float) -> dict:
+        """Make again from the store, and send again under its own name, each object of `packs` ({key: (tree, root,
+        pack)}) last sent `min_days` ago or more, the oldest first, while its tree's night has room and the run is
+        younger than `stop_s`. An object is sent only if the bytes made again are the bytes first sent (their sha256
+        and length): a file missing or changed in the store is a warning, and that object is left as it is."""
+        path = os.path.join(self.spool, "sent_again.json")
+        again = load_json(path) or {}
+        rows = []
+        for tree, root, p in packs.values():
+            key = f"{p['stamp']}/{p['object']}"
+            last = dt.datetime.fromisoformat(again[key]) if key in again else stamp_time(p["stamp"])
+            rows.append((last, key, tree, root, p))
+        rows.sort(key=lambda r: (r[0], r[1]))
+        out = {"objects": 0, "bytes": 0, "held_back": 0, "failed": 0}
+        full = set()
+        for last, key, tree, root, p in rows:
+            if self.now - last < dt.timedelta(days=min_days) or time.monotonic() - started > stop_s:
+                break
+            budget = (self.tree_options.get(tree) or {}).get("night_bytes") or float("inf")
+            used = self.night_used.get(tree, 0)
+            if tree in full or (used and used + p["bytes"] > budget):
+                full.add(tree)
+                out["held_back"] += 1
+                continue
+            tmp = self.nospool_tmp(p["stamp"], p["object"])
+            try:
+                try:
+                    meta = seal_pack(tmp, root, p["files"], self.env["OFFSITE_PASSPHRASE"])
+                except BadMember as exc:
+                    meta = None
+                    self.warnings.append(f"{tree}/{exc.sha}: {exc.why}; object {key} not sent again")
+                if meta is not None and (meta["sha256"], meta["plain_bytes"]) != (p["sha256"], p["plain_bytes"]):
+                    self.warnings.append(f"{tree}: object {key} made again differs from the one sent; not sent again")
+                    meta = None
+                if meta is None:
+                    out["failed"] += 1
+                    continue
+                self.put(p["stamp"], p["object"], tmp)
+            finally:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+            again[key] = self.now.isoformat(timespec="seconds")
+            write_json(path, again)
+            self.night_used[tree] = used + meta["bytes"]
+            out["objects"] += 1
+            out["bytes"] += meta["bytes"]
+        if out["objects"] or out["failed"]:
+            self.log(f"  made again and sent again: {out['objects']} objects, {out['bytes'] / 1e9:.2f} GB, "
+                     f"{out['failed']} failed, {out['held_back']} held back for the night's budget")
+        return out
+
     # ── what the bucket would let go ────────────────────────────────────
     def refresh(self, started: float, databases=None, trees=None) -> dict:
         """Send again, under its own name, each object the newest copy needs whose last sending is P.REFRESH_DAYS old,
-        the oldest first: the bucket counts its 45 days from a sending. The bytes are the sealed object kept in the
-        spool, so nothing is read or sealed again and a restore finds it where the manifest says. After the manifest,
-        so a copy is complete whatever this reaches. `sent_again.json` in the spool holds when each was last sent."""
+        the oldest first: the bucket counts its 45 days from a sending. For a spooled object the bytes are the sealed
+        object kept in the spool, so nothing is read or sealed again and a restore finds it where the manifest says.
+        Then a spool-less tree's objects, made again from the store (resend_packs) within its night's budget. After
+        the manifest, so a copy is complete whatever this reaches. `sent_again.json` in the spool holds when each was
+        last sent."""
         from support.offsite.restore import objects_needed
         path = os.path.join(self.spool, "sent_again.json")
         again = load_json(path) or {}
+        packs = self.nospool_packs()
         rows, missing = [], 0
         for stamp, name in set(objects_needed(self.man)):
+            if (stamp, name) in packs:
+                continue
             last = dt.datetime.fromisoformat(again[f"{stamp}/{name}"]) if f"{stamp}/{name}" in again else stamp_time(stamp)
             rows.append((last, stamp, name))
         rows.sort()
@@ -492,12 +666,22 @@ class Run:
             write_json(path, again)
             out["objects"] += 1
             out["bytes"] += os.path.getsize(local)
+        made = self.resend_packs({k: v for k, v in packs.items()}, started, REFRESH_STOP_S, min_days=P.REFRESH_DAYS)
+        out["objects"] += made["objects"]
+        out["bytes"] += made["bytes"]
+        out.update(made_again=made["objects"], made_again_bytes=made["bytes"], held_back=made["held_back"],
+                   failed=made["failed"])
+        again = load_json(path) or {}
+        for (stamp, name) in packs:
+            key = f"{stamp}/{name}"
+            rows.append((dt.datetime.fromisoformat(again[key]) if key in again else stamp_time(stamp), stamp, name))
         needed = {f"{s}/{o}" for _, s, o in rows}
         write_json(path, {k: v for k, v in again.items() if k in needed})
         out.update(missing=missing, due=sum(self.now - r[0] >= dt.timedelta(days=P.REFRESH_DAYS) for r in rows),
                    oldest_days=max(((self.now - r[0]).days for r in rows), default=0))
-        self.log(f"  sent again: {out['objects']} objects, {out['bytes'] / 1e9:.2f} GB; {out['due']} still due, "
-                 f"{missing} not in the spool; the oldest the copy needs was sent {out['oldest_days']} days ago")
+        self.log(f"  sent again: {out['objects']} objects, {out['bytes'] / 1e9:.2f} GB ({made['objects']} made again "
+                 f"from the store); {out['due']} still due, {missing} not in the spool; the oldest the copy needs was "
+                 f"sent {out['oldest_days']} days ago")
         return out
 
     def put(self, stamp: str, name: str, local: str) -> None:
@@ -506,9 +690,11 @@ class Run:
         upload(self.client, self.env["OFFSITE_BUCKET"], f"{PREFIX}/{stamp}/{name}", local)
 
     # ── the whole run ───────────────────────────────────────────────────
-    def run(self, databases=None, trees=None) -> dict:
+    def run(self, databases=None, trees=None, tree_options=None) -> dict:
         """One run at a time per spool: the scheduler's run and a hand run
         would otherwise both write `current.json` and the manifest."""
+        if tree_options is not None:
+            self.tree_options = tree_options
         import fcntl
         os.makedirs(self.spool, exist_ok=True)
         with open(os.path.join(self.spool, "lock"), "w") as lock:
@@ -523,9 +709,14 @@ class Run:
         self.log(f"offsite copy {self.stamp}: {self.man['kind']}{' (local only)' if self.local_only else ''}")
         for database, conf in (P.DATABASES if databases is None else databases).items():
             self.copy_database(database, conf)
-        for tree, (root, fate, _why, exclude) in (P.TREES if trees is None else trees).items():
-            if fate == P.SEND:
+        trees = P.TREES if trees is None else trees
+        nospool = [t for t, (_r, fate, _w, _e) in trees.items()
+                   if fate == P.SEND and (self.tree_options.get(t) or {}).get("spool", True) is False]
+        for tree, (root, fate, _why, exclude) in trees.items():
+            if fate == P.SEND and tree not in nospool:
                 self.copy_tree(tree, root, exclude)
+        for tree in nospool:            # after every other piece: the council store is paced, and waits its turn
+            self.copy_nospool_tree(tree, trees[tree][0], self.tree_options[tree], started)
         self.man["finished"] = dt.datetime.now().astimezone().isoformat(timespec="seconds")
         self.man["sent"] = not self.local_only
         name = "manifest.json.gpg"
@@ -534,7 +725,8 @@ class Run:
         out.close()
         self.send(name)         # last: a stamp with a manifest is a complete copy
         write_json(os.path.join(self.spool, "manifest.json"), self.man)
-        os.remove(os.path.join(self.spool, "current.json"))
+        if os.path.exists(os.path.join(self.spool, "current.json")):     # a run with nothing to copy saved none
+            os.remove(os.path.join(self.spool, "current.json"))
         if not self.local_only:
             self.refreshed = self.refresh(started)
         return self.man
@@ -627,6 +819,104 @@ def add_file(tar, root: str, rel: str):
         return None
 
 
+SHA_NAME = re.compile(r"[0-9a-f]{64}")
+
+
+def store_path(root: str, sha: str) -> str:
+    """A document's place under a store root: `<root>/<aa>/<sha256>` (docstore.landing.path_for)."""
+    return os.path.join(root, sha[:2], sha)
+
+
+def scan_store(root: str, held=()) -> list:
+    """[(inode, sha256)] of the documents under a store root that `held` does not name, in the disk's order. Names
+    only (a directory read, no stat): a file is its sha and never changes, so one already held needs no look. Only
+    `<aa>/<sha256>` counts: a landing's `*.tmp<pid>`, rsync's `.name.XXXX` and the sync's dot files are left out."""
+    out = []
+    with os.scandir(root) as top:
+        for d in top:
+            if len(d.name) != 2 or not d.is_dir(follow_symlinks=False):
+                continue
+            with os.scandir(d.path) as inner:
+                for e in inner:
+                    n = e.name
+                    if n.startswith(d.name) and n not in held and SHA_NAME.fullmatch(n) and e.is_file(follow_symlinks=False):
+                        out.append((e.inode(), n))
+    out.sort()
+    return out
+
+
+class BadMember(Exception):
+    """A store file that cannot go into an object: missing, unreadable, or not the bytes its name says."""
+
+    def __init__(self, sha: str, why: str):
+        super().__init__(f"{sha}: {why}")
+        self.sha, self.why = sha, why
+
+
+def write_pack(fileobj, root: str, files) -> None:
+    """The plain bytes of one spool-less object: a tar of `files` ([sha256, size], in that order) read from the store,
+    every header fixed (GNU format, mtime 0, mode 0644, no owner), so the same files always make the same bytes. Each
+    file is checked against its name and its recorded size as it is read; a mismatch raises BadMember."""
+    with tarfile.open(fileobj=fileobj, mode="w|", format=tarfile.GNU_FORMAT) as tar:
+        for sha, size in files:
+            try:
+                f = open(store_path(root, sha), "rb")
+            except OSError as exc:
+                raise BadMember(sha, f"not readable in the store ({type(exc).__name__})") from None
+            with f:
+                if os.fstat(f.fileno()).st_size != size:
+                    raise BadMember(sha, f"its size is not the {size} bytes recorded")
+                info = tarfile.TarInfo(f"{sha[:2]}/{sha}")
+                info.size, info.mtime, info.mode = size, 0, 0o644
+                hf = _Hashing(f)
+                try:
+                    tar.addfile(info, hf)
+                except OSError as exc:
+                    raise BadMember(sha, f"read failed ({type(exc).__name__})") from None
+                if hf.h.hexdigest() != sha:
+                    raise BadMember(sha, "its bytes do not hash to its name")
+
+
+def seal_pack(dst: str, root: str, files, passphrase: str) -> dict:
+    """One spool-less object sealed to `dst`: {sha256 (of the plain tar), plain_bytes, bytes}. On BadMember the
+    partial object is removed and the error raised."""
+    out = Sealed(dst, passphrase)
+    try:
+        write_pack(out, root, files)
+    except BaseException:
+        try:
+            out.close()
+        except Exception:  # noqa: BLE001 — the first error is the one that matters
+            pass
+        if os.path.exists(dst):
+            os.remove(dst)
+        raise
+    meta = out.close()
+    return {"sha256": meta["sha256"], "plain_bytes": meta["plain_bytes"], "bytes": meta["bytes"]}
+
+
+def pack_sample(tm: dict, sample_bytes=None) -> list:
+    """A spool-less tree's objects a rehearsal restores, in name order: every one when `sample_bytes` is None; else the
+    oldest and the newest, then objects spread evenly between, until about `sample_bytes` plain bytes. Chosen the
+    same way every time, so the fetch and the restore agree."""
+    packs = [tm["packs"][k] for k in sorted(tm.get("packs") or {})]
+    if sample_bytes is None or not packs:
+        return packs
+    chosen, total = [], 0
+    order = [0, len(packs) - 1]
+    step = len(packs)
+    while step > 1:
+        step = max(1, step // 2)
+        order += list(range(step, len(packs), step))
+    for n in order:
+        if total >= sample_bytes:
+            break
+        if n not in chosen:
+            chosen.append(n)
+            total += packs[n]["plain_bytes"]
+    return [packs[n] for n in sorted(chosen)]
+
+
 def plan(prev_path: str = None, log=print) -> int:
     """What tonight would copy: per database the tables that moved since the
     newest manifest, with on-disk sizes. Reads counters only."""
@@ -687,15 +977,20 @@ def run_job(argv) -> int:
 def summary(man: dict) -> dict:
     """The record a board check reads: no paths of files, no values."""
     tonight = [p for p in man["pieces"].values() if p.get("stamp") == man["stamp"]]
-    trees = [t for t in man["trees"].values() if t.get("object")]
+    trees = [t for t in man["trees"].values() if t.get("object") or t.get("objects")]
     sealed = sum(p.get("bytes", 0) for p in tonight) + sum(t.get("bytes", 0) for t in trees)
+    nospool = {name: {"files": t.get("files", 0), "objects": len(t.get("packs") or {}),
+                      "held_bytes": t.get("held_bytes", 0), "sent_files": t.get("sent_files", 0),
+                      "sent_bytes": t.get("bytes", 0), "left": t.get("left", 0), "left_bytes": t.get("left_bytes", 0),
+                      "absent": bool(t.get("absent"))}
+               for name, t in man["trees"].items() if t.get("spool") is False}
     frozen = {d: v["stamp"] for d, v in man["databases"].items() if v.get("frozen")}
     frozen_moved = sorted(p for p, v in man["pieces"].items()
                           if v.get("stamp") == man["stamp"] and v.get("why") == "changed"
                           and man["databases"].get(p.split(":")[0], {}).get("frozen"))
     return {"stamp": man["stamp"], "kind": man["kind"], "sent": man.get("sent"), "copied": len(tonight) + len(trees),
             "sealed_bytes": sealed, "pieces": len(man["pieces"]), "frozen_moved": frozen_moved,
-            "frozen_checked": frozen, "warnings": man.get("warnings", [])}
+            "frozen_checked": frozen, "warnings": man.get("warnings", []), "nospool": nospool}
 
 
 if __name__ == "__main__":
