@@ -48,3 +48,5 @@ Our code, not a new tool (Kopia does this, but the manifests and the restore dri
 Arthur's part, in the AWS console (steps written for him first): the lifecycle rule, s3:PutObjectRetention for the upload
 key, the delete key, and the storage class and lock mode of `qv4/`. Owner: support/offsite. Closes on: a week of nights
 with no object re-uploaded, the council set held whole off-site, and the restore rehearsal equal.
+
+6 December 2026, 21:11: Arthur unticked "Expire current versions of objects" on the bucket rule "permanently delete noncurrent versions after 45 days" (whole bucket; screenshot read). Current objects are now kept until deleted; noncurrent versions still go to Deep Archive at 7 days (archive-old-versions) and are deleted at 45. The 45-day premise was true until this change. Owed: send-once mode released and switched on; the old estate's push/ objects no longer expire (his call: a push/-only expiry rule or prune).
