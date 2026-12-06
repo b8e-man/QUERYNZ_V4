@@ -9,6 +9,7 @@ equality (19 October).
     copy.py      the nightly copy           python -m support.offsite copy [--full] [--local]
                                             python -m support.offsite plan
     restore.py   the rehearsal              python -m support.offsite restore [--source local]
+    prune.py     the cleanup, its own key   python -m support.offsite.prune [--delete]
 
 This file holds what both use: the old estate's off-site credentials, read
 from their file at the moment of use and never printed (hard limit 1), and
@@ -41,6 +42,11 @@ def s3_client(env: dict):
     import boto3
     return boto3.client("s3", region_name=env.get("OFFSITE_REGION", "ap-southeast-2"),
                         aws_access_key_id=env["OFFSITE_KEY_ID"], aws_secret_access_key=env["OFFSITE_SECRET"])
+
+
+def error_code(exc) -> str:
+    """The bucket's error code of a failed call ('' for an error that is not the bucket's)."""
+    return str((getattr(exc, "response", None) or {}).get("Error", {}).get("Code", ""))
 
 
 def upload(client, bucket: str, key: str, path: str, attempts: int = UPLOAD_ATTEMPTS, sleep=time.sleep) -> None:
