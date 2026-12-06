@@ -27,7 +27,7 @@ PRIVATE = "gazette_private"
 TABLES = ("notices", "celebrants", "prohibitions", "liquidations", "liquidators", "company_notices", "practitioners",
           "bankruptcies", "appointments", "possessions", "board_interventions", "files", "set_aside")
 PRIVATE_TABLES = ("celebrant_addresses", "prohibition_addresses", "bankruptcy_addresses", "possession_details", "uncut",
-                  "suppressed_notices", "kept_text")
+                  "suppressed_notices", "kept_text", "notice_texts")
 COLUMNS = {
     "notices": ("key", "notice", "year", "section", "number", "family", "format", "status", "records", "supersedes", "title",
                 "published_on", "url", "old_type", "article", "source_note", "document", "page", "place",
@@ -144,6 +144,7 @@ def build(conn, schema: str, export: tuple, aside: list, only=None, shared: bool
     _copy(conn, table(private_of(schema), "uncut", shared), ("key", "col", "value"), res.uncut)
     _copy(conn, table(private_of(schema), "kept_text", shared), KEPT_COLUMNS,
           [tuple(r[c] for c in KEPT_COLUMNS) for r in res.kept])
+    _copy(conn, table(private_of(schema), "notice_texts", shared), ("key", "text", "names_address"), res.texts)
     _copy(conn, table(private_of(schema), "suppressed_notices", shared), SUPPRESSED_COLUMNS,
           [tuple(r[c] for c in SUPPRESSED_COLUMNS) for r in res.suppressed])
     conn.execute(f"INSERT INTO {table(schema, 'files', shared)} VALUES (%s, %s, 'notices', 'read')", export)

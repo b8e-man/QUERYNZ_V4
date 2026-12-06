@@ -78,3 +78,30 @@ SELECT key, notice, published_on, action, asset, statute, mortgagee, mortgagee_k
        entered_on, entered_basis, dated_on, corrigendum, property_held, document, page, place, read_from, reader, profile,
        profile_version, loaded_at
 FROM gazette.possessions;
+
+-- The search store's text (track S2, 6 December 2026; contract docs/contracts/search.md): one row a notice, its
+-- published title and its text whole as the line read printed it (ruling 102: a view may carry a text whole with a
+-- flag beside it; `text_names_address` is true where cut.find finds a property in it, and the search's snippet
+-- withholds every address shape), in place over gazette_private.notice_texts, read by support.search by key. A
+-- notice the lane withholds a name from cannot be withheld name by name in its text, so it is `held` and nothing of
+-- it is indexed: a notice the Gazette suppresses (its robots file disallows the number), a bankruptcy notice naming
+-- a person an annulment later withheld and the annulment itself (bankruptcies.withheld_by), and a prohibition
+-- revoked because it named the wrong person and the revoking notice (prohibitions.superseded_in_error). The change
+-- time is the load's: the lane is rebuilt whole each night.
+CREATE OR REPLACE VIEW pub.gazette_notice_text AS
+SELECT n.key, n.document, n.profile AS kind, n.published_on, n.loaded_at,
+       CASE WHEN h.why IS NULL THEN 'current' ELSE 'held' END AS item_state, h.why AS state_why,
+       CASE WHEN h.why IS NULL THEN concat_ws(E'\n\n', nullif(n.title, ''), t.text) END AS text,
+       coalesce(t.names_address, false) AS text_names_address, n.url
+FROM gazette.notices n
+LEFT JOIN gazette_private.notice_texts t ON t.key = n.key
+CROSS JOIN LATERAL (
+    SELECT CASE
+        WHEN n.status = 'suppressed' THEN 'the Gazette suppresses the notice (its robots file disallows the number)'
+        WHEN n.notice IN (SELECT b.notice FROM gazette.bankruptcies b WHERE b.withheld_by IS NOT NULL
+                          UNION SELECT b.withheld_by FROM gazette.bankruptcies b WHERE b.withheld_by IS NOT NULL)
+            THEN 'names a person an annulment withheld: the text cannot be withheld name by name'
+        WHEN n.notice IN (SELECT p.notice FROM gazette.prohibitions p WHERE p.superseded_in_error
+                          UNION SELECT p.superseded_by FROM gazette.prohibitions p WHERE p.superseded_in_error)
+            THEN 'names the wrong person (revoked in error): the text cannot be withheld name by name'
+    END AS why) h;
