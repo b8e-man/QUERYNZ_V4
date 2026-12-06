@@ -597,7 +597,7 @@ def domain_page(d: Domain, conn, f: dict, today: dt.date = None, open_ref: str =
     return front.mast(f"Panoptic · {d.label}", *line) + bar(d, conn, f, today, (since, until)) + TOOLS + body + limits
 
 
-TOP = 6        # a domain's lines on the index
+TOP = 5        # a domain's lines on the index: its newest five, whatever the window (Arthur, 7 December 2026)
 
 
 def index_page(ds: list, conn, f: dict, today: dt.date = None) -> str:
@@ -608,27 +608,30 @@ def index_page(ds: list, conn, f: dict, today: dt.date = None) -> str:
     dated = bool(f.get("since") or f.get("until"))
     blocks = []
     for d in ds:
-        thin = ""
+        thin, n_window = "", None
         if d.default_window is not None and not dated:
             got, error, s0, u0, _ = edition(d, conn, f, today)
             thin = f"Released to {u0:%-d %B %Y}" if not error and got else ""
         else:
             got, error = fetch(d, conn, f, today)
-            if not error and not got and not dated:
+            n_window = len(got)
+            if not error and len(got) < TOP and not dated:        # fewer than five in the window: the newest five
                 wide, e2 = fetch(d, conn, {**f, "since": (until - dt.timedelta(days=LOOKBACK)).isoformat(),
                                            "until": until.isoformat()}, today)
-                if not e2 and wide:
+                if not e2 and wide and len(wide) > len(got):
+                    if not got:
+                        thin = f"Nothing from {since:%-d %b} to {until:%-d %b}. The newest is from {max(x.on for x in wide):%-d %B}."
                     got = wide
-                    thin = f"Nothing from {since:%-d %b} to {until:%-d %b}. The newest is from {max(x.on for x in wide):%-d %B}."
-        blocks.append(block(d, got, error, thin, f))
+        blocks.append(block(d, got, error, thin, f, n_window))
     return (front.mast("Panoptic", f"{since:%-d %b} to {until:%-d %b %Y}", f"{len(ds)} domains", "QueryNZ")
             + f'<div class="pp-index">{"".join(blocks)}</div>')
 
 
-def block(d: Domain, got: list, error: str, thin: str, f: dict) -> str:
-    """One domain on the index: its name and count, its newest TOP stories as lines, a way to all of them."""
+def block(d: Domain, got: list, error: str, thin: str, f: dict, n: int = None) -> str:
+    """One domain on the index: its name and count in the window (`n`, else the stories given), its newest TOP stories
+    as lines, a way to all of them."""
     to = href(d.key)
-    n = len(got)
+    n = len(got) if n is None else n
     count = f"{n}{'+' if n >= LIMIT else ''} {'story' if n == 1 else 'stories'}"
     head = f'<h2><a href="{esc(to)}">{esc(d.label)}</a><span class="n">{esc(count) if not error else ""}</span></h2>'
     if error:
