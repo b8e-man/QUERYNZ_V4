@@ -87,7 +87,8 @@ LANES = (
 )
 PRODUCTS = ("ftm", "subject_report", "register_scan", "archive_search", "board")
 FIXED = ("pub", "pub_private", "links", "links_private", "docs", "sealed", "scheduler",
-         "mcpsource")   # support/mcpsource: the ingest MCP's cursors, arrivals and stamps (ruling 96, mcp-1)
+         "mcpsource",   # support/mcpsource: the ingest MCP's cursors, arrivals and stamps (ruling 96, mcp-1)
+         "search")      # support/search: the estate's one search store, regenerable (workplan phase S, 6 December 2026)
 PRIVATE_SUFFIX = "_private"
 SCRATCH_PREFIX = "scratch_"
 NAME = re.compile(r"^[a-z][a-z0-9_]{0,62}$")

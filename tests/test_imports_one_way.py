@@ -118,7 +118,8 @@ def schema_owners() -> dict:
     seal are support's."""
     own = {"pub": None, "pub_private": None, "links": "links", "links_private": "links", "docs": "support.docstore", "sealed": "support.seal",
            "scheduler": "support.scheduler",
-           "mcpsource": "support.mcpsource"}   # ruling 96: the ingest MCP's cursors, arrivals and stamps
+           "mcpsource": "support.mcpsource",   # ruling 96: the ingest MCP's cursors, arrivals and stamps
+           "search": "support.search"}         # the search store (workplan phase S, 6 December 2026)
     for lane in _db.LANES:
         own[lane] = own[lane + _db.PRIVATE_SUFFIX] = f"registers.{lane}"
     for p in _db.PRODUCTS:
