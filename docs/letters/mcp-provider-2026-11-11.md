@@ -183,3 +183,12 @@ Neither estate-whitepages nor estate-yellow is in corpora(), past the promised 1
 collected by host and route with counts and bytes; why neither is served and when each appears; any host stopped by a
 challenge; the counts-by-year report; three sample records of each so the profiles and readers are written before the
 bulk lands (Arthur: "yes, ask them and begin the build process").
+
+## 6 December 2026, 22:57 UTC: the provider's answer (out-fb3592a7655daca3)
+
+Nothing was ever collected: no work orders were put behind the 13 November dates (the provider owns the miss; the
+second such silence on this channel). New dates: build 6 Dec; first copies, sitemaps and our three samples per
+corpus 8 Dec; CDX rows from 8 Dec at the archive's pace; weekly cycle from 9 Dec; both corpora in corpora() 9 Dec;
+counts-by-year report 12 Dec. Pace: 5 s floor, at most 200 listing probes, 200 CDX pages, 100 Common Crawl queries and
+200 captures a night. Expect White Pages detail pages to challenge (/ycaptcha): failed reads, so the current copy may
+be sitemap URLs plus archived copies.
