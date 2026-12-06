@@ -532,6 +532,7 @@ NOT_READ = {
     "court_judge_mentions": "the join of a printed judge to court_judges: no new person",
     "hansard_day_turns": "the split's speech turns, for Panoptic; a speaker's turns reach a report through hansard_speeches",
     "hansard_days": "a sitting day's record, a document",
+    "hansard_day_text": "a sitting day's whole text, for the search store (support.search), read by key",
     "hansard_sections": "a debate's section, a document; its speakers are in hansard_speeches",
     "hansard_sittings": "a sitting: an event with no party to it",
     "hdc_decision_providers": "the HDC lane's: defined, not published yet",
