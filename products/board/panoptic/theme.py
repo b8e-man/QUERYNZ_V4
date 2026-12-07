@@ -11,7 +11,7 @@ from __future__ import annotations
 
 #: each domain's colour (Civic): a dot, a rule, the lead's edge; never a whole surface
 DOMAIN_COLOURS = {"courts": "#6246a8", "hansard": "#1d7a52", "councils": "#b4570b", "diaries": "#b3261e",
-                  "gazette": "#4a5868", "companies": "#1565c0", "linz": "#6b7a1f", "news": "#8e3b86"}
+                  "gazette": "#4a5868", "companies": "#1565c0", "linz": "#6b7a1f", "gets": "#0b7285", "news": "#8e3b86"}
 
 FONTS = (("Source Serif 4", "source-serif-4-latin-wght-normal.woff2", "source-serif-4-latin-ext-wght-normal.woff2", "200 900"),
          ("Inter", "inter-latin-wght-normal.woff2", "inter-latin-ext-wght-normal.woff2", "100 900"),

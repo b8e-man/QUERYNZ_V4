@@ -4,7 +4,7 @@ from products.board.panoptic import linz as L
 
 
 def test_land_is_in_the_navbar_before_news():
-    assert panoptic.ORDER.index("linz") == panoptic.ORDER.index("news") - 1
+    assert panoptic.ORDER.index("linz") < panoptic.ORDER.index("news")
     assert L.DOMAIN.key == "linz" and L.DOMAIN.label == "Land" and L.DOMAIN.inspect is L.inspect
 
 
