@@ -32,3 +32,21 @@ FROM linz.place_names p;
 
 COMMENT ON VIEW pub.linz_place_names IS
   'An official or recorded place name in the New Zealand Gazetteer (NZGB, layer 51681): the name, its Māori name, feature type, status, district, region and its point. CC BY 4.0.';
+
+-- Each title's street address, for the board and its Panoptic only (Arthur, 7 December 2026: "this is not a product it
+-- is just a tydied up version of the board. dont apply any limitations to the panoptic interface"; ruling 102: a view
+-- may carry an address column whole with a flag beside it, and every product applies hard limit 15 at its own surface
+-- by that flag). Joined by the property spine first, by geometry where the spine gives none.
+CREATE OR REPLACE VIEW pub.linz_title_addresses AS
+SELECT a.title_no, a.address_id, a.full_address, true AS full_address_is_address, a.address_lifecycle,
+       'property spine' AS joined_how, a.titles_on_property AS titles_sharing, a.addresses_on_property AS addresses_sharing,
+       a.address_document AS document, a.loaded_at, a.title_no || '/' || a.address_id || '/spine' AS key
+  FROM linz_private.title_addresses a
+UNION ALL
+SELECT p.title_no, p.address_id, p.full_address, true, p.address_lifecycle,
+       'parcel geometry', p.titles_on_parcel, p.addresses_in_parcel, p.address_document, p.loaded_at,
+       p.title_no || '/' || p.address_id || '/parcel'
+  FROM linz_private.title_address_points p;
+
+COMMENT ON VIEW pub.linz_title_addresses IS
+  'A title''s street address (LINZ layer 123113), by the property spine or, where it gives none, the parcel''s geometry. Flagged: full_address_is_address. The board only; a product applies hard limit 15 by the flag (ruling 102).';

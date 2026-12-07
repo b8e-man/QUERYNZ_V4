@@ -1,9 +1,8 @@
 """Panoptic's Land (Arthur, 7 December 2026: "put linz in the panoptic navbar"). Reads the LINZ lane's published views
-only (registers/linz: pub.linz_titles, pub.linz_title_owners): a story is a title issued in the window, placed by its
-issue date, with its owners as LINZ prints them.
-
-No address is read: the published views carry none (the property spine stays in linz_private), so a title is shown by
-its number, type, estate and land district alone, never by where it is (hard limit 15).
+only (registers/linz: pub.linz_titles, pub.linz_title_owners, pub.linz_title_addresses): a story is a title, newest
+issued first, with its owners as LINZ prints them; the inspector adds its street address. Panoptic is the board tidied,
+not a product (Arthur, 7 December 2026: "dont apply any limitations to the panoptic interface"), so the address is shown
+whole (ruling 102: the board shows a view's text whole). Suppressed names stay suppressed (hard limit 16).
 """
 from __future__ import annotations
 
@@ -18,8 +17,9 @@ OTHER = "Other titles"
 OWNERS_SHOWN = 6
 LIMITS = ("Titles LINZ has issued, by issue date, from the land register's weekly copy (the newest pull's titles; a "
           "title issued after the pull is not here yet). Owners are as LINZ prints them: a trust holds land through "
-          "its trustees, so a trust shows as its trustees' names or a trustee company. No title carries an address "
-          "here: the published views hold none.")
+          "its trustees, so a trust shows as its trustees' names or a trustee company. A title's address is joined "
+          "by LINZ's property spine, or by the parcel's shape where the spine gives none; a property several titles "
+          "share gives each the same address.")
 
 
 def _rows(conn, sql: str, params=()) -> list[dict]:
@@ -135,12 +135,18 @@ def inspect(conn, ref: str) -> Inspection:
     held = tuple(Line(text=f"Title {r['title_no']}: {(r['type'] or 'title').lower()}, {r['land_district'] or ''}".rstrip(", "),
                       note=" · ".join(x for x in (r["name"], f"issued {r['issued_on']:%-d %b %Y}" if r.get("issued_on") else "") if x),
                       ref=f"{REF}:{r['title_no']}", watch=("none",)) for r in others)
+    addresses = _rows(conn, "SELECT full_address, joined_how, titles_sharing, addresses_sharing, address_lifecycle "
+                            "FROM pub.linz_title_addresses WHERE title_no = %s ORDER BY joined_how DESC, full_address",
+                      (title_no,))
+    where = tuple(Line(text=a["full_address"], watch=("none",), note=" · ".join(x for x in (
+        f"by {a['joined_how']}", a.get("address_lifecycle"),
+        f"{a['titles_sharing']} titles share it" if (a.get("titles_sharing") or 0) > 1 else "") if x)) for a in addresses)
     source = tuple(Line(text=str(v), note=k, watch=("none",)) for k, v in (
         ("read from", extra.get("read_from")), ("profile", f"{extra.get('profile')} v{extra.get('profile_version')}"
                                                 if extra.get("profile") else None),
         ("loaded", f"{extra['loaded_at']:%-d %B %Y %H:%M}" if extra.get("loaded_at") else None)) if v)
     return Inspection(title=f"Title {t['title_no']}", when=f"issued {t['issued_on']:%-d %B %Y}" if t.get("issued_on") else "",
-                      sections=(("The title", facts), (f"Owners ({len(owners)})", tuple(people)),
+                      sections=(("The title", facts), (f"Address ({len(where)})", where), (f"Owners ({len(owners)})", tuple(people)),
                                 ("Other titles under the same owner names", held), ("Where this comes from", source)))
 
 

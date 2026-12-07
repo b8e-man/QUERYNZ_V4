@@ -191,6 +191,8 @@ def address_shaped(v, column: str, data_type: str = None) -> bool:
         return False
     if data_type == "boolean" and column in {flag for _, flag, _ in getattr(v, "flags", ())}:
         return False
+    if column in {col for col, _, _ in getattr(v, "flags", ())}:   # ruling 102: the text whole, its flag beside it
+        return False
     return True
 
 

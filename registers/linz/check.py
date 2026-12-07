@@ -97,12 +97,18 @@ def reading(conn, schema: str) -> list:
     return out
 
 
+#: the one view that carries a title's address, flagged, for the board (Arthur, 7 December 2026; ruling 102)
+BOARD_ADDRESS_VIEWS = frozenset({"linz_title_addresses"})
+
+
 def published_views(conn) -> list:
     """No `pub.linz_*` view carries a column that may hold an address or a geometry (hard limit 15 at a product's surface;
     the street address of a title is in `linz_private` only)."""
     rows = conn.execute("SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'pub' "
                         "AND table_name LIKE 'linz\\_%'").fetchall()
-    bad = sorted(f"pub.{t}.{c}" for t, c in rows if ADDRESSY.search(c))
+    flagged = {t for t, c in rows if c.endswith("_is_address")}          # ruling 102: an address column whole, flagged
+    bad = sorted(f"pub.{t}.{c}" for t, c in rows if ADDRESSY.search(c)
+                 and not (t in BOARD_ADDRESS_VIEWS and t in flagged))
     return [f"published columns that may carry an address or a geometry: {bad}"] if bad else []
 
 

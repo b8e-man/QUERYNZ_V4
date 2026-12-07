@@ -45,7 +45,8 @@ PUBLISHED_AT_20_OCTOBER = {
     "gazette_liquidators", "gazette_notices", "gazette_prohibitions", "members", "minister_expenses", "mp_expenses",
     "mp_interest_editions", "mp_interest_returns", "mp_interests", "parties", "party_events", "party_expense_returns",
     "party_expenses", "party_financial_statements", "party_names", "party_return_donors", "party_return_loans",
-    "party_return_totals", "promoter_expenses", "promoter_people", "promoters", "shareholders", "expense_release_totals"}
+    "party_return_totals", "promoter_expenses", "promoter_people", "promoters", "shareholders", "expense_release_totals",
+    "linz_title_addresses"}
 
 
 def test_every_published_view_is_in_the_catalogue_once():
@@ -84,6 +85,9 @@ def test_no_pane_shows_a_person_s_address():
             if v.name == "company_addresses":
                 continue
             if v.name == "charities" and c == "address_for_service":   # a body corporate's, shown under ruling 64; a trust's is withheld by the view
+                continue
+            if v.name == "linz_title_addresses":   # a title's address on the board whole, flagged (Arthur, 7 December 2026; ruling 102)
+                assert ("full_address", "full_address_is_address", "an address") in v.flags
                 continue
             if c in {flag for _, flag, _ in v.flags}:   # a flag that a text names an address by its shape (ruling 102): a yes or no, never an address
                 continue

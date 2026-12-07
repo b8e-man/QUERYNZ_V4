@@ -14,6 +14,6 @@ def test_a_title_is_sectioned_by_type_and_its_owners_cut_to_six():
     assert L.owner_line([], 0) == "no owner listed"
 
 
-def test_no_address_is_read():
-    sql = L.titles.__code__.co_consts
-    assert not any("address" in str(x).lower() for x in sql), "the published views carry no address and none is asked"
+def test_the_inspector_reads_the_flagged_address_view():
+    import inspect as i
+    assert "pub.linz_title_addresses" in i.getsource(L.inspect) and "linz_private" not in i.getsource(L)

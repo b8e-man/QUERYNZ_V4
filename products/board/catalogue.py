@@ -1296,6 +1296,13 @@ VIEWS: tuple[View, ...] = (
                  ("land district", "land_district")),
          names=("name",),
          parent=("Title", "linz_titles", "title_key")),
+    View("linz_title_addresses", "linz", "place", ("full_address", "title_no"),
+         search=("title_no",), searched=False,      # 7.9M rows: its own pane and the title's inspector, not the all-views scan
+         fields=(("title", "title_no"), ("address", "full_address"), ("joined by", "joined_how"),
+                 ("titles sharing it", "titles_sharing"), ("lifecycle", "address_lifecycle")),
+         flags=(("full_address", "full_address_is_address", "an address"),),
+         note="A title's street address (Arthur, 7 December 2026; ruling 102): the board only, flagged.",
+         default_order="title_no"),
     View("linz_place_names", "linz", "place", ("name", "feat_type"),
          search=("name", "maori_name"),
          fields=(("status", "status"), ("feature", "feat_type"), ("Māori name", "maori_name"), ("district", "territorial_authority"),

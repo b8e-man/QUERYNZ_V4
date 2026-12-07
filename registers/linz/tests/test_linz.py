@@ -397,7 +397,9 @@ def test_the_private_sources_and_the_join_land_in_the_private_schema_only():
     assert "INSERT INTO staging_x_private.title_addresses" in sql and " staging_x." not in sql
     with open(os.path.join(os.path.dirname(L.__file__), "publish.sql"), encoding="utf-8") as f:
         pub = f.read().lower()
-    assert "linz_private" not in pub and "full_address" not in pub and "address_id" not in pub
+    board, _, rest = pub.partition("create or replace view pub.linz_title_addresses")
+    assert "linz_private" not in board and "full_address" not in board and "address_id" not in board
+    assert "full_address_is_address" in rest, "the one board view carries the address flagged (ruling 102)"
     with open(os.path.join(os.path.dirname(L.__file__), "tables.sql"), encoding="utf-8") as f:
         tables = f.read()
     public_part = tables[:tables.index("CREATE TABLE linz_private.")]
