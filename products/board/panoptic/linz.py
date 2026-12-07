@@ -108,15 +108,40 @@ def inspect(conn, ref: str) -> Inspection:
     if not got:
         return Inspection(title=f"Title {title_no}", why="title not found in the land register's newest copy")
     t = got[0]
-    owners = _rows(conn, "SELECT coalesce(corporate_name, name) AS name, owner_type, estate_share FROM "
-                         "pub.linz_title_owners WHERE title_no = %s ORDER BY key", (title_no,))
-    facts = tuple(Line(text=v, note=k) for k, v in (
-        ("type", t.get("type")), ("land district", t.get("land_district")), ("status", t.get("status")),
-        ("guarantee", t.get("guarantee_status")), ("estate", t.get("estate_description"))) if v)
-    people = tuple(Line(text=o["name"] or "name not printed",
-                        note=" · ".join(x for x in (o.get("owner_type"), o.get("estate_share")) if x)) for o in owners)
+    extra = _rows(conn, "SELECT spatial_extents_shared, read_from, profile, profile_version, loaded_at "
+                        "FROM pub.linz_titles WHERE title_no = %s", (title_no,))[0]
+    owners = _rows(conn, "SELECT name, corporate_name, prime_surname, prime_other_names, name_suffix, owner_type, kind, "
+                         "estate_share FROM pub.linz_title_owners WHERE title_no = %s ORDER BY key", (title_no,))
+    facts = tuple(Line(text=str(v), note=k, watch=("none",)) for k, v in (
+        ("title number", t.get("title_no")), ("type", t.get("type")), ("land district", t.get("land_district")),
+        ("status", t.get("status")), ("issued", f"{t['issued_on']:%-d %B %Y}" if t.get("issued_on") else None),
+        ("guarantee", t.get("guarantee_status")), ("estate", t.get("estate_description")),
+        ("owners on the title", t.get("number_owners")),
+        ("land shared with other titles", {True: "yes", False: "no"}.get(extra.get("spatial_extents_shared"))))
+        if v not in (None, ""))
+    people = []
+    for o in owners:
+        shown = o.get("corporate_name") or o.get("name") or "name not printed"
+        parts = " ".join(x for x in (o.get("prime_other_names"), o.get("prime_surname"), o.get("name_suffix")) if x)
+        note = " · ".join(x for x in (o.get("kind") or o.get("owner_type"), f"share {o['estate_share']}"
+                                      if o.get("estate_share") else "", f"as filed: {parts}" if parts and parts != shown else "") if x)
+        people.append(Line(text=shown, note=note, watch=("none",)))
+    # the other titles each owner's exact name holds (the register gives no owner id: a shared name may be two people)
+    names = list(dict.fromkeys(o.get("name") for o in owners if o.get("name")))[:6]
+    others = _rows(conn, "SELECT o.name, t.title_no, t.type, t.land_district, t.issued_on FROM pub.linz_title_owners o "
+                         "JOIN pub.linz_titles t USING (title_no) WHERE lower(o.name) = ANY(%s) AND o.title_no <> %s "
+                         "ORDER BY t.issued_on DESC NULLS LAST LIMIT 40",
+                   ([n.lower() for n in names], title_no)) if names else []
+    held = tuple(Line(text=f"Title {r['title_no']}: {(r['type'] or 'title').lower()}, {r['land_district'] or ''}".rstrip(", "),
+                      note=" · ".join(x for x in (r["name"], f"issued {r['issued_on']:%-d %b %Y}" if r.get("issued_on") else "") if x),
+                      ref=f"{REF}:{r['title_no']}", watch=("none",)) for r in others)
+    source = tuple(Line(text=str(v), note=k, watch=("none",)) for k, v in (
+        ("read from", extra.get("read_from")), ("profile", f"{extra.get('profile')} v{extra.get('profile_version')}"
+                                                if extra.get("profile") else None),
+        ("loaded", f"{extra['loaded_at']:%-d %B %Y %H:%M}" if extra.get("loaded_at") else None)) if v)
     return Inspection(title=f"Title {t['title_no']}", when=f"issued {t['issued_on']:%-d %B %Y}" if t.get("issued_on") else "",
-                      sections=(("The title", facts), (f"Owners ({len(owners)})", people)))
+                      sections=(("The title", facts), (f"Owners ({len(owners)})", tuple(people)),
+                                ("Other titles under the same owner names", held), ("Where this comes from", source)))
 
 
 DOMAIN = Domain(key="linz", label="Land", date_column=DATE_COLUMN, stories=stories,

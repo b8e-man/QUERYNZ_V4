@@ -448,7 +448,7 @@ TOOLS = ('<div class="pp-tools"><span class="keys"><kbd>j</kbd> <kbd>k</kbd> mov
 
 
 #: refs a domain's own inspector reads that are not a catalogued view's row (news: an article by its url key)
-OWN_REFS = ("news_read", "diary_party", "hansard_day", "trust")
+OWN_REFS = ("news_read", "diary_party", "hansard_day", "trust", "linz")
 
 
 def opened(qs: dict) -> str:
