@@ -33,7 +33,7 @@ PATH = "/panoptic"
 MOVED = {"parliament": "hansard"}
 #: Panoptic's own pages in the row after the domains: the watchlist and the feed of what it watches (watch.py, feed.py)
 OWN_PAGES = (("watchlist", "Watchlist"), ("feed", "Feed"), ("dossier", "Dossier"))
-ORDER = ("courts", "hansard", "councils", "diaries", "gazette", "companies", "trusts", "news")
+ORDER = ("courts", "hansard", "councils", "diaries", "gazette", "companies", "trusts", "linz", "news")
 
 CSS = """
 .po-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr));gap:.6rem;margin:.8rem 0 1rem;
