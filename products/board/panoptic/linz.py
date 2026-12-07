@@ -52,7 +52,11 @@ def owner_line(owners: list, n: int) -> str:
 
 
 def titles(conn, since: dt.date, until: dt.date, f: dict, limit: int) -> list[dict]:
-    where, params = ["t.issued_on BETWEEN %s AND %s"], [since, until]
+    name, q = (f.get("name") or "").strip(), (f.get("q") or "").strip()
+    # a search by owner or title number looks at every title unless dates were asked: a person's land is rarely new
+    # (Arthur, 7 December 2026: "I cant find arthur falls in there")
+    every = bool(name or q) and not (f.get("since") or f.get("until"))
+    where, params = (["true"], []) if every else (["t.issued_on BETWEEN %s AND %s"], [since, until])
     district = (f.get("district") or "").strip()
     if district:
         where.append("t.land_district = %s")
@@ -64,15 +68,14 @@ def titles(conn, since: dt.date, until: dt.date, f: dict, limit: int) -> list[di
     elif kind:
         where.append("t.type = %s")
         params.append(kind)
-    q = (f.get("q") or "").strip()
     if q:
         where.append("t.title_no ILIKE %s")
         params.append(_like(q))
-    name = (f.get("name") or "").strip()
-    if name:
-        where.append("EXISTS (SELECT 1 FROM pub.linz_title_owners o WHERE o.title_no = t.title_no "
-                     "AND coalesce(o.corporate_name, o.name) ILIKE %s)")
-        params.append(_like(name))
+    if name:                             # every word of the name, in any order: "Arthur Falls" finds "Arthur John FALLS"
+        words = name.split()[:6]
+        where.append("EXISTS (SELECT 1 FROM pub.linz_title_owners o WHERE o.title_no = t.title_no AND "
+                     + " AND ".join(["coalesce(o.corporate_name, o.name) ILIKE %s"] * len(words)) + ")")
+        params += [_like(w) for w in words]
     params.append(int(limit))
     return _rows(conn, f"""
         SELECT t.key, t.title_no, t.type, t.land_district, t.issued_on, t.estate_description, t.number_owners,
