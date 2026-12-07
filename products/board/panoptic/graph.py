@@ -892,6 +892,9 @@ CSS = """
 .pg-canvas .n.c circle,.pg-canvas .n.c rect{fill:#e6ecf1;stroke-width:2}
 .pg-canvas .n.sel circle,.pg-canvas .n.sel rect{stroke:#0f6e6e;stroke-width:3}
 .pg-canvas .e text{font:10px var(--data,ui-monospace,monospace);fill:#5b6876}
+.pg-tiers{position:sticky;top:0;height:0;z-index:2}
+.pg-tiers span{position:absolute;top:2px;transform:translateX(-50%);white-space:nowrap;font:600 10.5px var(--body,system-ui,sans-serif);
+  letter-spacing:.06em;text-transform:uppercase;color:#5b6876;background:rgba(255,255,255,.92);padding:1px 6px;border-radius:3px}
 .pg-canvas .plus{fill:#0f6e6e;cursor:pointer}
 .pg-canvas .plus text{fill:#fff;stroke:none;font-weight:700;font-size:13px}
 .pg-info{font-size:13px;margin:.4rem 0 0;min-height:1.2em}

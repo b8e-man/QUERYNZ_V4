@@ -2,9 +2,11 @@
 // categories to be turned on and off. And give it a beneficial ownership mode"; products/board/panoptic/graph.py).
 //   Plain SVG, no library. Reads /panoptic/graph.json for the section's data-ref; sends nothing else.
 //   Connections: the entity at the centre and one step out; a click on a node adds that node's own step around it.
-//   Beneficial ownership: holders below the company, ten levels; a "+" on a company at the edge fetches one more level.
-//   Its holdings above it, one level (Arthur, 6 December 2026); a hover on a company offers its owners (its own dossier,
-//   opened on its ownership) and its holdings (drawn here, one level more each time).
+//   Beneficial ownership, left to right, upstream to downstream (Arthur, 7 December 2026: "change the orientation so that
+//   it runs left to right, upstream to downstream. also clearer tiers with fewer long run lines"): the holders in
+//   columns to the company's left, ten levels; its holdings in columns to its right; one column a tier, each column
+//   ordered to keep the lines short and uncrossed. A "+" on a company at the left edge fetches one more level; a hover
+//   on a company offers its owners (its own dossier, opened on its ownership) and its holdings (drawn here).
 //   The edge-category tick boxes hide and show edges here, without asking again; the choice is kept in this browser.
 (function () {
   "use strict";
@@ -190,33 +192,54 @@
   Graph.prototype.layout = function (ids, edges) {
     var self = this, pos = {};
     if (this.mode === "ownership") {
-      // the company at the top, each level of holders below the companies it holds: a holder is set under the mean of
-      // its companies' places, then the level is pushed apart to a fixed gap and centred back on where it wanted to be
-      var levels = {}, gap = 150, row = 112;
-      ids.forEach(function (id) {          // a parcel on a half row between its company and its joint holders
-        var n = self.nodes[id], d = (n.depth || 0) - (n.kind === "parcel" ? 0.45 : 0);
-        (levels[d] = levels[d] || []).push(id);
+      // one column a tier: the holders upstream to the left (depth 1, 2 … columns -1, -2 …), the holdings downstream
+      // to the right; a joint parcel just right of its holders. Within a column, the order that keeps each node level
+      // with its neighbours (barycentre sweeps, both ways), then the places pushed apart to a fixed gap
+      var cols = {}, colOf = {}, colGap = 250, rowGap = 60, margin = 150;
+      ids.forEach(function (id) {
+        var n = self.nodes[id], c = -((n.depth || 0) - (n.kind === "parcel" ? 0.45 : 0));
+        colOf[id] = c; (cols[c] = cols[c] || []).push(id);
       });
-      // the root's level first, then outward both ways: holders below (positive), holdings above (negative)
-      var depths = Object.keys(levels).map(Number).sort(function (a, b) { return Math.abs(a) - Math.abs(b) || b - a; });
-      var least = Math.min.apply(null, depths.concat([0])), most = Math.max.apply(null, depths.concat([0]));
-      depths.forEach(function (d) {
-        var list = levels[d], want = {};
-        list.forEach(function (id) {
-          var xs = edges.filter(function (e) { return (e.from === id && pos[e.to]) || (e.to === id && pos[e.from]); })
-                        .map(function (e) { return pos[e.from === id ? e.to : e.from].x; });
-          want[id] = xs.length ? xs.reduce(function (a, b) { return a + b; }, 0) / xs.length : 0;
-        });
-        list.sort(function (a, b) { return want[a] - want[b] || (a < b ? -1 : 1); });
-        var xs = [], drift = 0;
-        list.forEach(function (id, i) { xs[i] = i ? Math.max(want[id], xs[i - 1] + gap) : want[id]; drift += want[id] - xs[i]; });
+      var keys = Object.keys(cols).map(Number).sort(function (a, b) { return a - b; });
+      var nb = {};
+      edges.forEach(function (e) {
+        (nb[e.from] = nb[e.from] || []).push(e.to); (nb[e.to] = nb[e.to] || []).push(e.from);
+      });
+      var y = {};
+      function stack(c) { cols[c].forEach(function (id, i) { y[id] = (i - (cols[c].length - 1) / 2) * rowGap; }); }
+      keys.forEach(stack);
+      function mean(id, side) {          // the mean place of the neighbours on one side (-1 left, +1 right, 0 both)
+        var ys = (nb[id] || []).filter(function (o) {
+          return y[o] !== undefined && (side === 0 || (side < 0 ? colOf[o] < colOf[id] : colOf[o] > colOf[id]));
+        }).map(function (o) { return y[o]; });
+        return ys.length ? ys.reduce(function (a, b) { return a + b; }, 0) / ys.length : null;
+      }
+      function settle(c, side) {          // the column's order by its neighbours, then spaced around where they want
+        var list = cols[c], want = {};
+        list.forEach(function (id) { var m = mean(id, side); want[id] = m === null ? y[id] : m; });
+        list.sort(function (a, b) { return want[a] - want[b] || y[a] - y[b] || (a < b ? -1 : 1); });
+        var ys = [], drift = 0;
+        list.forEach(function (id, i) { ys[i] = i ? Math.max(want[id], ys[i - 1] + rowGap) : want[id]; drift += want[id] - ys[i]; });
         drift /= Math.max(1, list.length);
-        list.forEach(function (id, i) { pos[id] = { x: xs[i] + drift, y: 30 + (least < 0 ? 26 : 0) + (d - least) * row }; });
+        list.forEach(function (id, i) { y[id] = ys[i] + drift; });
+      }
+      var rootCol = colOf[this.root] || 0;
+      for (var pass = 0; pass < 4; pass++) {
+        // outward from the company both ways, each column placed by the side nearer the company, then back by both
+        keys.filter(function (c) { return c > rootCol; }).forEach(function (c) { settle(c, -1); });
+        keys.filter(function (c) { return c < rootCol; }).reverse().forEach(function (c) { settle(c, 1); });
+        keys.forEach(function (c) { if (c !== rootCol) { settle(c, 0); } });
+      }
+      var minC = keys[0], maxC = keys[keys.length - 1];
+      var all = ids.map(function (id) { return y[id]; });
+      var lo = Math.min.apply(null, all), hi = Math.max.apply(null, all);
+      ids.forEach(function (id) { pos[id] = { x: margin + (colOf[id] - minC) * colGap, y: 60 + y[id] - lo }; });
+      var tiers = keys.filter(function (c) { return c === Math.round(c); }).map(function (c) {
+        var t = c === rootCol ? "the company" : c < rootCol ? (c === rootCol - 1 ? "its owners" : "owners, tier " + (rootCol - c))
+                                                          : (c === rootCol + 1 ? "its holdings" : "holdings, tier " + (c - rootCol));
+        return { x: margin + (c - minC) * colGap, label: t };
       });
-      var all = ids.map(function (id) { return pos[id].x; });
-      var lo = Math.min.apply(null, all) - gap / 2, hi = Math.max.apply(null, all) + gap / 2;
-      ids.forEach(function (id) { pos[id].x -= lo; });
-      return { pos: pos, w: hi - lo, h: 90 + (least < 0 ? 26 : 0) + (most - least) * row };
+      return { pos: pos, w: 2 * margin + (maxC - minC) * colGap, h: 110 + hi - lo, tiers: tiers };
     }
     // connections: the root in the middle, its step on a ring by category; an opened node's step on an arc beyond it
     var kids = {};
@@ -271,23 +294,40 @@
     var m = el("marker", { id: "pg-arrow", viewBox: "0 0 10 10", refX: "10", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" }, defs);
     el("path", { d: "M0,0 L10,5 L0,10 z", fill: "#5b6876" }, m);
     var P = function (id) { return { x: L.pos[id].x + dx, y: L.pos[id].y }; };
-    var gE = el("g", {}, svg), gN = el("g", {}, svg);
+    var gT = el("g", { "class": "tiers" }, svg), gE = el("g", {}, svg), gN = el("g", {}, svg);
+    (L.tiers || []).forEach(function (t) {     // each tier a faint column under its name
+      el("line", { x1: t.x + dx, y1: 26, x2: t.x + dx, y2: h - 10, stroke: "#5b6876", "stroke-opacity": 0.12,
+                   "stroke-dasharray": "2 6" }, gT);
+    });
+    if (L.tiers) {                             // the tier names stay at the top while the graph scrolls under them
+      var bar = document.createElement("div");
+      bar.className = "pg-tiers"; bar.style.width = w + "px";
+      L.tiers.forEach(function (t) {
+        var sp = document.createElement("span"); sp.textContent = t.label; sp.style.left = (t.x + dx) + "px"; bar.appendChild(sp);
+      });
+      this.canvas.insertBefore(bar, svg);
+    }
     v.edges.forEach(function (e) {
       var a = P(e.from), b = P(e.to);
       var g = el("g", { "class": "e" }, gE);
       var colour = self.colours[e.home || e.cat] || "#5b6876";
-      var ln = el("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: e.cycle ? "#b3261e" : colour,
-                            "stroke-width": e.cycle ? 2 : 1.5, "stroke-opacity": 0.85 }, g);
-      if (e.dashed || e.grade === "near") { ln.setAttribute("stroke-dasharray", "6 4"); }
-      if (own) {
-        var len = Math.hypot(b.x - a.x, b.y - a.y) || 1, k = (len - 12) / len;
-        ln.setAttribute("x2", a.x + (b.x - a.x) * k); ln.setAttribute("y2", a.y + (b.y - a.y) * k);
-        ln.setAttribute("marker-end", "url(#pg-arrow)");
+      var ln, mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      if (own) {                         // a curve leaving and arriving level, its arrow at the holding
+        var sx = b.x > a.x ? 1 : b.x < a.x ? -1 : 0, ex = b.x - 12 * sx, h = (ex - a.x) / 2;
+        var d = sx ? "M" + a.x + "," + a.y + " C" + (a.x + h) + "," + a.y + " " + (ex - h) + "," + b.y + " " + ex + "," + b.y
+                   : "M" + a.x + "," + a.y + " L" + b.x + "," + (b.y - 12 * (b.y > a.y ? 1 : -1));
+        ln = el("path", { d: d, fill: "none", stroke: e.cycle ? "#b3261e" : colour,
+                          "stroke-width": e.cycle ? 2 : 1.5, "stroke-opacity": 0.85, "marker-end": "url(#pg-arrow)" }, g);
+        mid = { x: (a.x + ex) / 2, y: (a.y + b.y) / 2 };
+      } else {
+        ln = el("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: e.cycle ? "#b3261e" : colour,
+                          "stroke-width": e.cycle ? 2 : 1.5, "stroke-opacity": 0.85 }, g);
       }
+      if (e.dashed || e.grade === "near") { ln.setAttribute("stroke-dasharray", "6 4"); }
       var t = el("title", {}, g);
       t.textContent = (e.label || e.cat) + (e.via_label ? " · as filed: " + e.via_label : "") + (e.computed ? " · " + e.computed : "");
       if (own && e.label && e.label !== "joint holder") {
-        var tx = el("text", { x: (a.x + b.x) / 2 + 4, y: (a.y + b.y) / 2, "text-anchor": "start" }, g);
+        var tx = el("text", { x: mid.x, y: mid.y - 5, "text-anchor": "middle", "class": "el" }, g);
         tx.textContent = cut(e.label.split(" (")[0] + (e.cycle ? " · cycle" : ""), 22);
       }
     });
@@ -302,13 +342,10 @@
       var side = own ? "middle" : (p.x + 0.5 < L.pos[self.root].x + dx ? "end" : (p.x - 0.5 > L.pos[self.root].x + dx ? "start" : "middle"));
       var lx = own ? p.x : p.x + (side === "end" ? -12 : side === "start" ? 12 : 0);
       var ly = own ? p.y + 22 : p.y + (side === "middle" ? (p.y < L.pos[self.root].y ? -14 : 22) : 4);
-      if (own && (n.depth || 0) < 0) {       // a holding above: its name above it, every other one a line higher
-        ly = p.y - 13 - (Math.round(p.x / 150) % 2 ? 13 : 0);
-      }
       if (id === self.root && !own) { ly = p.y + 26; side = "middle"; lx = p.x; }
       var t = el("text", { x: lx, y: ly, "text-anchor": side }, g);
       var tags = (n.tags || []).filter(function (x) { return x !== "met twice"; }).join(" · ");
-      t.textContent = cut(n.label, own ? 24 : 34) + (!own && tags ? " · " + tags : "");
+      t.textContent = cut(n.label, own ? 30 : 34) + (!own && tags ? " · " + tags : "");
       var extra = own ? tags : "";
       if (own && typeof n.effective === "number") { extra = (extra ? extra + " · " : "") + pct(n.effective) + " effective"; }
       if (extra) {
@@ -325,9 +362,9 @@
       }
       g.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); self.pick(id); } });
       if (own && n.more) {
-        var plus = el("g", { "class": "plus", role: "button", tabindex: "0", "aria-label": "one more level above " + n.label }, g);
-        el("circle", { cx: p.x + 14, cy: p.y - 14, r: 8 }, plus);
-        var pt = el("text", { x: p.x + 14, y: p.y - 9.5, "text-anchor": "middle" }, plus);
+        var plus = el("g", { "class": "plus", role: "button", tabindex: "0", "aria-label": "one more level of owners of " + n.label }, g);
+        el("circle", { cx: p.x - 16, cy: p.y, r: 8 }, plus);      // on the upstream side, where the owners go
+        var pt = el("text", { x: p.x - 16, y: p.y + 4.5, "text-anchor": "middle" }, plus);
         pt.textContent = "+";
         var go = function (ev) { ev.stopPropagation(); self.load(id, 1, id, 0); };
         plus.addEventListener("click", go);
@@ -346,7 +383,7 @@
       this.placed = true;
       var rp = P(this.root);
       this.canvas.scrollLeft = Math.max(0, rp.x - this.canvas.clientWidth / 2);
-      this.canvas.scrollTop = own ? 0 : Math.max(0, rp.y - this.canvas.clientHeight / 2);   // ownership: its holdings first
+      this.canvas.scrollTop = Math.max(0, rp.y - this.canvas.clientHeight / 2);
     } else if (was && this.drawn[anchor]) {  // a redraw keeps the node last clicked where the reader saw it
       this.canvas.scrollLeft = Math.max(0, keep.x + this.drawn[anchor].x - was.x);
       this.canvas.scrollTop = Math.max(0, keep.y + this.drawn[anchor].y - was.y);
@@ -433,20 +470,20 @@
     var name = document.createElement("div"); name.className = "pg-hover-name"; name.textContent = cut(n.label, 40);
     b.appendChild(name);
     if (n.href && id !== this.root) {
-      var up = document.createElement("a"); up.href = n.href; up.textContent = "▼ its owners: open its ownership";
+      var up = document.createElement("a"); up.href = n.href; up.textContent = "◀ its owners: open its ownership";
       b.appendChild(up);
     } else if (n.more) {
-      var upMore = document.createElement("button"); upMore.type = "button"; upMore.textContent = "▼ its owners: one more level";
+      var upMore = document.createElement("button"); upMore.type = "button"; upMore.textContent = "◀ its owners: one more level";
       upMore.addEventListener("click", function () { self.load(id, 1, id, 0); self.hide(); });
       b.appendChild(upMore);
     }
     if (!this.downOpened[id]) {
-      var down = document.createElement("button"); down.type = "button"; down.textContent = "▲ its holdings: show here";
+      var down = document.createElement("button"); down.type = "button"; down.textContent = "▶ its holdings: show here";
       down.addEventListener("click", function () { self.load(id, 0, id, 1); self.hide(); });
       b.appendChild(down);
     } else {
       var done = document.createElement("span"); done.className = "pg-hover-said";
-      done.textContent = n.note_down ? "▲ " + n.note_down : "▲ its holdings are drawn above it";
+      done.textContent = n.note_down ? "▶ " + n.note_down : "▶ its holdings are drawn to its right";
       b.appendChild(done);
     }
     b.style.left = Math.max(0, p.x + 16) + "px";
