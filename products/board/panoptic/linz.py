@@ -53,10 +53,9 @@ def owner_line(owners: list, n: int) -> str:
 
 def titles(conn, since: dt.date, until: dt.date, f: dict, limit: int) -> list[dict]:
     name, q = (f.get("name") or "").strip(), (f.get("q") or "").strip()
-    # a search by owner or title number looks at every title unless dates were asked: a person's land is rarely new
-    # (Arthur, 7 December 2026: "I cant find arthur falls in there")
-    every = bool(name or q) and not (f.get("since") or f.get("until"))
-    where, params = (["true"], []) if every else (["t.issued_on BETWEEN %s AND %s"], [since, until])
+    # no date filter at all: every title, newest issued first; since and until are taken and ignored (Arthur,
+    # 7 December 2026: "remove the date selection and dont apply any date filtering to records")
+    where, params = ["t.issued_on IS NOT NULL"], []
     district = (f.get("district") or "").strip()
     if district:
         where.append("t.land_district = %s")
@@ -123,4 +122,4 @@ def inspect(conn, ref: str) -> Inspection:
 DOMAIN = Domain(key="linz", label="Land", date_column=DATE_COLUMN, stories=stories,
                 filters=(Filter("district", "Land district", "choice", districts),
                          Filter("type", "Title type", "choice", types)),
-                limits=LIMITS, sections=TYPES + (OTHER,), common=("name", "q"), inspect=inspect)
+                limits=LIMITS, sections=TYPES + (OTHER,), common=("name", "q"), inspect=inspect, dated=False)

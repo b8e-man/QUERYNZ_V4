@@ -206,7 +206,13 @@ FULL, LOOKBACK = 20, 400
 def edition(d: Domain, conn, f: dict, today: dt.date = None) -> tuple[list, str, dt.date, dt.date, str]:
     """(stories, error, since, until, note): the window asked for; or, when no dates were asked and the last DAYS
     hold fewer than FULL, the newest stories within LOOKBACK days, `since` and `until` their first and last day and
-    `note` saying how many the last DAYS held."""
+    `note` saying how many the last DAYS held. An undated domain: its newest records, `since` and `until` their span."""
+    if not d.dated:
+        f = {k: v for k, v in f.items() if k not in ("since", "until")}
+        stories, error = fetch(d, conn, f, today)
+        if error or not stories:
+            return stories, error, *window(f, today), ""
+        return stories, error, min(s.on for s in stories), max(s.on for s in stories), ""
     if d.default_window is not None and not (f.get("since") or f.get("until")):
         try:
             since, until = d.default_window(conn, today or dt.date.today())
@@ -262,9 +268,10 @@ def bar(d: Domain, conn, f: dict, today: dt.date = None, shown: tuple = None) ->
     """The filter bar: the window (`shown`, the edition's, when given), the COMMON filters, the domain's own; a choice
     filter's choices from its function."""
     since, until = shown or window(f, today)
-    out = [f'<form class="po-bar" method="get" action="{esc(PATH + "/" + d.key)}">',
-           f'<label>since<input type="date" name="since" value="{since.isoformat()}"></label>',
-           f'<label>until<input type="date" name="until" value="{until.isoformat()}"></label>']
+    out = [f'<form class="po-bar" method="get" action="{esc(PATH + "/" + d.key)}">']
+    if d.dated:
+        out += [f'<label>since<input type="date" name="since" value="{since.isoformat()}"></label>',
+                f'<label>until<input type="date" name="until" value="{until.isoformat()}"></label>']
     for x in commons(d) + tuple(d.filters):
         v = f.get(x.key, "")
         if x.kind == "choice":
@@ -573,7 +580,8 @@ def domain_page(d: Domain, conn, f: dict, today: dt.date = None, open_ref: str =
     if error:
         body = f'<p class="po-why">{esc(d.label)} could not be read: {esc(error)}</p>'
     elif not stories:
-        say = f"no {d.label.lower()} story from {since:%-d %b %Y} to {until:%-d %b %Y} with these filters"
+        say = (f"no {d.label.lower()} record with these filters" if not d.dated else
+               f"no {d.label.lower()} story from {since:%-d %b %Y} to {until:%-d %b %Y} with these filters")
         if d.empty is not None:
             try:
                 say = str(d.empty(conn, since, until, dict(f)) or "") or say
@@ -586,7 +594,7 @@ def domain_page(d: Domain, conn, f: dict, today: dt.date = None, open_ref: str =
         except Exception as e:                  # a story off the contract (no date, say) is the domain's line too
             body = f'<p class="po-why">{esc(d.label)} could not be set: {esc(error_line(e))}</p>'
     say = [f"{k} {v}" for k, v in f.items() if k not in ("since", "until", "tab")]
-    line = (f"{since:%-d %b} to {until:%-d %b %Y}", f"{len(stories)}{'+' if len(stories) >= LIMIT else ''} "
+    line = ("newest first" if not d.dated else f"{since:%-d %b} to {until:%-d %b %Y}", f"{len(stories)}{'+' if len(stories) >= LIMIT else ''} "
             f"{'story' if len(stories) == 1 else 'stories'}" + (f" · {'; '.join(say)}" if say else ""), "QueryNZ")
     limits = (f'<p class="po-limits">Known limits: {esc(d.limits or "none recorded")} '
               f'Stories are placed by {esc(d.date_column)}.</p>')
