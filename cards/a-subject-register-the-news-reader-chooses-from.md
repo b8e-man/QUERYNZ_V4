@@ -1,56 +1,67 @@
-# A subject register the news reader chooses from, so subject tags name one topic one way
+# A name in a document is resolved by its context; a subject register is kept for discovery and counting
 kind: finding
 state: open
 use-case: -
 session: integrator
 opened: 2026-12-06
 
-Parked by Arthur, 6 December 2026: "tags are too much. let's card them and park the card". Unparked by Arthur,
-8 December 2026: "unpark the subjects card and add the linking purpose". The park was decided without the linking
-purpose on the table: the 5 December discussion weighed tags for finding, discovery and counting only.
+Parked by Arthur, 6 December 2026 ("tags are too much. let's card them and park the card"); unparked 8 December 2026
+with its linking purpose ("unpark the subjects card and add the linking purpose"); rewritten the same day on his word
+("yes rewrite the card that way") after the integrator's view: the purpose is right, but a subject register is not the
+way to serve it.
 
-## The linking purpose (the first reason for subjects)
+## The purpose
 
-Subjects are evidence for resolving who a name in a document is (Arthur, 15 November 2026: "we need to use article
-wide themes like the horsefarming example ... as a tool for correlation. this could be a list of article theme
-tags"; 25 November: place and name rarity "are corroboration. like the thematic corroboration we have discussed with
-the news articles"). A mention links to a register row when the document and the row agree on things other than the
-name; themes are one kind of that agreement (docs/research/news-reader-plan.md, "Correlation: theme tags and the
-other evidence"):
+Subjects were first meant as evidence for resolving who a name in a document is (Arthur, 15 November 2026: "we need to
+use article wide themes like the horsefarming example ... as a tool for correlation"; 25 November: place and name
+rarity "are corroboration. like the thematic corroboration we have discussed with the news articles"). That is the gap
+the links have: almost every cross-register link is near because only the name agrees (8 December 2026: 926,949
+company-to-LINZ owner links, near; across registers LINZ confirms only 782 court-to-title links). The document's
+context is the missing second agreement. It is corroboration, never a link alone: each links rule names the
+combination it needs, counted by tier ([[corroboration-by-tier]]), measured and judged by the links method (20 pairs,
+Arthur rules). Prominence never scores.
 
-- **Both sides carry subjects from one vocabulary.** The document's from its reader; the register row's from what the
-  register itself says: a charity's sector and purpose, a grant's and a tender's categories, the Commerce
-  Commission's and insolvency's industries, an iwi's purposes, an interest's category, a company's industry code
-  (BIC, from the NZBN register: not yet asked for).
-- **The Warehouse case:** a name too common to anchor. "Retail" fits it, but "retail" alone is not reliable; a
-  specific subject that agrees with another kind of evidence (place, things named together, time) adds weight, and
-  a contradicting one (a warehouse fire, logistics) takes it away. Same for names that are something else (Hamilton
-  the city or the person, a racehorse named after a person).
-- **The horse farm case, widened:** a thing a register ties to the person (their farm, their company) named in the
-  document connects it even where the person's name is not.
-- Corroboration, never proof alone: one subject never makes a link; each links rule names the combination it needs,
-  counted by tier (memory corroboration-by-tier), measured and judged by the links method (20 pairs, Arthur rules).
+## Why not a subject register for it
 
-This is why consistency matters more than for search: a subject that is named a different way on each document
-cannot agree with a register row's subject. The register below is what makes the agreement possible.
+- The register side is thin: most rows to resolve are people (directors, owners, donors), and no register gives a
+  person a subject; one taken from their companies blurs across many companies.
+- Companies' industry codes (BIC) are self-declared, often missing or stale, and coarse: "mussel farming" in an article
+  against "agriculture, forestry and fishing" on a company is weak evidence.
+- It needs one vocabulary on both sides: 634,571 free subject names curated into a reviewed hierarchy and every
+  register's codes mapped onto it, months of review before one link improves.
+- Of the six kinds of evidence in docs/research/news-reader-plan.md ("Correlation"), subject agreement is the weakest;
+  things named together, place and time are more precise and need no vocabulary.
 
-## What it would be
+## The approach, in order
+
+1. **Named together.** For each candidate row, what the registers tie to it: co-directors and co-shareholders, its
+   companies and theirs, trading names, a charity's officers, its titles' land districts, a farm or a vessel (the horse
+   farm case, widened). Found in the same document, each is evidence. No model, no vocabulary. Built and measured
+   first.
+2. **Meaning similarity.** The estate already embeds every document passage (support/search, bge-m3). Each candidate
+   row gets a short text profile built from its registers only (its name, its industry code's words, a charity's
+   purpose, its companies, its directors' other companies, its places), embedded with the same model. The similarity
+   between the passage around a mention and each candidate's profile is the thematic evidence, with no vocabulary to
+   maintain. Embedding the profiles is a reading task of the registers: the profile is written and Arthur told first.
+3. **Explicit subjects only where a register is specific:** a charity's sectors and purposes; a tender's categories
+   (UNSPSC codes, fine-grained). These match a document's words directly.
+4. **The subject register** (below) stays for discovery and counting, not as a step linking waits on.
+
+**Test case: The Warehouse.** Its name is too common to anchor and "retail" fits it loosely. Measure how many of its
+current news near links steps 1 and 2 settle, and how many they settle wrongly, by 20 pairs through the review tab,
+before any further build. Then the same for names that are something else (Hamilton the city or the person, a
+racehorse named after a person).
+
+## The subject register (discovery and counting)
 
 Report: /home/user/querynzv4-work/reports/News subject tagging methods.md, stages 2, 3, 7, 8. A reviewed register of
-subjects, each with its preferred name, its other names, and its broader and narrower subjects ("mussel farming"
-under "aquaculture", "marine farming" another name); every raw tag the reader has made mapped onto it (a table, no
-re-reading); then the reader choosing subjects from the register with a "propose a new one" for review, instead of
-naming freely. Added for linking: the register rows' side (a map from each register's own sector, category and
-industry codes onto the same subjects; IPTC Media Topics for documents and ANZSIC for businesses, as the 15 November
-plan proposed, or one vocabulary of our own), and the ask to the NZBN register for companies' BIC codes.
+subjects, each with its preferred name, its other names, and its broader and narrower subjects ("mussel farming" under
+"aquaculture", "marine farming" another name); every raw tag mapped onto it (a table, no re-reading); then the reader
+choosing from it with a "propose a new one" for review. What it serves: the related-subjects panel, counts and trends,
+whether a document is about a subject or mentions it, subjects no single word names. Measured 5 December 2026: 79% of
+names used once; spelling rules merge 9.4%; tags reach 34-54% of the articles whose headline or opening names a sample
+topic. Re-reading the 36,895 reader 4/5 articles with no specific subject, and replacing the live s1 subjects prompt,
+belong here. Every re-read is a reading task: the reader profile is updated and Arthur is told before it runs.
 
-Re-reading the 36,895 reader 4/5 articles that carry no specific subject, and replacing the live s1 subjects prompt,
-belong here too. Every re-read is a reading task: the reader profile is updated and Arthur is told before it runs.
-
-## Measured (5 December 2026)
-
-634,571 specific names, 79% used once; spelling rules merge 9.4%; the merging is in meaning and needs review. Tags
-reach 34-54% of the articles whose headline or opening names a sample topic.
-
-Finding a watched subject's articles does not wait on this: that goes to search (card
+Finding a watched subject's articles does not wait on any of this: that goes to search (card
 one-topic-goes-by-many-subject-names-so-a-watched-subject-misses-articles).
