@@ -72,9 +72,9 @@ def href(**more):
 def test_the_list_shows_parcels_and_declared_trusts_with_the_line_on_who_a_trust_is_for():
     html = T.page(Conn(tables()), D(2026, 11, 29), D(2026, 12, 6), {}, href)
     assert "Every shareholding held in trust" in html and "Trusts members declared" in html
-    assert html.index("Not a feed, a list of packaged holdings") < html.index("Packages of holdings, the most holdings first")
+    assert html.index("Not a feed, a list of packaged holdings") < html.index("Packages of holdings")
     assert html.index("Packages of holdings") < html.index("Every shareholding held in trust")
-    assert "12 holdings in 12 companies" in html and "open=trust:g/g1" in html
+    assert "together hold shares in 12 companies" in html and "open=trust:g/g1" in html
     assert "KOWHAI TRUSTEE LIMITED" in html and "30 of 100 shares (30.0%)" in html
     assert "same holders elsewhere (unruled)" in html
     assert "open=trust:p/companies/1/p1" in html and "open=trust:d/dk" in html
@@ -151,5 +151,5 @@ def test_the_module_reads_no_address_column_and_published_views_only():
 def test_a_package_opens_its_holders_and_every_holding():
     x = T.inspect(Conn(tables()), "trust:g/g1")
     heads = [h for h, _ in x.sections]
-    assert heads[0] == "Holders, as filed on its first holding" and heads[1].startswith("Holdings (")
-    assert x.when.startswith("12 holdings in 12 companies")
+    assert heads[:2] == ["Who holds them", "What it comes to"] and heads[2].startswith("The companies (")
+    assert x.title == "Ana EXAMPLE and Ben EXAMPLE"

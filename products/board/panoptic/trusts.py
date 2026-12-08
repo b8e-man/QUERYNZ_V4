@@ -13,6 +13,7 @@ as the register states it. No address is read: no view the lane publishes carrie
 """
 from __future__ import annotations
 
+import collections
 import datetime as dt
 import re
 
@@ -44,6 +45,12 @@ def _rows(conn, sql: str, params=()) -> list[dict]:
 
 def _like(s: str) -> str:
     return "%" + s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
+def dossier_href(d: str) -> str:
+    """Panoptic's dossier of a record (a company opens on its ownership)."""
+    import urllib.parse
+    return "/panoptic/dossier?" + urllib.parse.urlencode({"d": d})
 
 
 def _day(d) -> str:
@@ -124,13 +131,35 @@ def packages(conn, f: dict, limit: int = PAGE) -> tuple[list, int]:
     return got, _rows(conn, "SELECT count(*) AS n FROM pub.trust_candidate_groups g" + where, params)[0]["n"]
 
 
-def package_li(g: dict, open_href) -> str:
-    holders = list(g.get("holder_names") or ())
-    head = ", ".join(holders[:4]) + (f" and {len(holders) - 4} more" if len(holders) > 4 else "")
-    org = " · ".join(x for x in (f"{g['parcels']:,} holdings in {g['companies']:,} companies",
-                                 "the same holders, so a candidate package" if g.get("ruling") == "unruled"
-                                 else f"ruled {g['ruling']}") if x)
-    return _li(f"{g['parcels']:,}", head or "holders not named", open_href(open=f"{REF}:g/{g['key']}"), org)
+def _both(names) -> str:
+    names = [n for n in names or () if n]
+    if len(names) > 4:
+        return ", ".join(names[:3]) + f" and {len(names) - 3} more"
+    return ", ".join(names[:-1]) + (" and " if len(names) > 1 else "") + (names[-1] if names else "")
+
+
+def spans(conn, keys: list) -> dict:
+    """{package key: (first, last) allocation year} for the packages shown, by key."""
+    if not keys:
+        return {}
+    got = _rows(conn, "SELECT candidate AS key, min(started_on) AS first, max(started_on) AS last FROM pub.trust_parcels "
+                      "WHERE candidate = ANY(%s) GROUP BY candidate", (list(keys),))
+    return {r["key"]: (r.get("first"), r.get("last")) for r in got}
+
+
+def _years(span) -> str:
+    first, last = span or (None, None)
+    if not first:
+        return ""
+    return f"{first:%Y}" if not last or last.year == first.year else f"{first:%Y}–{last:%Y}"
+
+
+def package_li(g: dict, open_href, span=None) -> str:
+    """One package: who holds it, and how many companies, over which years."""
+    n = g["parcels"]
+    org = f"together hold shares in {n:,} compan{'y' if n == 1 else 'ies'}" + (
+        f", {_years(span)}" if _years(span) else "")
+    return _li(f"{n:,}", _both(g.get("holder_names")) or "holders not named", open_href(open=f"{REF}:g/{g['key']}"), org)
 
 
 def declared(conn, f: dict, limit: int = PAGE) -> tuple[list, int]:
@@ -182,10 +211,11 @@ def page(conn, since: dt.date, until: dt.date, f: dict, open_href) -> str:
     out = [f'<p class="pp-notfeed">{esc(NOT_A_FEED)}</p>']
     if kind in ("", JOINT, TRUSTEE):
         got, n = packages(conn, f)
+        sp = spans(conn, [g["key"] for g in got])
         say = f"{n:,} package{'' if n == 1 else 's'}" + (f", the largest {len(got)} shown" if n > len(got) else "")
-        out.append(f'<section class="pp-sec"><h2>Packages of holdings, the most holdings first <span class="n">'
+        out.append(f'<section class="pp-sec"><h2>Packages of holdings: the same holders in many companies, the most first <span class="n">'
                    f'{esc(say)}</span></h2>'
-                   + (f'<ul class="pp-lines">{"".join(package_li(g, open_href) for g in got)}</ul>' if got
+                   + (f'<ul class="pp-lines">{"".join(package_li(g, open_href, sp.get(g["key"])) for g in got)}</ul>' if got
                       else '<p class="why">none found with these filters</p>') + "</section>")
         got, n = parcels(conn, f, since if dated else None, until if dated else None)
         say = (f"{n:,} parcel{'' if n == 1 else 's'}" + (f", the newest {len(got)} shown: narrow by name or holder"
@@ -262,7 +292,8 @@ def inspect_parcel(conn, key: str) -> Inspection:
 
 
 def inspect_package(conn, key: str) -> Inspection:
-    """A package: its holders (as filed on its first parcel, each opening its record) and every holding it shares."""
+    """A package: who holds it, what it comes to in one place, then its companies newest first, each opening the
+    company's dossier; a holding is said only where it differs from the rest (not wholly held, not joint)."""
     got = _rows(conn, "SELECT key, holder_names, parcels, companies, ruling, note FROM pub.trust_candidate_groups "
                       "WHERE key = %s", (key,))
     if not got:
@@ -270,21 +301,47 @@ def inspect_package(conn, key: str) -> Inspection:
                                                              "every companies load")
     g = got[0]
     ps = _rows(conn, "SELECT key, company, entity_key, shares, issued, started_on, joint, trustee FROM pub.trust_parcels "
-                     "WHERE candidate = %s ORDER BY company NULLS LAST, key", (key,))
+                     "WHERE candidate = %s ORDER BY started_on DESC NULLS LAST, company, key", (key,))
     holders = _rows(conn, "SELECT key, position, name, suppressed, holder_type, word, holder_key, basis, shares, "
                           "holder_company FROM pub.trust_holdings WHERE parcel_key = %s ORDER BY position",
                     (ps[0]["key"],)) if ps else []
-    sections = [("Holders, as filed on its first holding", tuple(_holder_line(h) for h in holders)),
-                (f"Holdings ({len(ps):,})", tuple(
-                    Line(p["company"] or "a company the register names",
-                         " · ".join(x for x in (share_of(p["shares"], p["issued"]), kind_of(p),
-                                                f"allocated {_day(p['started_on'])}" if p.get("started_on") else "") if x),
-                         href=f"/panoptic/trusts?open={REF}:p/{p['key']}", watch=("none",)) for p in ps)),
+    n = len(ps)
+    whole = [p for p in ps if p.get("issued") and p.get("shares") == p.get("issued")]
+    joint = [p for p in ps if p.get("joint")]
+    trustee = [p for p in ps if p.get("trustee")]
+    dated = [p["started_on"] for p in ps if p.get("started_on")]
+    words = collections.Counter(" ".join((p.get("company") or "").split()[:2]) for p in ps if p.get("company"))
+    common, k = words.most_common(1)[0] if words else ("", 0)
+
+    def share(part: list, said: str) -> str:
+        return f"all {n:,} {said}" if len(part) == n else f"{len(part):,} of {n:,} {said}"
+    summary = [Line(share(whole, "wholly owned by them (every share)"), watch=("none",)),
+               Line(share(joint, "held jointly, in all their names together"), watch=("none",))]
+    if trustee:
+        summary.append(Line(share(trustee, "with a trustee company among the holders"), watch=("none",)))
+    if dated:
+        summary.append(Line(f"shares allocated from {_day(min(dated))} to {_day(max(dated))}", watch=("none",)))
+    if k > 1 and k >= n // 2:
+        summary.append(Line(f"{k:,} of the companies' names begin \u201c{common}\u201d", watch=("none",)))
+
+    def line(p: dict) -> Line:
+        odd = [x for x in (share_of(p["shares"], p["issued"]) if p not in whole else "",
+                           "not joint" if p not in joint else "") if x]
+        note = " · ".join([f"allocated {_day(p['started_on'])}" if p.get("started_on") else "no allocation date"] + odd)
+        return Line(p["company"] or "a company the register names", note,
+                    href=dossier_href(f"companies:{p['entity_key']}") if p.get("entity_key") else
+                    f"/panoptic/trusts?open={REF}:p/{p['key']}", watch=("none",))
+    import dataclasses                          # a holder's shares in one company say nothing of the package
+    who = tuple(dataclasses.replace(ln, note=re.sub(r",? [\d,]+ shares?", "", ln.note or ""))
+                for ln in (_holder_line(h) for h in holders))
+    sections = [("Who holds them", who),
+                ("What it comes to", tuple(summary)),
+                (f"The companies ({n:,}), newest first", tuple(line(p) for p in ps)),
                 ("What this is", (Line(UNRULED, watch=("none",)),) + (
-                    (Line(g["note"], watch=("none",)),) if g.get("note") else ())),
-                ("Who it is for", (Line(FOR_WHOM, watch=("none",)),))]
-    return Inspection(title=", ".join(g.get("holder_names") or ()) or "A package of holdings",
-                      when=f"{g['parcels']:,} holdings in {g['companies']:,} companies · {g['ruling']}",
+                    (Line(g["note"], watch=("none",)),) if g.get("note") else ()) + (Line(FOR_WHOM, watch=("none",)),))]
+    return Inspection(title=_both(g.get("holder_names")) or "A package of holdings",
+                      when=f"together hold shares in {n:,} companies" + (
+                          f", {_years((min(dated), max(dated)))}" if dated else ""),
                       sections=tuple(sections))
 
 

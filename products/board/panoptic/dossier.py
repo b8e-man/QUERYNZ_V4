@@ -15,6 +15,7 @@ read for it.
 from __future__ import annotations
 
 import datetime as dt
+import html
 import re
 import urllib.parse
 
@@ -160,7 +161,7 @@ def page(conn, qs: dict, today: dt.date = None) -> str:
         return "".join(out) + f'<p class="po-why">the dossier could not be read: {esc(error_line(e))}</p>'
     x = retitled(x)
     bar = tone_part(conn, x, d, qs, today) if x.get("kind") in ("entity", "row") else ""
-    pane = dossier.pane(x)
+    pane = here(dossier.pane(x))
     # the bar goes under the title and its one line, before the names (the pane's first h3)
     at = pane.find("<h3")
     pane = pane[:at] + bar + pane[at:] if at >= 0 and bar else pane + bar
@@ -189,6 +190,29 @@ def news_part(conn, x: dict, company: bool = None) -> str:
     except Exception as e:                      # the section is said, never the page lost
         lines, why = [], f"the news search could not be read ({type(e).__name__})"
     return in_news.section_html(lines, why, lambda r: panoptic.href("news", {}, open=r))
+
+
+_SEARCH_LINK = re.compile(r'href="/\?([^"]*)"')
+#: a company's holding, director or role row: the company it sits under
+_UNDER_COMPANY = re.compile(r"^(?:companies|directors|shareholders|company_lookups|company_lookup_holdings):"
+                            r"(companies/\d{13})(?:/|$)")
+
+
+def here(pane: str) -> str:
+    """The board's dossier with its record links kept in Panoptic (Arthur, 8 December 2026: clicking "Director of CHD
+    TRUSTEES NO. 21 LIMITED" "should open a dossier/inspector pane and give me all the information we have"): a
+    company's own row, a director's or a shareholder's opens the company's dossier; any other record its own; a
+    dossier link stays a dossier. A link the board's search alone can answer (a whole list) is left as it is."""
+    def to(m):
+        qs = urllib.parse.parse_qs(html.unescape(m.group(1)), keep_blank_values=True)
+        d = one(qs, "d", 400)
+        path = [x for x in one(qs, "p", 2000).split("|") if x]
+        if not d and path and not one(qs, "all") and ":" in path[-1]:
+            row = path[-1]
+            c = _UNDER_COMPANY.match(row)
+            d = f"companies:{c.group(1)}" if c else row
+        return f'href="{esc(href(d))}"' if d else m.group(0)
+    return _SEARCH_LINK.sub(to, pane)
 
 
 #: a company's own record as the links lane names it (not a holding, a director or a role under it)

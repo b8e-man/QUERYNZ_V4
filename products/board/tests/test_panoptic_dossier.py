@@ -258,3 +258,14 @@ def test_a_company_opens_on_its_beneficial_ownership_with_the_graph_first(board)
     assert 'data-mode="connections"' in h and h.index('class="pp-dossier"') < h.index('class="pg-graph"')
     assert D.is_company("entity:g1", {"rows": [("companies:companies/9429000000001", None, {})]})
     assert not D.is_company("entity:g1", {"rows": [("companies:companies/9429000000001/director/abc", None, {})]})
+
+
+def test_a_record_link_in_the_dossier_stays_in_panoptic_a_company_row_opening_the_company():
+    from products.board.panoptic import dossier as PD
+    pane = ('<a href="/?q=&amp;p=directors%3Acompanies%2F9429030982475%2Fdirector%2Fb948">Director of X</a>'
+            '<a href="/?q=&amp;p=court_judgment_parties%3Ak1">a case</a><a href="/doc/abc">file</a>'
+            '<a href="/?q=x&amp;all=1">every row</a>')
+    out = PD.here(pane)
+    assert 'href="/panoptic/dossier?d=companies%3Acompanies%2F9429030982475"' in out
+    assert 'href="/panoptic/dossier?d=court_judgment_parties%3Ak1"' in out
+    assert 'href="/doc/abc"' in out and 'all=1' in out
