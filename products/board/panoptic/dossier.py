@@ -164,6 +164,8 @@ def page(conn, qs: dict, today: dt.date = None) -> str:
     # the bar goes under the title and its one line, before the names (the pane's first h3)
     at = pane.find("<h3")
     pane = pane[:at] + bar + pane[at:] if at >= 0 and bar else pane + bar
+    if x.get("kind") in ("entity", "row"):
+        pane += news_part(conn, x, is_company(d, x))
     from products.board.panoptic import graph   # the graph reads nothing until the page loads (graph.json)
     if is_company(d, x):
         # a company opens on its beneficial ownership, the graph first (Arthur, 6 December 2026: "for companies,
@@ -174,6 +176,19 @@ def page(conn, qs: dict, today: dt.date = None) -> str:
         out.append(f'<div class="pp-dossier">{pane}</div>')
         out.append(graph.section(one(qs, "d")))
     return "".join(out)
+
+
+def news_part(conn, x: dict, company: bool = None) -> str:
+    """In the news on a dossier (Arthur, 8 December 2026: "let's use the in the news section for all
+    inspectors/dossiers"): its name, a person's only beside one of their companies (in_news.py)."""
+    from products.board import panoptic
+    from products.board.panoptic import in_news
+    try:
+        names, also = in_news.dossier_names(conn, x, True if company else None)
+        lines, why = in_news.find(conn, names, also=also) if names else ([], "no name to search the news for")
+    except Exception as e:                      # the section is said, never the page lost
+        lines, why = [], f"the news search could not be read ({type(e).__name__})"
+    return in_news.section_html(lines, why, lambda r: panoptic.href("news", {}, open=r))
 
 
 #: a company's own record as the links lane names it (not a holding, a director or a role under it)

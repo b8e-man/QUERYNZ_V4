@@ -70,6 +70,7 @@ class Inspection:
     links: tuple = ()
     sections: tuple = ()
     why: str = ""
+    on: object = None       # the record's own date (datetime.date), where it has one: In the news searches around it
 
 
 @dataclass(frozen=True)

@@ -23,7 +23,7 @@ from typing import Callable
 
 from products.board import panes
 from products.board.panes import esc
-from products.board.panoptic import case
+from products.board.panoptic import case, in_news
 from products.board.panoptic import page as front
 from products.board.panoptic.domain import COMMON, LIMIT, Domain, Name, Story, window
 
@@ -472,10 +472,28 @@ def with_names(x, names) -> object:
     for n in names or ():
         if n.ref and n.ref not in have and n.ref not in seen and n.kind in ("person", "organisation", ""):
             seen.add(n.ref)
-            extra.append(Line(case.display(n.text), n.kind, ref=n.ref))
+            extra.append(Line(case.display(n.text), n.kind, ref=n.ref,
+                              kind=n.kind if n.kind in ("person", "organisation") else ""))
     if not extra:
         return x
     return dataclasses.replace(x, sections=(("People and organisations in this story", tuple(extra)),) + tuple(x.sections))
+
+
+def news_names(conn, x) -> list:
+    """[(name, kind)] of an inspection's people and organisations for In the news: a line marked person or
+    organisation, or one whose record is a person's or an organisation's (is_entity), never a suppressed one."""
+    from products.board import catalogue as cat
+    out = []
+    for _, lines in x.sections:
+        for ln in lines:
+            kind = ln.kind
+            if not kind and ln.ref and ln.ref.partition(":")[0] not in OWN_REFS:   # a document of a tab is no name
+                c = centre_of(conn, ln.ref)
+                v = cat.BY_NAME.get(c.partition(":")[0]) if c else None
+                kind = v.kind if v is not None and v.kind in ("person", "organisation") else ""
+            if kind and ln.text and (ln.text, kind) not in out:
+                out.append((ln.text, kind))
+    return out
 
 
 def inspector(d: Domain, conn, ref: str, f: dict, names=()) -> str:
@@ -493,6 +511,7 @@ def inspector(d: Domain, conn, ref: str, f: dict, names=()) -> str:
         if x is None:
             x = record.inspect(conn, ref, lambda r: href(d.key, f, open=r))
         x = with_names(x, names)
+        x = in_news.add(conn, x, names=news_names(conn, x)) if d.key != "news" else x   # every inspector but an article's own
         body = inspection(conn, x, board, lambda r: href(d.key, f, open=r), back=href(d.key, f, open=ref))
     except Exception as e:                      # an inspector that cannot be read is said, never a blank pane
         body = f'<p class="po-why">the inspector could not be read: {esc(error_line(e))}</p>'
@@ -991,6 +1010,7 @@ def feed_inspector(d: Domain, conn, ref: str, f: dict, names=()) -> str:
         if x is None:
             x = record.inspect(conn, ref, lambda r: front.query(f"{PATH}/feed", {**f, "open": r, "in": d.key}))
         x = with_names(x, names)
+        x = in_news.add(conn, x, names=news_names(conn, x)) if d.key != "news" else x
         body = inspection(conn, x, dossier_link(ref), lambda r: front.query(f"{PATH}/feed", {**f, "open": r, "in": d.key}),
                           back=back)
     except Exception as e:
