@@ -57,10 +57,18 @@ body:has(.paper.civic) main{background:#eef1f4;color-scheme:light}
 .paper.civic .po-row a.on{background:var(--chip);color:var(--ink);font-weight:600}
 .paper.civic .po-row .t{font-size:13px;font-weight:inherit;letter-spacing:0}
 .paper.civic .po-row .n{font:11px var(--data);color:var(--mute);margin:0}
+/* the nav row across the page: the Feeds drop-down and Watchlist, Feed and Dossier share it equally (Arthur,
+   8 December 2026: "it has shrunk horizontally. make it full width again") */
+.paper.civic .po-row:not(.big){display:flex;flex-wrap:nowrap;width:100%;gap:.4rem}
+.paper.civic .po-row:not(.big)>a,.paper.civic .po-row:not(.big)>.po-feeds{flex:1 1 0;min-width:0}
+.paper.civic .po-row:not(.big)>a{justify-content:center;border:1px solid var(--line);background:var(--paper)}
+.paper.civic .po-row:not(.big)>a.on{border-color:var(--ink)}
+.paper.civic .po-feeds summary{justify-content:center;border:1px solid var(--line);background:var(--paper)}
+.paper.civic .po-feeds .po-menu{width:100%;box-sizing:border-box}
 .paper.civic .pp-notfeed{font:600 13px var(--body);color:var(--ink);background:var(--chip);border-left:3px solid var(--dom);
   border-radius:4px;padding:.45rem .7rem;margin:.6rem 0 .8rem}
-.paper.civic .po-feeds summary{display:flex;align-items:center;gap:.45rem;border:0;border-radius:6px;padding:.35rem .7rem;
-  background:transparent;color:var(--mute);font-size:13px}
+.paper.civic .po-feeds summary{display:flex;align-items:center;gap:.45rem;border-radius:6px;padding:.35rem .7rem;
+  color:var(--mute);font-size:13px}
 .paper.civic .po-feeds summary:hover,.paper.civic .po-feeds[open] summary{background:var(--chip);color:var(--ink)}
 .paper.civic .po-feeds.on summary{background:var(--chip);color:var(--ink);font-weight:600}
 .paper.civic .po-feeds .po-menu{background:var(--paper);border:1px solid var(--line);border-radius:8px;

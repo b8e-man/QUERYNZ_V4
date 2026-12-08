@@ -43,6 +43,8 @@ PARCEL = {"key": "companies/1/p1", "entity_key": "companies/1", "company": "ALPH
 
 def tables():
     return {
+        "trust_candidate_groups": [{"key": "g1", "holder_names": ["Ana EXAMPLE", "Ben EXAMPLE"], "parcels": 12,
+                                    "companies": 12, "ruling": "unruled", "note": None}],
         "trust_parcels": [PARCEL],
         "trust_holdings": [
             {"key": "s1", "position": 1, "name": "KOWHAI TRUSTEE LIMITED", "suppressed": False, "holder_type": "company",
@@ -69,7 +71,10 @@ def href(**more):
 
 def test_the_list_shows_parcels_and_declared_trusts_with_the_line_on_who_a_trust_is_for():
     html = T.page(Conn(tables()), D(2026, 11, 29), D(2026, 12, 6), {}, href)
-    assert "Shareholdings held in trust" in html and "Trusts members declared" in html
+    assert "Every shareholding held in trust" in html and "Trusts members declared" in html
+    assert html.index("Not a feed, a list of packaged holdings") < html.index("Packages of holdings, the most holdings first")
+    assert html.index("Packages of holdings") < html.index("Every shareholding held in trust")
+    assert "12 holdings in 12 companies" in html and "open=trust:g/g1" in html
     assert "KOWHAI TRUSTEE LIMITED" in html and "30 of 100 shares (30.0%)" in html
     assert "same holders elsewhere (unruled)" in html
     assert "open=trust:p/companies/1/p1" in html and "open=trust:d/dk" in html
@@ -79,7 +84,9 @@ def test_the_list_shows_parcels_and_declared_trusts_with_the_line_on_who_a_trust
 def test_the_kind_filter_and_the_search_reach_the_sql_and_the_window_only_when_set():
     c = Conn(tables())
     T.page(c, D(2026, 11, 29), D(2026, 12, 6), {"kind": "joint", "name": "kow", "holder": "aro"}, href)
-    sql, params = c.calls[0]
+    pk, _ = c.calls[0]          # the packages first, the most holdings first (Arthur, 8 December 2026)
+    assert "trust_candidate_groups" in pk and "ORDER BY g.parcels DESC" in pk and "p.joint" in pk
+    sql, params = next(x for x in c.calls if x[0].startswith("SELECT p.key"))
     assert "p.joint" in sql and "p.name ILIKE" in sql and "h.name ILIKE" in sql and "started_on BETWEEN" not in sql
     assert "%kow%" in params and "%aro%" in params
     assert not any("trust_declared" in s for s, _ in c.calls)        # the joint kind lists no declared trust
@@ -88,7 +95,9 @@ def test_the_kind_filter_and_the_search_reach_the_sql_and_the_window_only_when_s
     assert all("trust_parcels" not in s for s, _ in c.calls)
     c = Conn(tables())
     T.page(c, D(2026, 11, 29), D(2026, 12, 6), {"kind": "trustee", "since": "2026-11-29"}, href)
-    assert "p.trustee" in c.calls[0][0] and "started_on BETWEEN" in c.calls[0][0]
+    parcels = next(x[0] for x in c.calls if x[0].startswith("SELECT p.key"))
+    assert "p.trustee" in parcels and "started_on BETWEEN" in parcels
+    assert "started_on" not in c.calls[0][0]       # a package is not dated: the window never narrows it
 
 
 def test_the_parcel_inspector_holders_company_people_candidates_declarations_and_for_whom():
@@ -137,3 +146,10 @@ def test_the_module_reads_no_address_column_and_published_views_only():
     src = open(T.__file__, encoding="utf-8").read()
     assert "address" not in " ".join(re.findall(r'"(?:SELECT|WHERE|ORDER)[^"]*"', src)).lower()
     assert not re.search(r"FROM (?!pub\.)\w+\.", src)
+
+
+def test_a_package_opens_its_holders_and_every_holding():
+    x = T.inspect(Conn(tables()), "trust:g/g1")
+    heads = [h for h, _ in x.sections]
+    assert heads[0] == "Holders, as filed on its first holding" and heads[1].startswith("Holdings (")
+    assert x.when.startswith("12 holdings in 12 companies")

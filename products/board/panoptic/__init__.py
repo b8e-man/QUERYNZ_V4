@@ -47,6 +47,8 @@ CSS = """
 .po-row.big a{padding:1.2rem 1rem}
 .po-row.big .t{font-size:24px;font-family:Georgia,serif}
 .po-row.big .n{font-size:14px}
+.po-row:not(.big){display:flex;width:100%}
+.po-row:not(.big)>a,.po-row:not(.big)>.po-feeds{flex:1 1 0}
 .po-feeds{position:relative}
 .po-feeds summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:.35rem;border:1px solid #5d594f;
   border-radius:4px;padding:.55rem .7rem;color:#e8e4da;background:#24221e}

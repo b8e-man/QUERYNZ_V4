@@ -103,6 +103,36 @@ def parcels(conn, f: dict, since=None, until=None, limit: int = PAGE) -> tuple[l
     return got, _rows(conn, "SELECT count(*) AS n FROM pub.trust_parcels p" + where, params)[0]["n"]
 
 
+def packages(conn, f: dict, limit: int = PAGE) -> tuple[list, int]:
+    """The packages: the same holders in more than one company (pub.trust_candidate_groups), the most holdings shared
+    first (Arthur, 8 December 2026: "list packages of holdings by the largest number of holdings shared descending");
+    narrowed by a holder's or a company's name and by kind (any of its parcels joint, or with a trustee holder)."""
+    sql, params = [], []
+    for needle in ((f.get("name") or "").strip(), (f.get("holder") or "").strip()):
+        if needle:
+            sql.append("(array_to_string(g.holder_names, ' ') ILIKE %s OR EXISTS (SELECT 1 FROM pub.trust_parcels p "
+                       "WHERE p.candidate = g.key AND (p.company ILIKE %s OR p.name ILIKE %s)))")
+            params += [_like(needle)] * 3
+    kind = (f.get("kind") or "").strip()
+    if kind in (JOINT, TRUSTEE):
+        sql.append(f"EXISTS (SELECT 1 FROM pub.trust_parcels p WHERE p.candidate = g.key AND p.{kind})")
+    where = (" WHERE " + " AND ".join(sql)) if sql else ""
+    got = _rows(conn, "SELECT g.key, g.holder_names, g.parcels, g.companies, g.ruling FROM pub.trust_candidate_groups g"
+                + where + " ORDER BY g.parcels DESC, g.companies DESC, g.key LIMIT %s", params + [limit])
+    if len(got) < limit:
+        return got, len(got)
+    return got, _rows(conn, "SELECT count(*) AS n FROM pub.trust_candidate_groups g" + where, params)[0]["n"]
+
+
+def package_li(g: dict, open_href) -> str:
+    holders = list(g.get("holder_names") or ())
+    head = ", ".join(holders[:4]) + (f" and {len(holders) - 4} more" if len(holders) > 4 else "")
+    org = " · ".join(x for x in (f"{g['parcels']:,} holdings in {g['companies']:,} companies",
+                                 "the same holders, so a candidate package" if g.get("ruling") == "unruled"
+                                 else f"ruled {g['ruling']}") if x)
+    return _li(f"{g['parcels']:,}", head or "holders not named", open_href(open=f"{REF}:g/{g['key']}"), org)
+
+
 def declared(conn, f: dict, limit: int = PAGE) -> tuple[list, int]:
     sql, params = [], []
     for needle in ((f.get("name") or "").strip(), (f.get("holder") or "").strip()):
@@ -151,11 +181,17 @@ def page(conn, since: dt.date, until: dt.date, f: dict, open_href) -> str:
     dated = bool(f.get("since") or f.get("until"))
     out = [f'<p class="pp-notfeed">{esc(NOT_A_FEED)}</p>']
     if kind in ("", JOINT, TRUSTEE):
+        got, n = packages(conn, f)
+        say = f"{n:,} package{'' if n == 1 else 's'}" + (f", the largest {len(got)} shown" if n > len(got) else "")
+        out.append(f'<section class="pp-sec"><h2>Packages of holdings, the most holdings first <span class="n">'
+                   f'{esc(say)}</span></h2>'
+                   + (f'<ul class="pp-lines">{"".join(package_li(g, open_href) for g in got)}</ul>' if got
+                      else '<p class="why">none found with these filters</p>') + "</section>")
         got, n = parcels(conn, f, since if dated else None, until if dated else None)
         say = (f"{n:,} parcel{'' if n == 1 else 's'}" + (f", the newest {len(got)} shown: narrow by name or holder"
                                                          if n > len(got) else "")
                + (f", allocated {since:%-d %b %Y} to {until:%-d %b %Y}" if dated else ""))
-        out.append(f'<section class="pp-sec"><h2>Shareholdings held in trust <span class="n">{esc(say)}</span></h2>'
+        out.append(f'<section class="pp-sec"><h2>Every shareholding held in trust <span class="n">{esc(say)}</span></h2>'
                    + (f'<ul class="pp-lines">{"".join(parcel_li(p, open_href) for p in got)}</ul>' if got
                       else '<p class="why">none found with these filters</p>') + "</section>")
     if kind in ("", DECLARED):
@@ -225,6 +261,33 @@ def inspect_parcel(conn, key: str) -> Inspection:
                       sections=tuple(sections))
 
 
+def inspect_package(conn, key: str) -> Inspection:
+    """A package: its holders (as filed on its first parcel, each opening its record) and every holding it shares."""
+    got = _rows(conn, "SELECT key, holder_names, parcels, companies, ruling, note FROM pub.trust_candidate_groups "
+                      "WHERE key = %s", (key,))
+    if not got:
+        return Inspection(title="A package of holdings", why="no package with this key: the trusts are rebuilt after "
+                                                             "every companies load")
+    g = got[0]
+    ps = _rows(conn, "SELECT key, company, entity_key, shares, issued, started_on, joint, trustee FROM pub.trust_parcels "
+                     "WHERE candidate = %s ORDER BY company NULLS LAST, key", (key,))
+    holders = _rows(conn, "SELECT key, position, name, suppressed, holder_type, word, holder_key, basis, shares, "
+                          "holder_company FROM pub.trust_holdings WHERE parcel_key = %s ORDER BY position",
+                    (ps[0]["key"],)) if ps else []
+    sections = [("Holders, as filed on its first holding", tuple(_holder_line(h) for h in holders)),
+                (f"Holdings ({len(ps):,})", tuple(
+                    Line(p["company"] or "a company the register names",
+                         " · ".join(x for x in (share_of(p["shares"], p["issued"]), kind_of(p),
+                                                f"allocated {_day(p['started_on'])}" if p.get("started_on") else "") if x),
+                         href=f"/panoptic/trusts?open={REF}:p/{p['key']}", watch=("none",)) for p in ps)),
+                ("What this is", (Line(UNRULED, watch=("none",)),) + (
+                    (Line(g["note"], watch=("none",)),) if g.get("note") else ())),
+                ("Who it is for", (Line(FOR_WHOM, watch=("none",)),))]
+    return Inspection(title=", ".join(g.get("holder_names") or ()) or "A package of holdings",
+                      when=f"{g['parcels']:,} holdings in {g['companies']:,} companies · {g['ruling']}",
+                      sections=tuple(sections))
+
+
 def inspect_declared(conn, key: str) -> Inspection:
     got = _rows(conn, "SELECT key, source, body, member, declared, capacity, first_as_at, last_as_at, years, rows, "
                       "holder_key, holder_company, holdings FROM pub.trust_declared WHERE key = %s", (key,))
@@ -254,7 +317,7 @@ def inspect_declared(conn, key: str) -> Inspection:
 
 
 def inspect(conn, ref: str) -> Inspection | None:
-    """The trust inspector for trust:p/<parcel> or trust:d/<declared>; None for any other row (the record inspector)."""
+    """The trust inspector for trust:p/<parcel>, trust:d/<declared> or trust:g/<package>; None for any other row (the record inspector)."""
     view, _, key = (ref or "").partition(":")
     if view != REF:
         return None
@@ -263,6 +326,8 @@ def inspect(conn, ref: str) -> Inspection | None:
         return inspect_parcel(conn, rest)
     if kind == "d" and rest:
         return inspect_declared(conn, rest)
+    if kind == "g" and rest:
+        return inspect_package(conn, rest)
     return Inspection(title="A trust", why="not a trust's address")
 
 
