@@ -483,6 +483,9 @@ def near(conn, c: dict, refs: list, pic: Picture) -> None:
 
 # ── beneficial ownership ────────────────────────────────────────────────────────────────────────────────────────
 
+COMPANY_REF = re.compile(r"^companies:companies/[^/]+$")
+
+
 def company_start(conn, c: dict):
     """The company row ownership starts from: the row itself, a holding's company, or the entity's first company."""
     if c.get("view") == "companies":
@@ -492,7 +495,9 @@ def company_start(conn, c: dict):
         got = companies_by_key(conn, [k]) if k else {}
         return (k, got[k]) if k in got else (None, None)
     for m in c.get("members") or []:
-        if m.get("view") == "companies":
+        # by its view, or by its ref where pub.names lacks the row (a company joined by its business number has no
+        # view: JONES & COOPER (1995) LIMITED drew nothing, Arthur, 8 December 2026)
+        if m.get("view") == "companies" or COMPANY_REF.match(str(m.get("ref") or "")):
             got = companies_by_key(conn, [str(m["key"])])
             if got:
                 return str(m["key"]), got[str(m["key"])]
