@@ -193,6 +193,51 @@ class Picture:
         self._edge_keys.add(key)
         self.edges.append({"from": a, "to": b, "cat": cat_, "label": label, **{k: x for k, x in kw.items() if x not in (None, "")}})
 
+    def fold(self, conn, views=("shareholders", "directors")) -> int:
+        """One node per person or organisation: the rows of `views` that one uncontested group holds become that group's
+        entity node, their edges carried over (Arthur, 8 December 2026: "we dont want to be displaying duplicate
+        records"). A suppressed row is never folded. Returns the rows folded away."""
+        rows = [n for n in self.nodes.values() if n.get("view") in views and n.get("href") and ":" in n["id"]]
+        if not rows:
+            return 0
+        refs = {n["id"]: links_view.ref(cat.BY_NAME[n["view"]], n["id"].split(":", 1)[1]) for n in rows}
+        got = groups_of(conn, list(refs.values()))
+        by_group: dict = {}
+        for n in rows:
+            g = got.get(refs[n["id"]])
+            if g and not g[1]:
+                by_group.setdefault(g[0], []).append(n["id"])
+        to, folded = {}, 0
+        for gid, ids in by_group.items():
+            new = people.ENTITY + gid
+            if new in self.nodes:
+                continue
+            first = self.nodes[ids[0]]
+            node = {**first, "id": new, "href": dossier_href(new)}
+            for i in ids[1:]:
+                other = self.nodes[i]
+                node["tags"] = sorted(set(node.get("tags", [])) | set(other.get("tags", [])))
+                for k, x in other.items():
+                    if k not in node or node[k] in (None, "", [], False):
+                        node[k] = x
+                if not node["tags"]:
+                    node.pop("tags")
+            for i in ids:
+                to[i] = new
+            folded += len(ids) - 1
+            self.nodes = {(new if k == ids[0] else k): (node if k == ids[0] else v) for k, v in self.nodes.items()
+                          if k not in ids[1:]}
+        if to:
+            edges, keys = [], set()
+            for e in self.edges:
+                e = {**e, "from": to.get(e["from"], e["from"]), "to": to.get(e["to"], e["to"])}
+                key = (e["from"], e["to"], e["cat"], e.get("via") or e.get("label"))
+                if key not in keys:
+                    keys.add(key)
+                    edges.append(e)
+            self.edges, self._edge_keys = edges, keys
+        return folded
+
     def out(self) -> dict:
         notes = list(self.notes)
         if self.dropped:
@@ -220,6 +265,11 @@ def members(conn, gid: str) -> list:
 
 def rows_of(conn, view: str, keys) -> dict:
     return people.rows_by_key(conn, view, keys)
+
+
+def groups_of(conn, refs: list) -> dict:
+    """{row ref: (group_id, contested)}."""
+    return people.groups_of(conn, refs) if refs else {}
 
 
 def hidden_of(conn, ms: list) -> set:
@@ -830,6 +880,14 @@ def data(conn, ref: str, mode: str = "connections", depth: int = DEPTH, kinds=No
     if c.get("why"):
         return {**base, "ok": False, "centre": parse(ref), "why": c["why"], "nodes": [], "edges": [], "notes": [], "stats": {},
                 "took_ms": round((time.monotonic() - t0) * 1000)}
+    if mode != "connections" and not c.get("view"):
+        # an entity with a company record is drawn as that record: one node for the company, never the entity and its
+        # company record side by side (Arthur, 8 December 2026: "we dont want to be displaying duplicate records")
+        key, _row = company_start(conn, c)
+        if key is not None:
+            own = centre_of(conn, f"companies:{key}")
+            if not own.get("why"):
+                c = own
     pic = Picture()
     pic.node(c["id"], c["label"], kind=c.get("kind") or "", view=c.get("view") or "", href=dossier_href(c["id"]), centre=True,
              depth=0)
@@ -839,6 +897,7 @@ def data(conn, ref: str, mode: str = "connections", depth: int = DEPTH, kinds=No
     else:
         stats = ownership(conn, c, depth, pic) if depth else {}
         stats.update(downstream(conn, c, down, pic))
+        stats["folded"] = pic.fold(conn)
     out = pic.out()
     for n in out["nodes"]:
         n.pop("_cycle", None)

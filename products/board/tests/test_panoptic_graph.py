@@ -32,12 +32,14 @@ class Fake:
     def __init__(self, companies: list, holdings: list):
         self.by_key = {c["key"]: c for c in companies}
         self.holdings = holdings
+        self.groups = {}
 
     def install(self, monkeypatch):
         monkeypatch.setattr(G, "read_row", lambda conn, view, key: dict(self.by_key[key]) if view == "companies" and key in self.by_key else None)
         monkeypatch.setattr(G, "group_of", lambda conn, ref: "")
         monkeypatch.setattr(G, "members", lambda conn, gid: [])
         monkeypatch.setattr(G, "hidden_of", lambda conn, ms: set())
+        monkeypatch.setattr(G, "groups_of", lambda conn, refs: {r: self.groups[r] for r in refs if r in self.groups})
         monkeypatch.setattr(G, "holdings", lambda conn, keys: [h for h in self.holdings if h["entity_key"] in keys])
         monkeypatch.setattr(G, "companies_by_key", lambda conn, keys: {k: self.by_key[k] for k in keys if k in self.by_key})
         monkeypatch.setattr(G, "companies_by_nzbn", lambda conn, nzbns: {})
@@ -278,3 +280,28 @@ def test_the_holdings_of_the_open_company_are_drawn_above_it_with_their_share_an
                         if view == "shareholders" else None)
     p = G.data(None, "shareholders:companies/2/shareholder/0002", "ownership", depth=0)
     assert any(e["to"] == "companies:companies/2" and e["label"].startswith("70%") for e in p["edges"])
+
+
+def test_one_person_is_one_node_and_an_entity_is_drawn_as_its_company_record(group, monkeypatch):
+    """Arthur, 8 December 2026: "we dont want to be displaying duplicate records". Two holdings one group holds are one
+    node with both edges; a contested group and a suppressed row are never folded; an entity opened on ownership is drawn
+    as its company record, one node."""
+    group.holdings.append(holding("1", 4, "Ann E Example", 5, "p3"))
+    group.groups = {"companies:companies/1/shareholder/0002": ("g-ann", False),
+                    "companies:companies/1/shareholder/0004": ("g-ann", False),
+                    "companies:companies/1/shareholder/0003": ("g-bob", True)}
+    x = G.data(None, "companies:companies/1", "ownership")
+    n = by_id(x)
+    assert "entity:g-ann" in n and "shareholders:companies/1/shareholder/0002" not in n
+    assert "shareholders:companies/1/shareholder/0004" not in n and x["stats"]["folded"] == 1
+    assert n["entity:g-ann"]["href"].endswith("d=entity%3Ag-ann")
+    ann = [e for e in x["edges"] if e["from"] == "entity:g-ann"]
+    assert {e["to"] for e in ann} == {"parcel:companies/1:p2", "companies:companies/1"}
+    assert "shareholders:companies/1/shareholder/0003" in n      # contested: kept apart
+    assert HIDDEN not in G.to_json(x)
+    monkeypatch.setattr(G, "members", lambda conn, gid: [{"ref": "companies:companies/1", "view": None,
+                                                           "key": "companies/1", "register": "companies", "name": "", "kind": ""}]
+                        if gid == "companies:companies/1" else [])
+    y = G.data(None, "entity:companies:companies/1", "ownership")
+    assert y["centre"] == "companies:companies/1"
+    assert sum(1 for m in y["nodes"] if m["label"] == "ACME EXAMPLE LIMITED") == 1
