@@ -66,6 +66,11 @@ CSS = """
 .paper.civic .pr-subj .pr-k{font:600 11.5px var(--body);text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:0}
 .paper.civic .pr-subj h2{font:700 28px var(--head,Georgia,serif);margin:.2rem 0 .3rem}
 .paper.civic .pr-subj .pr-meta{font-size:14px;color:var(--mute);margin:0}
+.paper.civic .pr-ppsr{margin:.7rem 0 0}
+.paper.civic .pr-ppsr summary{display:inline-block;cursor:pointer;list-style:none;font:600 13px var(--body);
+  padding:.4rem .8rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.paper.civic .pr-ppsr summary::-webkit-details-marker{display:none}
+.paper.civic .pr-ppsr p{margin:.45rem 0 0;font-size:13.5px;color:var(--mute)}
 .paper.civic .pr-about summary{cursor:pointer;font:600 14.5px var(--body);color:var(--accent)}
 .paper.civic .pr-about p{margin:.5rem 0}.paper.civic .pr-about ul{margin:.3rem 0 .6rem 1.1rem;padding:0}
 .paper.civic .pr-find{display:flex;flex-wrap:wrap;gap:.6rem;align-items:flex-end;margin:.8rem 0 1rem}
@@ -135,7 +140,13 @@ def subject_head(report: dict) -> str:
     dossier = rs.DOSSIER + "?" + urllib.parse.urlencode({"d": ref}) if ref else ""
     return ('<div class="pr-subj"><p class="pr-k">This report is about</p>'
             f'<h2>{esc(name)}</h2><p class="pr-meta">' + " · ".join(esc(x) for x in (said, when) if x)
-            + (f' · <a href="{esc(dossier)}">its dossier</a>' if dossier else "") + "</p></div>")
+            + (f' · <a href="{esc(dossier)}">its dossier</a>' if dossier else "") + "</p>" + PPSR + "</div>")
+
+
+#: the PPSR search, retired as a feature and kept as a mock-up (Arthur, 9 December 2026: "ppsr is retired as a feature
+#: but has a mock up button on the report that can be clicked and says "feature pending."")
+PPSR = ('<details class="pr-ppsr"><summary>Search the Personal Property Securities Register</summary>'
+        '<p>Feature pending.</p></details>')
 
 
 def page(conn, key: str, qs: dict) -> str:

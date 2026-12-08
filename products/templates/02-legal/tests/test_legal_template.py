@@ -37,8 +37,7 @@ NO_CONFLICT = re.compile(r"\b(no conflict|conflict[- ]free|not conflicted|cleare
 GAZETTE = {"gazette_liquidations", "gazette_company_notices", "gazette_liquidators", "gazette_prohibitions", "gazette_bankruptcies"}
 HISTORY_CHECKS = ("company_status", "insolvency_notices", "repeat_insolvency", "amalgamation", "register_events")
 PEOPLE_CHECKS = ("conflict_web", "shared_boards", "repeat_insolvency", "prohibition", "practitioner_roles", "charity_officer_roles", "bankruptcy")
-ALWAYS_BLOCKED = ("client_overlap", "court_judgments", "disciplinary_findings",
-                  "securities_register")
+ALWAYS_BLOCKED = ("client_overlap", "court_judgments", "disciplinary_findings")   # securities_register retired 9 December 2026
 
 
 def toml():
@@ -127,7 +126,7 @@ def test_its_sections_run_in_the_conflicts_clerks_order():
         assert kind in s["gazette"]["text"].lower(), kind
     assert {"charities", "charity_officers", "charity_returns"} <= set(s["money"]["views"]) and "named" in s["money"]["sources"]
     assert not any("charities" in x.get("not_held", []) for x in t["sections"]), "the Charities Register is published and read"
-    assert {"court_coverage", "securities"} <= set(s["not-held"]["not_held"]) and s["not-held"]["views"] == []
+    assert {"court_coverage", "fsp"} <= set(s["not-held"]["not_held"]) and "securities" not in s["not-held"]["not_held"] and s["not-held"]["views"] == []
     assert not {"insolvency", "sanctions", "linz"} & set(s["not-held"]["not_held"]), "published since: read, or left out as not significant (9 November 2026)"
     assert "Disciplinary Tribunal" in s["not-held"]["text"] and "client and matter list" in s["not-held"]["text"]
     views = {r["view"] for r in t["reads"]}

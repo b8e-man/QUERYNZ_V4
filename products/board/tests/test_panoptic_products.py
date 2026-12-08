@@ -37,3 +37,9 @@ def test_the_report_names_its_party_first():
         "statement": "THE WAREHOUSE LIMITED: Registered LTD, NZBN 9429000023795", "dates": {"start": "1982-12-08"}}})
     assert "This report is about" in h and "<h2>THE WAREHOUSE LIMITED</h2>" in h
     assert "Registered LTD, NZBN 9429000023795 · registered Dec 1982" in h and "its dossier" in h
+
+
+def test_the_ppsr_is_a_mock_up_that_says_pending():
+    h = PR.subject_head({"subject": {"title": "X LIMITED", "kind": "organisation", "ref": "companies:companies/1"}})
+    assert '<details class="pr-ppsr"><summary>Search the Personal Property Securities Register</summary>' in h
+    assert "<p>Feature pending.</p>" in h

@@ -68,9 +68,6 @@ NOT_HELD = {
         ("Past directors and shareholders",
          "held for about 33,500 of 756,000 companies; for the rest a person who left a company, or a company that was "
          "removed, is not seen, so the conflict web is today's only"),
-        ("The Personal Property Securities Register (PPSR)",
-         "who holds security over the company's assets, the creditors most likely to be on the other side, is not "
-         "known"),
         ("Most court and tribunal decisions",
          "held: the High Court (38,000 judgments), 152 of the Lawyers and Conveyancers Disciplinary Tribunal's decisions, "
          "135 of the Legal Complaints Review Officer's, 245 of the Tenancy Tribunal's and 204 of the Disputes "

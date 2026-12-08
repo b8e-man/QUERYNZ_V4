@@ -1131,6 +1131,8 @@ def _listed(report, views, flag_id, severity, what, not_held=(), clears=True):
                 sources_held=held, sources_not_held=tuple(not_held))
 
 
+# retired by Arthur, 9 December 2026 ("ppsr is retired as a feature but has a mock up button on the report"): out
+# of RULES; Panoptic's report shows a mock-up button that says "Feature pending."
 def securities_register(report):
     return flag("securities-register", V, "blocked", "info",
                 "who has registered security over the company's assets, and when, is in the Personal Property Securities Register, which is not "
@@ -1594,5 +1596,5 @@ def _of_beside(report, rule, severity):
 RULES = (client_overlap, conflict_web, shared_boards, officers_of_record, holders_of_record, shared_office, company_status, insolvency_notices,
          repeat_insolvency, left_before_notice, amalgamation, register_events, mortgagee_possession, prohibition, bankruptcy, practitioner_roles, young_entity,
          namesake_exposure, walk_coverage, subject_hub, past_roles, charity_officer_roles, charity_integrity_marks, political_money,
-         court_judgments, disciplinary_findings, comcom_coverage, securities_register,
+         court_judgments, disciplinary_findings, comcom_coverage,
          insolvency_register, professional_discipline, sanctions, other_regulators)
