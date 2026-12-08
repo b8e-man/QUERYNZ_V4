@@ -85,7 +85,17 @@ Corroboration, never a link alone. Prominence never scores.
 
    Upper bounds: a person matches on first-and-last-name keys, which also catch other people; an ungrouped row may be
    the same person's or company's other record (a holding row) rather than a namesake. The sample over-weights
-   "possible" (block sampling). Next measure: of the ungrouped rows, how many are distinct people or companies, not rows.
+   "possible" (block sampling).
+
+   Distinct bodies, same sample (8 December 2026): the ungrouped rows are mostly mentions, not bodies: written
+   questions 32%, parliament documents' people 23%, Hansard speeches 21%, Hansard people 6%, court people 6%, Beehive
+   people 5%, LINZ owners 3%; 54% are an MP's rows. Rows cannot be counted as namesakes (lesson: a namesake count
+   means something only where each row is one body). The bound that holds is the middle name (a middle that differs =
+   two people): a "possible" person's ungrouped rows carry a median 14 different middled full names (14 or more
+   people); a "tied" person's a median 1, and 110 of the 146 have an ungrouped row with the same full name.
+   Consequence for this step: ungrouped rows are offered as candidates only from views where a row is one body (a
+   company, a director, a shareholder, a title owner, a register entry); a mention row (a speech, a question, a
+   court party, a diary attendee) is never a candidate, it is another name to resolve.
 3. **Things named together**, conservative mode first, behind the switch, judged on 100 pairs.
 4. **The aggressive mode**, then **meaning similarity** inside it, only if step 3 leaves enough unresolved to justify it.
 5. **Explicit subjects** only where a register is specific (a charity's sectors and purposes; a tender's UNSPSC
