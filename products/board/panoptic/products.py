@@ -92,12 +92,13 @@ def page(conn, key: str, qs: dict) -> str:
             kind, settings = connections.settings_for(conn, ref, None)
             report = build.build(conn, ref, t, since=since or None,
                                  walker=connections.walker(settings, kind, stage=t.stage))
-            body = sr.in_tab(memo.html_body(report), tname)
+            from products.board.panoptic import report_sections
+            body = report_sections.replace(sr.in_tab(memo.html_body(report), tname), report)
             from products.board import lights
             from products.board.panoptic import summary
             from products.board import catalogue
             top = summary.html(report, key, t, lights.current(), dict(catalogue.REGISTERS))
-            body = f"<style>{summary.CSS}</style>" + top + body
+            body = f"<style>{summary.CSS}{report_sections.CSS}</style>" + top + body
         else:
             body = sr.in_tab(memo.search_results(q, search.search(conn, q), tname, since), tname)
     except Exception as e:                      # the page says what failed
