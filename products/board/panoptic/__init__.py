@@ -515,6 +515,35 @@ def watch_of(ln, back: str, on_now: set) -> str:
     return ""
 
 
+def is_entity(ln, centre: str) -> bool:
+    """A line naming a person or organisation: the domain said so (`kind`), or its row is a person's or an
+    organisation's in the catalogue, or it is a group already."""
+    from products.board import catalogue as cat
+    if ln.kind or centre.startswith("entity:"):
+        return True
+    v = cat.BY_NAME.get(centre.partition(":")[0])
+    return v is not None and v.kind in ("person", "organisation")
+
+
+def entity_href(conn, ln, centre: str) -> str:
+    """The entity's dossier (Arthur, 8 December 2026: "I want it to open the entities dossier"): the group the row is
+    in where links/ built one; else the board's search for the name, which lists every row of that name; never the
+    row's own record (a supplier's row reads as its award notice)."""
+    from products.board import catalogue as cat, links_view, people
+    if centre.startswith("entity:"):
+        return panes.dossier_href(centre, ln.text)
+    view, _, key = centre.partition(":")
+    v = cat.BY_NAME.get(view)
+    if v is not None and key:
+        ref = links_view.ref(v, key)
+        hit = people.groups_of(conn, [ref]).get(ref) if conn is not None else None
+        if hit:
+            return panes.dossier_href(f"entity:{hit[0]}", ln.text)
+        if v.kind in ("person", "organisation") and view != "award_suppliers":
+            return panes.dossier_href(centre, ln.text)      # a register's own person or organisation: its dossier
+    return panes.dossier_href("", ln.text)
+
+
 def inspection(conn, x, board: str, open_href: Callable = None, back: str = "") -> str:
     """An Inspection as the pane: title, date, links, then each section's lines; a line's ref opens its row in this
     inspector (`open_href(view:key)`) where the board can place it, else on the board."""
@@ -524,6 +553,8 @@ def inspection(conn, x, board: str, open_href: Callable = None, back: str = "") 
         if open_href is not None and ln.ref.partition(":")[0] in OWN_REFS:
             return open_href(ln.ref)            # a domain's own row (a diary party whole): opens in this inspector
         c = centre_of(conn, ln.ref) if open_href is not None else ""
+        if is_entity(ln, c):                    # a person or organisation opens its dossier (Arthur, 8 December 2026)
+            return entity_href(conn, ln, c)
         return open_href(c) if c and ":" in c and not c.startswith("entity:") else to(Name(ln.text, "", ln.ref))
     links = " · ".join([f'<a href="{esc(h)}" target="_blank" rel="noopener noreferrer">{esc(t)}</a>' for t, h in x.links
                         if h] + ([board] if board else []))

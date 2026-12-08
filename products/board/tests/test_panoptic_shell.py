@@ -322,8 +322,8 @@ def test_a_domain_inspection_is_drawn_as_the_document_not_the_dossier(monkeypatc
     pane = html[html.index('<aside class="pp-insp">'):]
     assert seen == ["court_judgments:c-key"]
     assert "<h2>A v &lt;B&gt;</h2>" in pane and '<h3>Named in the judgment: counsel <span class="n">1</span></h3>' in pane
-    assert 'href="/panoptic/courts?open=court_people%3Ax">Cara</a>' in pane and "for &lt;A&gt;" in pane, \
-        "a named row opens in the inspector, not on the board"
+    assert 'href="/?q=Cara&amp;d=court_people%3Ax">Cara</a>' in pane and "for &lt;A&gt;" in pane, \
+        "a person opens their dossier (Arthur, 8 December 2026)"
     assert "<h3>Not extracted yet</h3><p class=\"note\">none</p>" in pane
     assert "open on the board, with its graph" in pane
 
