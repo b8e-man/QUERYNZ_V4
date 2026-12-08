@@ -28,6 +28,7 @@ PLAIN = {
     "company-status": "Its status on the Companies Register",
     "insolvency-notices": "Liquidation, receivership or administration notices",
     "repeat-insolvency": "Its people's other companies that failed",
+    "left-before-notice": "A person who left a company in the year before it failed",
     "amalgamation": "An amalgamation",
     "register-events": "Removal, restoration or other register events",
     "mortgagee-possession": "A lender taking possession of property",

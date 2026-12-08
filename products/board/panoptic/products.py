@@ -21,12 +21,16 @@ BY_KEY = {p[0]: p for p in PRODUCTS}
 #: 9 December 2026: "an expandable section that explains the customer and problem we are addressing in very simple terms")
 ABOUT = {
     "legal": {
-        "who": "A law firm, before it agrees to act for a new client or against a new opposing party.",
+        "who": ("A law firm, before it agrees to act for a new client or against a new opposing party. Also a bank, "
+                "before it lends to a company or a person: every company the borrower's people have run, and how each "
+                "ended (use case 3, folded in on 9 December 2026)."),
         "problem": (
             "A lawyer may not act for someone if the firm already acts for, or against, them or the people closely "
             "tied to them: that is a conflict of interest. So before taking a case, the firm has to find out who it "
             "would really be dealing with: who runs and owns the company, what other companies those people run, "
             "and whether any of them is in trouble (being wound up, banned, bankrupt, sanctioned, or in court).",
+            "A bank asks the same question from the other side: has this person run companies that failed, "
+            "and did they step down just before the failure?",
             "Today a clerk does this by hand, searching the Companies Office, the Gazette, the Insolvency Register, "
             "court decisions and more, one site at a time.",
         ),

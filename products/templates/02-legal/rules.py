@@ -1182,6 +1182,50 @@ def _with_past_failures(f, report, alone=1):
                 sources_held=tuple(f["sources_held"]) + (PAST_ROLES_HELD,), sources_not_held=f["sources_not_held"], scope=f["scope"])
 
 
+LEFT_WITHIN_DAYS = 365    # a role's filed end this close before an insolvency notice on the same company is shown beside it
+
+
+def left_before_notice(report):
+    """Folded in from use case 3, banking (Arthur, 9 December 2026: "fold 3 into Legal counterparty and conflict check").
+    A role or holding whose end the register files within a year before
+    an insolvency notice on the same company. Two dates, side by side. A role
+    that left the file with no end filed cannot be placed, so it blocks a clear."""
+    if _company_start(report):   # the officers the walk followed (2 November 2026)
+        return flag("left-before-notice", V, "blocked", "amber", f"an officer's past roles on other companies are not held: {PAST_NOT_HELD}; the officers' current other roles are read and listed in the officers section", scope="officer-group")
+    if _other_start(report):
+        return flag("left-before-notice", V, "blocked", "amber", _other_start(report), scope="officer-group")
+    bad = _insolvent_companies(report)
+    hits, unknown = [], []
+    for c, (d, _) in bad.items():
+        if d is None:
+            continue
+        for r in _role_on(report, c):
+            end = _date(r["row"].get("ended_on"))
+            if end is None:
+                if not r["row"].get("in_latest", True):
+                    unknown.append(r)
+                continue
+            gap = (d - end).days
+            if 0 <= gap <= LEFT_WITHIN_DAYS:
+                hits.append((r, end, d, gap))
+    if hits:
+        return flag("left-before-notice", V, "fired", "amber",
+                    f"{len(hits)} of the person's roles end, as the register files them, within {LEFT_WITHIN_DAYS} days before an insolvency notice on "
+                    "the same company: " + "; ".join(f"{r['statement']}: role's end filed {end.isoformat()}, notice {d.isoformat()} ({gap} days apart)"
+                                                     for r, end, d, gap in hits[:EXAMPLES]),
+                    citations=tuple(r["ref"] for r, *_ in hits), scope="officer-group")
+    if unknown:
+        return flag("left-before-notice", V, "blocked", "amber",
+                    f"{len(unknown)} of the person's roles on a company with an insolvency left the companies file with no end filed, so their end "
+                    "cannot be set beside the notice", scope="officer-group")
+    if _walk_short(report):
+        return flag("left-before-notice", V, "blocked", "amber", "the walk stopped before reading every company the person has a row on",
+                    scope="officer-group")
+    return _clear_or_past("left-before-notice", "amber",
+                f"no role of the person's ends within {LEFT_WITHIN_DAYS} days before an insolvency notice on the same company",
+                sources_held=(GAZETTE_HELD, "Companies register directors and shareholders (pub.directors, pub.shareholders)"), scope="officer-group")
+
+
 def repeat_insolvency(report):
     """repeat-insolvency, with a namesake's past role at a failed company as an amber warning (option b, 2 November 2026)."""
     return _with_past_failures(_repeat_insolvency_own(report), report, alone=2)   # a repeat needs two
@@ -1548,7 +1592,7 @@ def _of_beside(report, rule, severity):
 
 
 RULES = (client_overlap, conflict_web, shared_boards, officers_of_record, holders_of_record, shared_office, company_status, insolvency_notices,
-         repeat_insolvency, amalgamation, register_events, mortgagee_possession, prohibition, bankruptcy, practitioner_roles, young_entity,
+         repeat_insolvency, left_before_notice, amalgamation, register_events, mortgagee_possession, prohibition, bankruptcy, practitioner_roles, young_entity,
          namesake_exposure, walk_coverage, subject_hub, past_roles, charity_officer_roles, charity_integrity_marks, political_money,
          court_judgments, disciplinary_findings, comcom_coverage, securities_register,
          insolvency_register, professional_discipline, sanctions, other_regulators)
