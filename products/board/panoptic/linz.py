@@ -110,7 +110,7 @@ def inspect(conn, ref: str) -> Inspection:
     t = got[0]
     extra = _rows(conn, "SELECT spatial_extents_shared, read_from, profile, profile_version, loaded_at "
                         "FROM pub.linz_titles WHERE title_no = %s", (title_no,))[0]
-    owners = _rows(conn, "SELECT name, corporate_name, prime_surname, prime_other_names, name_suffix, owner_type, kind, "
+    owners = _rows(conn, "SELECT key, name, corporate_name, prime_surname, prime_other_names, name_suffix, owner_type, kind, "
                          "estate_share FROM pub.linz_title_owners WHERE title_no = %s ORDER BY key", (title_no,))
     facts = tuple(Line(text=str(v), note=k, watch=("none",)) for k, v in (
         ("title number", t.get("title_no")), ("type", t.get("type")), ("land district", t.get("land_district")),
@@ -125,7 +125,8 @@ def inspect(conn, ref: str) -> Inspection:
         parts = " ".join(x for x in (o.get("prime_other_names"), o.get("prime_surname"), o.get("name_suffix")) if x)
         note = " · ".join(x for x in (o.get("kind") or o.get("owner_type"), f"share {o['estate_share']}"
                                       if o.get("estate_share") else "", f"as filed: {parts}" if parts and parts != shown else "") if x)
-        people.append(Line(text=shown, note=note, watch=("none",)))
+        people.append(Line(text=shown, note=note, ref=f"linz_title_owners:{o['key']}",
+                           kind="organisation" if o.get("corporate_name") else "person"))
     # the other titles each owner's exact name holds (the register gives no owner id: a shared name may be two people)
     names = list(dict.fromkeys(o.get("name") for o in owners if o.get("name")))[:6]
     others = _rows(conn, "SELECT o.name, t.title_no, t.type, t.land_district, t.issued_on FROM pub.linz_title_owners o "

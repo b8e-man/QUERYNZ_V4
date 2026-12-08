@@ -81,7 +81,8 @@ def inspect(conn, ref: str):
         possible = [t for t in ties.get(e["entity"], []) if t["status"] == "possible"]
         note = " · ".join([e["kind"] or "", f"{e['mentions']} mentions" if e.get("mentions") else ""] + flags
                           + ([f"{len(possible)} possible register matches"] if possible and not tie else []))
-        lines.append(Line(e["name"], note.strip(" ·"), ref=tie[0]["entity_id"] if tie else ""))
+        lines.append(Line(e["name"], note.strip(" ·"), ref=tie[0]["entity_id"] if tie else "",
+                          kind="organisation" if (e.get("kind") or "").startswith("org") else "person"))
     sections.append(("Named in the article", tuple(lines) or (Line("no name read"),)))
     by: dict = {}
     for i in items:

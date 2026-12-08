@@ -107,7 +107,9 @@ def inspect(conn, ref: str) -> Inspection:
     if not got:
         return Inspection(title="Award notice", why="notice not found in the tenders register")
     n = got[0]
-    facts = tuple(Line(text=str(v), note=k, watch=("none",)) for k, v in (
+    agencies = {"agency", "department"}
+    facts = tuple(Line(text=str(v), note=k, watch=() if k in agencies else ("none",),
+                       kind="organisation" if k in agencies else "") for k, v in (
         ("agency", text(n.get("posting_agency"))), ("department", text(n.get("department"))),
         ("GETS id", n.get("rfx_id")), ("reference", n.get("reference_number")), ("type", n.get("rfx_type")),
         ("competition", n.get("competition_type")), ("coverage", n.get("tender_coverage")),
@@ -116,13 +118,14 @@ def inspect(conn, ref: str) -> Inspection:
         ("value", money(n.get("value_nzd"))), ("value as published", n.get("awarded_amount_as_published")),
         ("value note", n.get("value_note")), ("regions", n.get("regions")), ("categories", n.get("categories")),
         ("era", n.get("era"))) if v not in (None, "", [], ()))
-    sup = _rows(conn, "SELECT business_name, nzbn, nzbn_as_published, country FROM pub.award_suppliers "
+    sup = _rows(conn, "SELECT key, business_name, nzbn, nzbn_as_published, country FROM pub.award_suppliers "
                       "WHERE notice_key = %s ORDER BY key", (key,))
     people = tuple(Line(text=text(s["business_name"]) or "name not published",
                         note=" · ".join(x for x in (f"NZBN {s['nzbn']}" if s.get("nzbn") else
                                                     (f"NZBN as published {s['nzbn_as_published']}" if s.get("nzbn_as_published") else ""),
                                                     s.get("country")) if x),
-                        ref=f"companies:companies/{s['nzbn']}" if s.get("nzbn") else "") for s in sup)
+                        ref=f"companies:companies/{s['nzbn']}" if s.get("nzbn") else f"award_suppliers:{s['key']}",
+                        kind="organisation") for s in sup)
     source = tuple(Line(text=str(v), note=k, watch=("none",)) for k, v in (
         ("report", n.get("report_date")), ("read from", n.get("read_from")),
         ("profile", f"{n.get('profile')} v{n.get('profile_version')}" if n.get("profile") else None),

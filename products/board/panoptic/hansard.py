@@ -549,7 +549,7 @@ def inspect(conn, ref: str):
                           " · ".join(y for y in (f"as printed: {x['role']}" if x["role"] and x["seat"] in said else x["role"],
                                                  f"{x['n']} turn{'s' if x['n'] != 1 else ''}",
                                                  "as printed" if x["printed"] else "") if y),
-                          ref=f"house:{x['seat']}" if x["seat"] else "") for who, x in who_spoke.items())
+                          ref=f"house:{x['seat']}" if x["seat"] else "", kind="person") for who, x in who_spoke.items())
     try:
         text = tuple(Line(p) for p in section_text(conn, r))
     except Exception as e:                          # a record that cannot be read or split: said, never blank

@@ -407,8 +407,9 @@ def inspect(conn, ref: str) -> Inspection | None:
     elif doc.get("summary"):                    # a model's sentence may carry a name the judgment withholds (limit 16)
         decided.append(Line("summary not shown: the judgment withholds names"))
     decided += [Line(o, "outcome") for o in (j.get("outcome") or []) if o]
-    if j.get("judges"):
-        decided.append(Line(", ".join(j["judges"]) if isinstance(j["judges"], list) else str(j["judges"]), "judges"))
+    if j.get("judges"):                         # each judge a line of their own, opening as a name (8 December 2026)
+        decided += [Line(x, "judge", kind="person") for x in
+                    (j["judges"] if isinstance(j["judges"], list) else [str(j["judges"])]) if x]
     if j.get("case_numbers"):
         decided.append(Line(", ".join(j["case_numbers"]), "case numbers"))
     sup = j.get("suppression")

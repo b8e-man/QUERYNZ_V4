@@ -542,7 +542,7 @@ def inspection(conn, x, board: str, open_href: Callable = None, back: str = "") 
     for heading, lines in x.sections:
         items = []
         for ln in lines:
-            where = ln.href or (opens(ln) if ln.ref else "")
+            where = ln.href or (opens(ln) if ln.ref else (panes.dossier_href("", ln.text) if ln.kind else ""))
             text = f'<a href="{esc(where)}">{esc(ln.text)}</a>' if where else esc(ln.text)
             items.append(f'<li>{text}' + (f' <span class="note">{esc(ln.note)}</span>' if ln.note else "")
                          + (watch_of(ln, back, on_now) if back else "") + "</li>")

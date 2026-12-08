@@ -55,6 +55,8 @@ class Line:
     href: str = ""
     ref: str = ""
     watch: tuple = ()
+    kind: str = ""          # person | organisation: a name with no record of its own still opens, as a board search for
+    #                         it (Arthur, 8 December 2026: "all entities in all inspectors are clickable")
 
 
 @dataclass(frozen=True)
