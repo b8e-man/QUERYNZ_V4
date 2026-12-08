@@ -882,6 +882,12 @@ CSS = """
   background:transparent;border:0;border-top:1px solid var(--line,#d8dee5);padding:.3rem 0;cursor:pointer;text-decoration:none}
 .pg-hover a:hover,.pg-hover button:hover,.pg-hover a:focus-visible,.pg-hover button:focus-visible{text-decoration:underline}
 .pg-hover-said{display:block;color:var(--mute,#5b6876);border-top:1px solid var(--line,#d8dee5);padding:.3rem 0}
+.pg-side{position:fixed;top:0;right:0;bottom:0;z-index:60;display:none;width:min(44rem,94vw);overflow:auto;
+  background:var(--paper,#fff);color:var(--ink,#15202b);border-left:1px solid var(--line,#d8dee5);
+  box-shadow:-6px 0 18px rgba(21,32,43,.18);padding:1rem 1.3rem 2rem}
+.pg-side-close{float:right;font-size:22px;line-height:1;background:none;border:0;cursor:pointer;color:inherit;padding:.1rem .3rem}
+.pg-side-full{display:inline-block;font-size:12.5px;margin-bottom:.6rem;color:var(--accent,#0f6e6e)}
+.pg-side-body .pp-dossier{margin:0}
 .pg-canvas svg{display:block;font-family:var(--body,system-ui,sans-serif)}
 .pg-canvas svg text{font:11px var(--body,system-ui,sans-serif);fill:#15202b;paint-order:stroke;stroke:#fff;stroke-width:3px;
   stroke-linejoin:round}

@@ -45,9 +45,9 @@ Corroboration, never a link alone. Prominence never scores.
 
 ## Problems found when checked (8 December 2026)
 
-1. **The test case has nothing in it.** Of 4,745,690 names read from 606,033 news articles, none contains "warehouse":
-   The Warehouse is lost before resolution (the news reader, or the name gate in front of it). Context cannot resolve a
-   name never read.
+1. **Withdrawn (a wrong check, 8 December 2026):** the first count searched `entity`, an id, not the name. Measured on
+   the name: "The Warehouse" is read 956 times; 944 are tied to THE WAREHOUSE LIMITED (one group, correct), 76 are
+   possible (2 or 3 candidates). The Warehouse is not a hard case for this card; the 76 are.
 2. **The right candidate is often not offered.** links/news.py matches a news name only against grouped entities;
    12,257,893 of the 17,905,416 rows the links work on (68%) are in no group, so a person known only as an ungrouped row
    is no candidate.
@@ -70,7 +70,7 @@ Corroboration, never a link alone. Prominence never scores.
 
 ## The order
 
-1. **Why The Warehouse and other ordinary-word names never reach the news reading** (reader or gate); fix upstream.
+1. ~~Why The Warehouse never reaches the news reading~~: it does (problem 1, withdrawn).
 2. **Offer ungrouped rows as candidates** and recheck the name-alone ties (point 3), reported as counts before any
    change to what is shown.
 3. **Things named together**, conservative mode first, behind the switch, judged on 100 pairs.
@@ -78,7 +78,7 @@ Corroboration, never a link alone. Prominence never scores.
 5. **Explicit subjects** only where a register is specific (a charity's sectors and purposes; a tender's UNSPSC
    categories).
 
-Test cases once step 1 is done: The Warehouse; names that are something else (Hamilton the city or the person, a
+Test cases: The Warehouse's 76 possible mentions (2 or 3 candidates); names that are something else (Hamilton the city or the person, a
 racehorse named after a person).
 
 ## The subject register (discovery and counting)

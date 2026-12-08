@@ -7,6 +7,9 @@
 //   columns to the company's left, ten levels; its holdings in columns to its right; one column a tier, each column
 //   ordered to keep the lines short and uncrossed. A "+" on a company at the left edge fetches one more level; a hover
 //   on a company offers its owners (its own dossier, opened on its ownership) and its holdings (drawn here).
+//   A click on a node opens its menu (Arthur, 8 December 2026): expand it (connections: its own step; ownership: its
+//   owners one more level, its holdings), collapse what its expansion brought in, and open its dossier in a panel over
+//   the page, without the graph (the Dossier page read and its dossier block shown; a link to the full page).
 //   The edge-category tick boxes hide and show edges here, without asking again; the choice is kept in this browser.
 (function () {
   "use strict";
@@ -354,12 +357,8 @@
       }
       var tt = el("title", {}, g);
       tt.textContent = n.label + (n.note ? " · " + n.note : "") + (n.matched ? " · matched " + n.matched : "");
-      g.addEventListener("click", function () { self.pick(id); });
-      if (own && n.view === "companies") {
-        g.addEventListener("mouseenter", function () { self.menu(id, P(id)); });
-        g.addEventListener("focus", function () { self.menu(id, P(id)); });
-        g.addEventListener("mouseleave", function () { self.menuLater(); });
-      }
+      // a click on a node opens its menu: expand, collapse, its dossier in a side panel (Arthur, 8 December 2026)
+      g.addEventListener("click", function (ev) { ev.stopPropagation(); self.pick(id); });
       g.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); self.pick(id); } });
       if (own && n.more) {
         var plus = el("g", { "class": "plus", role: "button", tabindex: "0", "aria-label": "one more level of owners of " + n.label }, g);
@@ -419,27 +418,87 @@
     if (this.mode === "ownership" && typeof n.effective === "number") { bits.push("effective share " + pct(n.effective) + " (computed)"); }
     if (n.cycle) { bits.push("a cycle: it holds, through others, a company that holds it; followed no further"); }
     if (bits.length) { this.info.appendChild(document.createTextNode(" · " + bits.join(" · "))); }
-    if (n.href) {
-      this.info.appendChild(document.createTextNode(" · "));
-      var a = document.createElement("a"); a.href = n.href; a.textContent = "open its dossier"; this.info.appendChild(a);
-    }
-    if (this.mode === "connections" && !this.opened[id] && n.kind !== "parcel") {
-      this.load(id, 0, id);              // a click adds the node's own step
-    } else if (this.mode === "ownership" && n.view === "companies") {
-      if (n.more) {
-        this.info.appendChild(document.createTextNode(" · "));
-        var more = document.createElement("button"); more.type = "button"; more.textContent = "its owners, one more level";
-        more.addEventListener("click", function () { self.load(id, 1, id, 0); });
-        this.info.appendChild(more);
-      }
-      if (!this.downOpened[id]) {
-        this.info.appendChild(document.createTextNode(" · "));
-        var held = document.createElement("button"); held.type = "button"; held.textContent = "its holdings, here";
-        held.addEventListener("click", function () { self.load(id, 0, id, 1); });
-        this.info.appendChild(held);
-      }
-    }
     this.draw();
+    if (this.drawn && this.drawn[id]) { this.menu(id, this.drawn[id]); }
+  };
+
+  // what a node's menu can do: [label, function] in order; expand and collapse by mode, then the dossier
+  Graph.prototype.actions = function (id) {
+    var self = this, n = this.nodes[id], out = [];
+    var expand = function (depth, down) { return function () { self.remember(id); self.load(id, depth, id, down); }; };
+    if (this.mode === "connections") {
+      if (!this.opened[id] && n.kind !== "parcel") { out.push(["Expand: its own connections", expand(0, 0)]); }
+    } else if (n.view === "companies") {
+      if (n.more) { out.push(["Expand ◀ its owners, one more level", expand(1, 0)]); }
+      if (!this.downOpened[id]) { out.push(["Expand ▶ its holdings", expand(0, 1)]); }
+    }
+    if (id !== this.root && this.children(id).length) {
+      out.push(["Collapse: hide what it expanded", function () { self.collapse(id); }]);
+    }
+    if (n.href) { out.push(["Open its dossier", function () { self.side(n); }]); }
+    return out;
+  };
+
+  // the nodes a node's own expansion brought in, and theirs in turn (never the root)
+  Graph.prototype.children = function (id) {
+    var self = this, out = [], seen = {};
+    (function sweep(p) {
+      self.order.forEach(function (c) {
+        var m = self.nodes[c];
+        if (m && m.parent === p && c !== self.root && !seen[c]) { seen[c] = true; out.push(c); sweep(c); }
+      });
+    })(id);
+    return out;
+  };
+
+  Graph.prototype.remember = function (id) {   // a node's "+" before an expansion, so a collapse can give it back
+    var n = this.nodes[id];
+    if (n && n.moreWas === undefined) { n.moreWas = n.more; }
+  };
+
+  Graph.prototype.collapse = function (id) {
+    var self = this, gone = {};
+    this.children(id).forEach(function (c) { gone[c] = true; });
+    this.order = this.order.filter(function (c) { return !gone[c]; });
+    Object.keys(gone).forEach(function (c) { delete self.nodes[c]; delete self.opened[c]; delete self.downOpened[c]; });
+    this.edges = this.edges.filter(function (e) { return !gone[e.from] && !gone[e.to]; });
+    this.edgeKeys = {};
+    this.edges.forEach(function (e) { self.edgeKeys[e.from + "|" + e.to + "|" + e.cat + "|" + (e.via || e.label)] = true; });
+    var n = this.nodes[id];
+    delete this.opened[id]; delete this.downOpened[id];
+    if (n && n.moreWas !== undefined) { n.more = n.moreWas; delete n.moreWas; }
+    if (this.mode === "ownership") { this.effective(); }
+    this.hide();
+    this.draw();
+  };
+
+  // the node's dossier in a panel over the page, without its graph: the Dossier page read and its dossier block shown
+  Graph.prototype.side = function (n) {
+    var self = this;
+    this.hide();
+    if (!this.sideBox) {
+      this.sideBox = document.createElement("aside");
+      this.sideBox.className = "pg-side";
+      this.sideBox.setAttribute("role", "dialog");
+      this.sideBox.setAttribute("aria-label", "dossier");
+      (this.box.closest(".paper") || document.body).appendChild(this.sideBox);   // inside the page, so its colours hold
+      document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") { self.sideBox.style.display = "none"; } });
+    }
+    var s = this.sideBox;
+    s.innerHTML = "";
+    var close = document.createElement("button"); close.type = "button"; close.className = "pg-side-close";
+    close.setAttribute("aria-label", "close"); close.textContent = "×";
+    close.addEventListener("click", function () { s.style.display = "none"; });
+    var full = document.createElement("a"); full.href = n.href; full.className = "pg-side-full"; full.textContent = "open the full dossier page";
+    var body = document.createElement("div"); body.className = "pg-side-body"; body.textContent = "reading the dossier…";
+    s.appendChild(close); s.appendChild(full); s.appendChild(body);
+    s.style.display = "block";
+    fetch(n.href, { credentials: "same-origin" }).then(function (r) { return r.text(); }).then(function (html) {
+      var doc = new DOMParser().parseFromString(html, "text/html");
+      var d = doc.querySelector(".pp-dossier") || doc.querySelector(".po-why");
+      body.innerHTML = "";
+      if (d) { body.appendChild(document.importNode(d, true)); } else { body.textContent = "the dossier could not be read"; }
+    }).catch(function () { body.textContent = "the dossier could not be read"; });
   };
 
   // the people and organisations drawn now: [[ref, label]], no joint parcel, no event, no suppressed name, at most 250
@@ -461,7 +520,8 @@
       this.hoverBox = document.createElement("div");
       this.hoverBox.className = "pg-hover";
       this.hoverBox.addEventListener("mouseenter", function () { clearTimeout(self.menuTimer); });
-      this.hoverBox.addEventListener("mouseleave", function () { self.menuLater(); });
+      this.hoverBox.addEventListener("click", function (ev) { ev.stopPropagation(); });
+      this.canvas.addEventListener("click", function () { self.hide(); });   // a click elsewhere closes the menu
       this.canvas.appendChild(this.hoverBox);
     }
     if (this.hoverBox.parentNode !== this.canvas) { this.canvas.appendChild(this.hoverBox); }
@@ -469,22 +529,15 @@
     b.innerHTML = "";
     var name = document.createElement("div"); name.className = "pg-hover-name"; name.textContent = cut(n.label, 40);
     b.appendChild(name);
-    if (n.href && id !== this.root) {
-      var up = document.createElement("a"); up.href = n.href; up.textContent = "◀ its owners: open its ownership";
-      b.appendChild(up);
-    } else if (n.more) {
-      var upMore = document.createElement("button"); upMore.type = "button"; upMore.textContent = "◀ its owners: one more level";
-      upMore.addEventListener("click", function () { self.load(id, 1, id, 0); self.hide(); });
-      b.appendChild(upMore);
-    }
-    if (!this.downOpened[id]) {
-      var down = document.createElement("button"); down.type = "button"; down.textContent = "▶ its holdings: show here";
-      down.addEventListener("click", function () { self.load(id, 0, id, 1); self.hide(); });
-      b.appendChild(down);
-    } else {
-      var done = document.createElement("span"); done.className = "pg-hover-said";
-      done.textContent = n.note_down ? "▶ " + n.note_down : "▶ its holdings are drawn to its right";
-      b.appendChild(done);
+    var acts = this.actions(id);
+    acts.forEach(function (a) {
+      var btn = document.createElement("button"); btn.type = "button"; btn.textContent = a[0];
+      btn.addEventListener("click", function (ev) { ev.stopPropagation(); self.hide(); a[1](); });
+      b.appendChild(btn);
+    });
+    if (!acts.length) {
+      var none = document.createElement("span"); none.className = "pg-hover-said"; none.textContent = "nothing more to open here";
+      b.appendChild(none);
     }
     b.style.left = Math.max(0, p.x + 16) + "px";
     b.style.top = Math.max(0, p.y - 10) + "px";
