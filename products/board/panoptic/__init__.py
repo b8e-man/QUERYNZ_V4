@@ -279,7 +279,9 @@ def row(ds: list, on: str = "", counts: dict = None, newest: dict = None) -> str
     feeds = (f'<details class="po-feeds{" on" if current else ""}"><summary><span class="t">Feeds'
              f'{(" · " + esc(current)) if current else ""}</span> <span class="caret">▾</span></summary>'
              f'<div class="po-menu">{"".join(tiles)}</div></details>')
-    return f'<nav class="po-row">{feeds}{"".join(own)}</nav>'
+    # Home first: Panoptic's front page (Arthur, 8 December 2026: "lets get a home button in the panoptic nav bar")
+    home = f'<a class="own home{" on" if on == "-" else ""}" data-d="home" href="{esc(PATH)}"><div class="t">Home</div></a>'
+    return f'<nav class="po-row">{home}{feeds}{"".join(own)}</nav>'
 
 
 def bar(d: Domain, conn, f: dict, today: dt.date = None, shown: tuple = None) -> str:

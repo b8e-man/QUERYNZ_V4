@@ -269,3 +269,11 @@ def test_a_record_link_in_the_dossier_stays_in_panoptic_a_company_row_opening_th
     assert 'href="/panoptic/dossier?d=companies%3Acompanies%2F9429030982475"' in out
     assert 'href="/panoptic/dossier?d=court_judgment_parties%3Ak1"' in out
     assert 'href="/doc/abc"' in out and 'all=1' in out
+
+
+def test_the_nav_row_starts_with_home():
+    from products.board import panoptic as P
+    ds, _ = P.domains()
+    html = P.row(ds, "courts")
+    assert html.index('data-d="home"') < html.index("po-feeds") and f'href="{P.PATH}"' in html
+    assert 'class="own home on"' in P.row(ds, "-")
