@@ -72,6 +72,8 @@ body:has(.paper.civic) main{background:#eef1f4;color-scheme:light}
 .paper.civic .po-feeds .po-menu{background:var(--paper);border:1px solid var(--line);border-radius:8px;
   box-shadow:0 6px 18px rgba(21,32,43,.16);padding:.35rem}
 .paper.civic .po-feeds .po-menu a{justify-content:flex-start}
+.paper.civic .po-feeds summary .t{white-space:nowrap}
+.paper.civic .po-feeds .po-menu{min-width:max-content}
 .paper.civic .po-row.big{display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:1rem;margin-top:1.2rem}
 .paper.civic .po-row.big a{display:block;background:var(--paper);border:1px solid var(--line);border-top:3px solid var(--dom);
   border-radius:10px;padding:1rem 1.1rem;color:var(--ink)}

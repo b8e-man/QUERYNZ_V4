@@ -279,9 +279,16 @@ def row(ds: list, on: str = "", counts: dict = None, newest: dict = None) -> str
     feeds = (f'<details class="po-feeds{" on" if current else ""}"><summary><span class="t">Feeds'
              f'{(" · " + esc(current)) if current else ""}</span> <span class="caret">▾</span></summary>'
              f'<div class="po-menu">{"".join(tiles)}</div></details>')
+    # the products (the use cases) in a second drop-down (Arthur, 9 December 2026: "new dropdown. "Products"")
+    from products.board.panoptic import products
+    pon = on[len("products/"):] if on.startswith("products/") else ""
+    plabel = products.short_of(pon)
+    prods = (f'<details class="po-feeds{" on" if on.startswith("products") else ""}"><summary><span class="t">Products'
+             f'{(" · " + esc(plabel)) if plabel else ""}</span> <span class="caret">▾</span></summary>'
+             f'<div class="po-menu">{"".join(products.menu_items(pon))}</div></details>')
     # Home first: Panoptic's front page (Arthur, 8 December 2026: "lets get a home button in the panoptic nav bar")
     home = f'<a class="own home{" on" if on == "-" else ""}" data-d="home" href="{esc(PATH)}"><div class="t">Home</div></a>'
-    return f'<nav class="po-row">{home}{feeds}{"".join(own)}</nav>'
+    return f'<nav class="po-row">{home}{feeds}{prods}{"".join(own)}</nav>'
 
 
 def bar(d: Domain, conn, f: dict, today: dt.date = None, shown: tuple = None) -> str:
@@ -1052,6 +1059,9 @@ def render(conn, path: str, qs: dict, today: dt.date = None) -> str:
         inner = row(ds, key) + dossier.page(conn, qs, today)
     elif key in dict(OWN_PAGES):
         inner = row(ds, key) + own_page(key, ds, conn, qs, today)
+    elif key == "products" or key.startswith("products/"):
+        from products.board.panoptic import products
+        inner = row(ds, key) + products.page(conn, key.partition("/")[2], qs)
     elif key == "graph":                        # the dossier's graph alone, for testing it (graph.py; the JSON: server.py)
         from products.board.panoptic import graph
         inner = row(ds) + front.mast("Panoptic · Graph", "the dossier's graph, alone", "QueryNZ") + graph.page(qs)

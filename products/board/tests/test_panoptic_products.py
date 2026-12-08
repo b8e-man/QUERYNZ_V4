@@ -1,0 +1,25 @@
+"""Products: the use cases in Panoptic, use case 2 first (Arthur, 9 December 2026)."""
+from products.board import panoptic as P
+from products.board.panoptic import products as PR
+
+
+def test_the_products_drop_down_follows_feeds_and_holds_use_case_2_first():
+    ds, _ = P.domains()
+    html = P.row(ds, "courts")
+    assert html.index("po-feeds") < html.index(">Products") < html.index('data-d="watchlist"')
+    assert PR.PRODUCTS[0][:2] == ("legal", 2)
+    assert 'href="/panoptic/products/legal"' in html and "2 · Legal counterparty and conflict check" in html
+    assert "Products · use case 2" in P.row(ds, "products/legal")
+
+
+def test_the_reports_links_stay_on_the_product_page_without_the_template():
+    body = ('<a href="/subject-report?ref=companies%3Acompanies%2F1&amp;template=legal&amp;since=2026-01-01">x</a>'
+            '<form action="/subject-report">')
+    out = PR.kept_here(body, "legal")
+    assert 'href="/panoptic/products/legal?ref=companies%3Acompanies%2F1&amp;since=2026-01-01"' in out
+    assert 'action="/panoptic/products/legal"' in out and "template" not in out
+
+
+def test_an_empty_product_page_asks_for_a_name_and_reads_nothing():
+    html = PR.page(None, "legal", {})
+    assert "Legal counterparty and conflict check" in html and "use case 2" in html and "Type a name" in html
