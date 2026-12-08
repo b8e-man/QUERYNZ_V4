@@ -6,50 +6,79 @@ session: integrator
 opened: 2026-12-06
 
 Parked by Arthur, 6 December 2026 ("tags are too much. let's card them and park the card"); unparked 8 December 2026
-with its linking purpose ("unpark the subjects card and add the linking purpose"); rewritten the same day on his word
-("yes rewrite the card that way") after the integrator's view: the purpose is right, but a subject register is not the
-way to serve it.
+with its linking purpose ("unpark the subjects card and add the linking purpose"); rewritten on his word ("yes rewrite
+the card that way"), then checked for problems and made conservative on his word: "let's adopt a conservative approach.
+this is useful if we can make it work but we dont want to accidentally pollute our links. we need to be able to turn it
+off and we want a conservative version and a more aggressive version".
 
 ## The purpose
 
 Subjects were first meant as evidence for resolving who a name in a document is (Arthur, 15 November 2026: "we need to
 use article wide themes like the horsefarming example ... as a tool for correlation"; 25 November: place and name
-rarity "are corroboration. like the thematic corroboration we have discussed with the news articles"). That is the gap
-the links have: almost every cross-register link is near because only the name agrees (8 December 2026: 926,949
-company-to-LINZ owner links, near; across registers LINZ confirms only 782 court-to-title links). The document's
-context is the missing second agreement. It is corroboration, never a link alone: each links rule names the
-combination it needs, counted by tier ([[corroboration-by-tier]]), measured and judged by the links method (20 pairs,
-Arthur rules). Prominence never scores.
+rarity "are corroboration. like the thematic corroboration we have discussed with the news articles"). Almost every
+cross-register link is near because only the name agrees; the document's context is the missing second agreement.
+Corroboration, never a link alone. Prominence never scores.
 
-## Why not a subject register for it
+## Safety first (Arthur's conditions)
 
-- The register side is thin: most rows to resolve are people (directors, owners, donors), and no register gives a
-  person a subject; one taken from their companies blurs across many companies.
-- Companies' industry codes (BIC) are self-declared, often missing or stale, and coarse: "mussel farming" in an article
-  against "agriculture, forestry and fishing" on a company is weak evidence.
-- It needs one vocabulary on both sides: 634,571 free subject names curated into a reviewed hierarchy and every
-  register's codes mapped onto it, months of review before one link improves.
-- Of the six kinds of evidence in docs/research/news-reader-plan.md ("Correlation"), subject agreement is the weakest;
-  things named together, place and time are more precise and need no vocabulary.
+- **Nothing pollutes the links.** Context-resolved ties are written to their own table (a `context_ties` beside
+  `links.news_ties`), each carrying its mode, rule version and evidence. They never enter `pub.links`, never make or
+  merge a group in `pub.groups`, and never feed the lists of things tied to a candidate (no feedback loop: errors
+  cannot compound across links builds).
+- **An off switch.** One setting turns it off. Off, every reader (feeds, Panoptic, dossiers) sees exactly today's ties,
+  and the table can be wiped and rebuilt (regenerable). A consumer reads it only through one view that is empty when
+  the switch is off.
+- **Two modes, each its own rule version, built side by side so they can be compared:**
+  - **Conservative** (the default when on): a candidate wins only when it has at least two independent pieces of
+    specific evidence that no other candidate has; each piece is a confirmed tie within the candidate's own group (a
+    company number, a trading name, a co-director with a rare name, a farm or vessel); evidence older than ten years
+    before the document's date does not count; no meaning similarity; never on allegation articles (crime, courts,
+    charges); a tie it makes only ever upgrades a "possible" to "tied", never overrides an existing tie.
+  - **Aggressive**: one specific piece of evidence plus agreement of place or meaning similarity above a threshold
+    set from judged pairs; dated evidence weighted, not cut off; may also challenge an existing name-alone tie (marks it
+    "contested", never removes it); still never on allegation articles.
+  - Each mode's output is shown apart (labelled conservative or aggressive) until Arthur rules that one may stand in
+    feeds and dossiers.
+- **Hard limits in both modes:** only a printed name is ever a candidate; an unnamed or suppressed mention ("a man who
+  cannot be named") is never resolved (limit 16); a candidate's profile carries no home address (limit 15); embedding
+  candidate profiles is a reading task (profile updated, Arthur told first).
 
-## The approach, in order
+## Problems found when checked (8 December 2026)
 
-1. **Named together.** For each candidate row, what the registers tie to it: co-directors and co-shareholders, its
-   companies and theirs, trading names, a charity's officers, its titles' land districts, a farm or a vessel (the horse
-   farm case, widened). Found in the same document, each is evidence. No model, no vocabulary. Built and measured
-   first.
-2. **Meaning similarity.** The estate already embeds every document passage (support/search, bge-m3). Each candidate
-   row gets a short text profile built from its registers only (its name, its industry code's words, a charity's
-   purpose, its companies, its directors' other companies, its places), embedded with the same model. The similarity
-   between the passage around a mention and each candidate's profile is the thematic evidence, with no vocabulary to
-   maintain. Embedding the profiles is a reading task of the registers: the profile is written and Arthur told first.
-3. **Explicit subjects only where a register is specific:** a charity's sectors and purposes; a tender's categories
-   (UNSPSC codes, fine-grained). These match a document's words directly.
-4. **The subject register** (below) stays for discovery and counting, not as a step linking waits on.
+1. **The test case has nothing in it.** Of 4,745,690 names read from 606,033 news articles, none contains "warehouse":
+   The Warehouse is lost before resolution (the news reader, or the name gate in front of it). Context cannot resolve a
+   name never read.
+2. **The right candidate is often not offered.** links/news.py matches a news name only against grouped entities;
+   12,257,893 of the 17,905,416 rows the links work on (68%) are in no group, so a person known only as an ungrouped row
+   is no candidate.
+3. **"Tied" is not safe either.** 952,005 news names are tied by name alone because exactly one group carries the name;
+   a namesake outside the registers, or an ungrouped row, is tied anyway. The approach must check these too, not only
+   the 4,247,241 "possible".
+4. **Richness bias is prominence by another route.** A candidate with more companies and co-directors offers more to
+   find and a richer profile to match. Evidence is scored against the chance of the co-mention by coincidence (how
+   common each named thing is in documents), never counted.
+5. **Evidence that is itself a name.** "John Smith" beside "Smith Holdings" is two ambiguous names, not two pieces of
+   evidence: only specific items, and only ties already confirmed within the candidate's group.
+6. **Feedback loop:** see "Nothing pollutes the links".
+7. **Suppression and allegations:** see the hard limits and the allegation exclusion above. A wrong tie on a crime or
+   court story is the worst harm, and context makes a wrong tie look convincing.
+8. **Time:** register ties carry their dates; old ones count less (conservative: not at all past ten years).
+9. **Profiles at scale:** only for the candidates of actual mentions, never every register row.
+10. **Measurement:** 20 judged pairs cannot tell 95% precision from 99%. Each mode is judged on a larger set (at least
+    100 pairs, drawn across candidate-set sizes) before any of it is shown, and the aggressive mode's threshold is set
+    from those judgments.
 
-**Test case: The Warehouse.** Its name is too common to anchor and "retail" fits it loosely. Measure how many of its
-current news near links steps 1 and 2 settle, and how many they settle wrongly, by 20 pairs through the review tab,
-before any further build. Then the same for names that are something else (Hamilton the city or the person, a
+## The order
+
+1. **Why The Warehouse and other ordinary-word names never reach the news reading** (reader or gate); fix upstream.
+2. **Offer ungrouped rows as candidates** and recheck the name-alone ties (point 3), reported as counts before any
+   change to what is shown.
+3. **Things named together**, conservative mode first, behind the switch, judged on 100 pairs.
+4. **The aggressive mode**, then **meaning similarity** inside it, only if step 3 leaves enough unresolved to justify it.
+5. **Explicit subjects** only where a register is specific (a charity's sectors and purposes; a tender's UNSPSC
+   categories).
+
+Test cases once step 1 is done: The Warehouse; names that are something else (Hamilton the city or the person, a
 racehorse named after a person).
 
 ## The subject register (discovery and counting)
@@ -57,11 +86,13 @@ racehorse named after a person).
 Report: /home/user/querynzv4-work/reports/News subject tagging methods.md, stages 2, 3, 7, 8. A reviewed register of
 subjects, each with its preferred name, its other names, and its broader and narrower subjects ("mussel farming" under
 "aquaculture", "marine farming" another name); every raw tag mapped onto it (a table, no re-reading); then the reader
-choosing from it with a "propose a new one" for review. What it serves: the related-subjects panel, counts and trends,
-whether a document is about a subject or mentions it, subjects no single word names. Measured 5 December 2026: 79% of
-names used once; spelling rules merge 9.4%; tags reach 34-54% of the articles whose headline or opening names a sample
-topic. Re-reading the 36,895 reader 4/5 articles with no specific subject, and replacing the live s1 subjects prompt,
-belong here. Every re-read is a reading task: the reader profile is updated and Arthur is told before it runs.
+choosing from it with a "propose a new one" for review. Not a step linking waits on: people have no subjects in any
+register, companies' industry codes are coarse and self-declared, and the vocabulary is months of review. What it
+serves: the related-subjects panel, counts and trends, whether a document is about a subject or mentions it, subjects no
+single word names. Measured 5 December 2026: 634,571 names, 79% used once; spelling rules merge 9.4%; tags reach 34-54%
+of the articles whose headline or opening names a sample topic. Re-reading the 36,895 reader 4/5 articles with no
+specific subject, and replacing the live s1 subjects prompt, belong here. Every re-read is a reading task: the reader
+profile is updated and Arthur is told before it runs.
 
 Finding a watched subject's articles does not wait on any of this: that goes to search (card
 one-topic-goes-by-many-subject-names-so-a-watched-subject-misses-articles).
