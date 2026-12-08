@@ -528,20 +528,26 @@ def is_entity(ln, centre: str) -> bool:
 def entity_href(conn, ln, centre: str) -> str:
     """The entity's dossier (Arthur, 8 December 2026: "I want it to open the entities dossier"): the group the row is
     in where links/ built one; else the board's search for the name, which lists every row of that name; never the
-    row's own record (a supplier's row reads as its award notice)."""
+    row's own record (a supplier's row reads as its award notice). Panoptic's own Dossier page, never the board's
+    (Arthur, 8 December 2026: "when i said dossier I meant it should open in the panoptic dossier")."""
     from products.board import catalogue as cat, links_view, people
     if centre.startswith("entity:"):
-        return panes.dossier_href(centre, ln.text)
+        return dossier_href(centre)
     view, _, key = centre.partition(":")
     v = cat.BY_NAME.get(view)
     if v is not None and key:
         ref = links_view.ref(v, key)
         hit = people.groups_of(conn, [ref]).get(ref) if conn is not None else None
         if hit:
-            return panes.dossier_href(f"entity:{hit[0]}", ln.text)
+            return dossier_href(f"entity:{hit[0]}")
         if v.kind in ("person", "organisation") and view != "award_suppliers":
-            return panes.dossier_href(centre, ln.text)      # a register's own person or organisation: its dossier
-    return panes.dossier_href("", ln.text)
+            return dossier_href(centre)         # a register's own person or organisation: its dossier
+    return dossier_search_href(ln.text)
+
+
+def dossier_search_href(name: str) -> str:
+    """Panoptic's Dossier search for a name with no record of its own."""
+    return f"{PATH}/dossier?" + urllib.parse.urlencode({"s": name})
 
 
 def inspection(conn, x, board: str, open_href: Callable = None, back: str = "") -> str:
@@ -573,7 +579,7 @@ def inspection(conn, x, board: str, open_href: Callable = None, back: str = "") 
     for heading, lines in x.sections:
         items = []
         for ln in lines:
-            where = ln.href or (opens(ln) if ln.ref else (panes.dossier_href("", ln.text) if ln.kind else ""))
+            where = ln.href or (opens(ln) if ln.ref else (dossier_search_href(ln.text) if ln.kind else ""))
             text = f'<a href="{esc(where)}">{esc(ln.text)}</a>' if where else esc(ln.text)
             items.append(f'<li>{text}' + (f' <span class="note">{esc(ln.note)}</span>' if ln.note else "")
                          + (watch_of(ln, back, on_now) if back else "") + "</li>")
