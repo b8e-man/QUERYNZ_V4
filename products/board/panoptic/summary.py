@@ -1,0 +1,237 @@
+"""The summary a product's report opens with (Arthur, 9 December 2026: "summary at the top with red flags first then
+check the registers for potential blind spots and report failures that might not be in our registers - limitations of
+our estate that undermine the value of the report to the customer").
+
+Read top down, it answers in the order a reader needs:
+  1. Red flags: the checks that found something, the most serious first.
+  2. What could not be checked: a check that could not run on what we hold is never a clear.
+  3. The names to compare with the firm's own client list (the conflict check itself is the firm's).
+  4. Blind spots: where our copy of a register is stale or incomplete today (the source lights), and the records a
+     reader would expect that we do not hold, each said with what it means for this report.
+  5. Checked and clear: what was looked at and found nothing, folded.
+The full report follows below it, unchanged.
+"""
+from __future__ import annotations
+
+from products.board.panes import esc
+
+#: a check in a reader's words (the rule's own text says the detail)
+PLAIN = {
+    "client-overlap": "Conflict with your own clients",
+    "conflict-web": "Other companies its people sit on",
+    "shared-boards": "The same people on several of those companies",
+    "officers-of-record": "Its current directors",
+    "holders-of-record": "Shareholders that are companies, nominees or trustees",
+    "shared-office": "A registered office shared by many companies",
+    "company-status": "Its status on the Companies Register",
+    "insolvency-notices": "Liquidation, receivership or administration notices",
+    "repeat-insolvency": "Its people's other companies that failed",
+    "amalgamation": "An amalgamation",
+    "register-events": "Removal, restoration or other register events",
+    "mortgagee-possession": "A lender taking possession of property",
+    "prohibition": "A director banned from managing companies",
+    "bankruptcy": "A bankruptcy",
+    "practitioner-roles": "Its people acting as liquidators",
+    "young-entity": "A newly registered company",
+    "namesake-exposure": "Other people or companies with the same name",
+    "walk-coverage": "How much of its network was read",
+    "subject-hub": "It is a nominee, trustee or professional director",
+    "hubs-met": "Nominee, trustee or professional-director companies in its network",
+    "past-roles": "Companies its people left or that closed",
+    "charity-officer-roles": "Charity and society roles",
+    "charity-integrity-marks": "A charity officer disqualified by the Charities Register",
+    "court-judgments": "Court judgments naming it",
+    "disciplinary-findings": "Lawyers' and conveyancers' disciplinary findings",
+    "comcom-coverage": "Commerce Commission or Financial Markets Authority action",
+    "insolvency-register": "The Insolvency Register",
+    "professional-discipline": "Real estate or building practitioner discipline",
+    "sanctions": "Sanctions lists",
+    "other-regulators": "WorkSafe or Overseas Investment Office action",
+    "securities-register": "Security registered over its assets (PPSR)",
+    "political-money": "Political donations or loans",
+    "group-standing": "Whether its records are joined as one party",
+    "replaced-return": "Figures from a replaced return",
+}
+RANK = {"red": 0, "amber": 1, "info": 2}
+
+#: records a reader of this report would expect that the estate does not hold, and what each costs the report; the
+#: measured ones say their measure (9 December 2026)
+NOT_HELD = {
+    "legal": (
+        ("The Companies Office's register of banned and disqualified directors",
+         "a ban is found only where the Gazette printed a notice of it; a court-ordered disqualification the Gazette "
+         "did not carry is missed, and the check still reads clear"),
+        ("Past directors and shareholders",
+         "held for about 33,500 of 756,000 companies; for the rest a person who left a company, or a company that was "
+         "removed, is not seen, so the conflict web is today's only"),
+        ("The Personal Property Securities Register (PPSR)",
+         "who holds security over the company's assets, the creditors most likely to be on the other side, is not "
+         "known"),
+        ("Lawyers' and conveyancers' disciplinary findings",
+         "no decision of the Lawyers and Conveyancers Disciplinary Tribunal is held, so this check can never run"),
+        ("Most court and tribunal decisions",
+         "the High Court is well held (38,000 judgments); the District Court only 1,900 in all, and the Disputes and "
+         "Tenancy Tribunals none; a party with no judgment here may still have been sued"),
+        ("The Financial Service Providers Register",
+         "whether the party is a registered financial service provider, or was struck off, is not known"),
+        ("Trusts and their beneficiaries",
+         "no New Zealand register exists; a trustee company's shareholders hold for people the report cannot name"),
+        ("Overseas registers",
+         "an Australian or other overseas parent, director or judgment is not seen"),
+    ),
+}
+
+
+def _li(text: str, note: str = "", cls: str = "") -> str:
+    return (f'<li class="{cls}"><span class="sm-t">{esc(text)}</span>'
+            + (f'<span class="sm-n">{esc(note)}</span>' if note else "") + "</li>")
+
+
+#: the checks that measure the report's own reach, said with the blind spots and never as a red flag
+ABOUT_REPORT = {"walk-coverage", "namesake-exposure", "hubs-met", "subject-hub", "group-standing", "replaced-return"}
+SHORT = 240
+
+
+def _short(text: str) -> str:
+    """A check's own text, cut at a clause near SHORT letters; the whole text rides in the title."""
+    text = " ".join((text or "").split())
+    if len(text) <= SHORT:
+        return text
+    cut = max(text.rfind("; ", 0, SHORT), text.rfind(": ", 0, SHORT))
+    return text[:cut if cut > 80 else SHORT].rstrip(" ;:,") + " …"
+
+
+def names_to_compare(report: dict, most: int = 40) -> list:
+    """[(group, [(name, note)], more)]: the party; its officers and holders, current then former; the companies its
+    officers sit on; the people beside them there; a name only by its spelling set apart. Once each."""
+    seen, groups = set(), []
+
+    def take(rows):
+        out = []
+        for name, note in rows:
+            name = (name or "").split(" · ")[0].strip()
+            if name and name.lower() not in seen:
+                seen.add(name.lower())
+                out.append((name, note))
+        return out
+    subj = report.get("subject") or {}
+    groups.append(("The party", take([(subj.get("title"), "")])))
+    sec = {x.get("name"): x.get("items") or () for x in report.get("sections") or ()}
+    people = [i for i in sec.get("officers", ()) if i.get("kind") in ("person", "organisation") and not i.get("suppressed")]
+    now = [i for i in people if not (i.get("dates") or {}).get("end")]
+    gone = [i for i in people if (i.get("dates") or {}).get("end")]
+    groups.append(("Its directors and shareholders now", take((i.get("title"), (i.get("dates") or {}).get("text", ""))
+                                                              for i in now)))
+    groups.append(("Its former directors and shareholders", take((i.get("title"), (i.get("dates") or {}).get("text", ""))
+                                                                 for i in gone)))
+    web = [i for i in sec.get("web", ()) if not i.get("suppressed")]
+    spelled = [i for i in web if str(i.get("rule") or "").startswith("name-only")]
+    web = [i for i in web if i not in spelled]
+    groups.append(("Other companies its directors sit on", take((i.get("title"), "") for i in web
+                                                                if i.get("kind") == "organisation")))
+    groups.append(("People on those other companies", take((i.get("title"), "") for i in web if i.get("kind") == "person")))
+    groups.append(("Only the name matches: probably someone else", take((i.get("title"), "") for i in spelled)))
+    return [(g, rows[:most], max(0, len(rows) - most)) for g, rows in groups if rows]
+
+
+def stale_registers(template, lights_now: dict, words: dict) -> list:
+    """[(register label, light, reason)] for the registers this report reads whose copy is not green today."""
+    from products.board import catalogue as cat
+    out, seen = [], set()
+    for r in template.reads:
+        v = cat.BY_NAME.get(r.view)
+        reg = getattr(v, "register", None) if v else None
+        if not reg or reg in seen:
+            continue
+        seen.add(reg)
+        light, why = (lights_now.get(reg) or ("grey", "no light computed"))[:2]
+        if light in ("red", "orange"):
+            out.append((words.get(reg, reg), light, why))
+    return out
+
+
+def html(report: dict, product: str, template=None, lights_now: dict = None, words: dict = None) -> str:
+    flags = report.get("flags") or []
+    about = [f for f in flags if f["rule"] in ABOUT_REPORT and f["status"] == "fired"]
+    flags = [f for f in flags if f["rule"] not in ABOUT_REPORT]
+    red = [f for f in flags if f["status"] == "fired" and f["severity"] == "red"]
+    amber = [f for f in flags if f["status"] == "fired" and f["severity"] == "amber"]
+    noted = [f for f in flags if f["status"] == "fired" and f["severity"] not in ("red", "amber")]
+    blocked = sorted((f for f in flags if f["status"] == "blocked"), key=lambda f: RANK.get(f["severity"], 3))
+    clear = [f for f in flags if f["status"] == "clear"]
+    label = lambda f: PLAIN.get(f["rule"], f["rule"].replace("-", " ").capitalize())   # noqa: E731
+
+    def lines(fs, cls=None):
+        return '<ul class="sm-list">' + "".join(
+            f'<li class="{cls or "sev-" + f["severity"]}" title="{esc(f["text"])}"><span class="sm-t">{esc(label(f))}'
+            f'</span><span class="sm-n">{esc(_short(f["text"]))}</span></li>' for f in fs) + "</ul>"
+    out = ['<section class="sm"><h2>Summary</h2>']
+    # 1. red flags, then what deserves a look
+    out.append(f'<h3 class="sm-red">Red flags <span class="n">{len(red)}</span></h3>')
+    out.append(lines(red) if red else '<p class="sm-none">None found in the registers we hold. That is not a clear: '
+                                      'read what could not be checked and the blind spots below.</p>')
+    if amber:
+        out.append(f'<h3 class="sm-amber">Worth a look <span class="n">{len(amber)}</span></h3>' + lines(amber))
+    if noted:
+        out.append(f'<h3>For context <span class="n">{len(noted)}</span></h3>' + lines(noted))
+    # 2. could not be checked
+    if blocked:
+        out.append(f'<h3 class="sm-amber">Could not be checked <span class="n">{len(blocked)}</span></h3>'
+                   '<p class="sm-sub">Each of these is unknown, not clear.</p>' + lines(blocked))
+    # 3. names to compare
+    if product == "legal":
+        groups = names_to_compare(report)
+        n = sum(len(rows) + more for _, rows, more in groups)
+        out.append(f'<h3>Compare these names with your client list <span class="n">{n}</span></h3>'
+                   '<p class="sm-sub">We do not hold your clients, so the conflict check is yours: a match on any of '
+                   'these is a possible conflict.</p>')
+        for g, rows, more in groups:
+            out.append(f'<p class="sm-g">{esc(g)} <span class="n">{len(rows) + more}</span></p><ul class="sm-names">'
+                       + "".join(f'<li>{esc(nm)}' + (f' <span class="sm-n">{esc(note)}</span>' if note else "") + "</li>"
+                                 for nm, note in rows)
+                       + (f'<li class="sm-n">and {more} more, in the report below</li>' if more else "") + "</ul>")
+    # 4. blind spots
+    stale = stale_registers(template, lights_now or {}, words or {}) if template is not None else []
+    gaps = NOT_HELD.get(product, ())
+    out.append('<h3>Blind spots: what our registers miss</h3><p class="sm-sub">Where the answer above may be incomplete, '
+               'whatever it says.</p>')
+    if about:
+        out.append('<p class="sm-g">How far this report reached</p>' + lines(about, "gap"))
+    if stale:
+        out.append('<p class="sm-g">Registers whose copy is behind or incomplete today</p><ul class="sm-list">'
+                   + "".join(f'<li class="light-{light}"><span class="sm-t">{esc(reg)}</span>'
+                             f'<span class="sm-n">{esc(_short(why))}</span></li>' for reg, light, why in stale) + "</ul>")
+    if gaps:
+        out.append('<p class="sm-g">Records we do not hold at all</p><ul class="sm-list">'
+                   + "".join(f'<li class="gap"><span class="sm-t">{esc(w)}</span><span class="sm-n">{esc(c)}</span></li>'
+                             for w, c in gaps) + "</ul>")
+    # 5. checked and clear
+    if clear:
+        out.append(f'<details class="sm-clear"><summary>Checked and nothing found ({len(clear)})</summary>'
+                   + lines(clear, "clear") + "</details>")
+    out.append('<p class="sm-sub sm-foot">The full report, with every record and its source, follows.</p></section>')
+    return "".join(out)
+
+
+CSS = """
+.paper.civic .sm{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:1rem 1.3rem;margin:0 0 1rem}
+.paper.civic .sm h2{font:700 22px var(--head,Georgia,serif);margin:.2rem 0 .6rem}
+.paper.civic .sm h3{font:700 16px var(--body);margin:1.1rem 0 .4rem;display:flex;gap:.5rem;align-items:baseline}
+.paper.civic .sm h3 .n{font:12px var(--data);color:var(--mute)}
+.paper.civic .sm-red{color:#a3261b}.paper.civic .sm-amber{color:#8a5a00}
+.paper.civic .sm-list,.paper.civic .sm-names{list-style:none;margin:0;padding:0}
+.paper.civic .sm-list li{display:flex;flex-direction:column;gap:.1rem;padding:.45rem .7rem;border-left:3px solid var(--line);
+  margin:.3rem 0;background:#f7f9fb;border-radius:0 6px 6px 0}
+.paper.civic .sm-list li.sev-red{border-left-color:#c0392b}.paper.civic .sm-list li.sev-amber{border-left-color:#d49a00}
+.paper.civic .sm-list li.light-red{border-left-color:#c0392b}.paper.civic .sm-list li.light-orange{border-left-color:#e08a00}
+.paper.civic .sm-list li.gap{border-left-color:#7a8796}.paper.civic .sm-list li.clear{border-left-color:#2e8b57}
+.paper.civic .sm-t{font-weight:600;font-size:14px}
+.paper.civic .sm-n{font-size:12.5px;color:var(--mute)}
+.paper.civic .sm-names{columns:2;column-gap:2rem}.paper.civic .sm-names li{padding:.15rem 0;font-size:14px;break-inside:avoid}
+.paper.civic .sm-sub{font-size:13px;color:var(--mute);margin:.3rem 0}
+.paper.civic .sm-none{font-size:14px;margin:.2rem 0}
+.paper.civic .sm-g{font:600 13px var(--body);color:var(--ink);margin:.8rem 0 .2rem}
+.paper.civic .sm-g .n{font:12px var(--data);color:var(--mute)}
+.paper.civic .sm-clear summary{cursor:pointer;font-weight:600;margin-top:1rem}
+.paper.civic .sm-foot{margin-top:1rem}
+"""
