@@ -1,6 +1,6 @@
 # A name in a document is resolved by its context; a subject register is kept for discovery and counting
 kind: finding
-state: open
+state: parked
 use-case: -
 session: integrator
 opened: 2026-12-06
@@ -128,3 +128,20 @@ profile is updated and Arthur is told before it runs.
 
 Finding a watched subject's articles does not wait on any of this: that goes to search (card
 one-topic-goes-by-many-subject-names-so-a-watched-subject-misses-articles).
+
+## Parked, 8 December 2026, and the role-based approach measured
+
+Arthur: "park it and lets go with the role-based approach". Review set context-ties-1 retired unanswered to done/;
+`links.context_ties` kept (regenerable) with the switch off.
+
+Role-based, measured on 1,500 sampled "possible" person names (a block sample; readings opened by key): 305 in
+allegation articles (left out); 523 no role; 311 a role with no organisation ("coach", "minister"); 237 a role at an
+organisation not tied to one register entity; 23 at a council, ministry or club; 97 at a company on whose register
+nobody of the name stands (a chief executive, a manager); 4 settled (one candidate a director or shareholder of the
+company the article gives the role at). About 0.3%: no better than the context rule. The roles named most are
+minister, executive, director, manager, chair, coach, leader, mayor, councillor.
+
+What the two measures say together: most "possible" people in the news are not any of the register people who
+share their name; the registers hold namesakes, not them. The lever that follows is the other way round: evidence
+that a news name is none of its candidates (a role at an organisation no candidate has any record at), so that a
+"possible" tie stops counting toward a register person. Not built; Arthur's call.
