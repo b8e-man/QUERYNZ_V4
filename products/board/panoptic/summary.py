@@ -69,11 +69,11 @@ NOT_HELD = {
         ("The Personal Property Securities Register (PPSR)",
          "who holds security over the company's assets, the creditors most likely to be on the other side, is not "
          "known"),
-        ("Lawyers' and conveyancers' disciplinary findings",
-         "no decision of the Lawyers and Conveyancers Disciplinary Tribunal is held, so this check can never run"),
         ("Most court and tribunal decisions",
-         "the High Court is well held (38,000 judgments); the District Court only 1,900 in all, and the Disputes and "
-         "Tenancy Tribunals none; a party with no judgment here may still have been sued"),
+         "held: the High Court (38,000 judgments), 152 of the Lawyers and Conveyancers Disciplinary Tribunal's decisions, "
+         "135 of the Legal Complaints Review Officer's, 245 of the Tenancy Tribunal's and 204 of the Disputes "
+         "Tribunal's; the District Court only 1,750, while the provider gathers its own pages; a party with no "
+         "judgment here may still have been sued"),
         ("The Financial Service Providers Register",
          "whether the party is a registered financial service provider, or was struck off, is not known"),
         ("Trusts and their beneficiaries",
