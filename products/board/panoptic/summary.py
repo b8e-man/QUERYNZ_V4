@@ -13,6 +13,8 @@ The full report follows below it, unchanged.
 """
 from __future__ import annotations
 
+import re
+
 from products.board.panes import esc
 
 #: a check in a reader's words (the rule's own text says the detail)
@@ -80,6 +82,57 @@ NOT_HELD = {
          "an Australian or other overseas parent, director or judgment is not seen"),
     ),
 }
+
+
+#: the report's own words, said the way a reader says them (longest first)
+WORDS = (
+    ("a person the rules confirm is the subject", "someone confirmed as the party"),
+    ("the rules do not confirm is the subject", "not confirmed as the party"),
+    ("name the subject or someone confirmed as the party", "name the party"),
+    ("names the entity or someone confirmed as the party", "names the party"),
+    ("party row(s) in a judgment the corpus holds", "court judgment(s) we hold"),
+    ("the walk followed one step", "this report followed"),
+    ("past the walk's limit", "past this report's limit"),
+    ("the walk did not read every company it reached", "this report did not read every company it reached"),
+    ("on the walk", "around it"), ("the walk", "this report"),
+    ("holder(s) of record", "shareholders"), ("holders of record", "shareholders"), ("holder of record", "shareholder"),
+    ("hub(s)", "nominee, trustee or professional-director companies"),
+    ("only an officer's near link or name reaches, set apart", "share only a director's name"),
+    ("officer(s)", "directors"),
+    ("company(ies)", "companies"), ("listing(s)", "listings"), ("notice(s)", "notices"), ("name(s)", "names"),
+    ("row(s)", "records"), ("the corpus holds", "we hold"), ("the corpus", "our copy"),
+    ("a namesake", "someone with the same name"), ("namesake", "same-name"),
+    ("the subject", "the party"), ("near row", "unconfirmed record"),
+    ("as the register states it", ""), ("as it lists them today", "today"), ("no clear is given", "so this is not a clear"),
+)
+
+
+def plain(text: str) -> str:
+    text = " ".join((text or "").split())
+    text = re.sub(r"\s*\([^()]*until a rule confirms[^()]*\)", "", text)
+    for a, b in WORDS:
+        text = text.replace(a, b)
+    return re.sub(r"\s+([,;:])", r"\1", re.sub(r"  +", " ", text)).strip()
+
+
+def _cut(t: str) -> str:
+    """The text up to its first colon or semicolon outside brackets."""
+    depth = 0
+    for i, ch in enumerate(t):
+        depth += (ch == "(") - (ch == ")")
+        if depth == 0 and ch in ":;" and t[i + 1:i + 2] == " ":
+            return t[:i]
+    return t
+
+
+def first(text: str, found: bool = False) -> str:
+    """The finding alone, plain: up to its first list or aside; for a check that found something but opens on what it
+    did not find, the part after its "; and"."""
+    t = plain(text)
+    if found and re.match(r"(?i)no |none ", t) and "; and " in t:
+        t = t.split("; and ", 1)[1]
+    t = _cut(t).strip()
+    return t[:1].upper() + t[1:]
 
 
 def _li(text: str, note: str = "", cls: str = "") -> str:
@@ -164,7 +217,7 @@ def html(report: dict, product: str, template=None, lights_now: dict = None, wor
     def lines(fs, cls=None):
         return '<ul class="sm-list">' + "".join(
             f'<li class="{cls or "sev-" + f["severity"]}" title="{esc(f["text"])}"><span class="sm-t">{esc(label(f))}'
-            f'</span><span class="sm-n">{esc(_short(f["text"]))}</span></li>' for f in fs) + "</ul>"
+            f'</span><span class="sm-n">{esc(_short(plain(f["text"])))}</span></li>' for f in fs) + "</ul>"
     out = ['<section class="sm"><h2>Summary</h2>']
     # 1. red flags, then what deserves a look
     out.append(f'<h3 class="sm-red">Red flags <span class="n">{len(red)}</span></h3>')

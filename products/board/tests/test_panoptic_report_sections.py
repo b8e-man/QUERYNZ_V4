@@ -43,11 +43,19 @@ def test_the_web_groups_each_directors_companies_and_counts_shared_boards():
     assert h.index("probably someone else") < h.index("Ann SMYTH")
 
 
-def test_replace_swaps_each_section_from_its_heading_to_the_next():
-    body = ("<h3>Subject</h3>x<h3>Its officers and holders of record, with their dates <span>1</span></h3>STALE1"
-            "<h3>The companies those people share, with dates: the conflict web</h3>STALE2<h3>The Gazette</h3>g")
-    rep = {"subject": {"title": "ACME LIMITED"}, "sections": [
-        {"name": "officers", "heading": "Its officers and holders of record, with their dates", "items": officer_items()},
-        {"name": "web", "heading": "The companies those people share, with dates: the conflict web", "items": []}]}
-    out = R.replace(body, rep)
-    assert "STALE" not in out and "Its directors and shareholders" in out and "<h3>The Gazette</h3>g" in out
+def test_the_full_report_says_every_check_in_words_and_names_the_empty_registers_in_one_line():
+    rep = {"subject": {"title": "ACME LIMITED", "statement": "ACME LIMITED: Registered LTD, NZBN 1", "dates": {}},
+           "flags": [{"rule": "sanctions", "status": "clear", "severity": "red", "text": "no listing"},
+                     {"rule": "insolvency-notices", "status": "fired", "severity": "red", "text": "a liquidation"}],
+           "sections": [{"name": "officers", "heading": "h", "items": officer_items()},
+                        {"name": "gazette", "heading": "g", "items": [
+                            {"statement": "ACME LIMITED · removal: intention to remove", "grade": "confirmed",
+                             "ref": "gazette:gazette/1", "dates": {"published": "2023-12-06"}}]},
+                        {"name": "sanctions", "heading": "s", "items": []},
+                        {"name": "courts", "heading": "c", "items": []}]}
+    h = R.body(rep, "<h3>Citations</h3><ol><li>src</li></ol>")
+    assert "@0.1" not in h and "fired" not in h.lower().replace("res-fired", "")
+    assert h.index("Every check") < h.index("Found") < h.index("Nothing found")
+    assert "Sanctions lists" in h and "Searched, nothing found" in h and "Court judgments" in h
+    assert "ACME LIMITED · removal: intention to remove" in h and "published Dec 2023" in h and "the party&#x27;s own" in h
+    assert "<summary>Sources</summary><ol><li>src</li></ol>" in h

@@ -93,7 +93,7 @@ def page(conn, key: str, qs: dict) -> str:
             report = build.build(conn, ref, t, since=since or None,
                                  walker=connections.walker(settings, kind, stage=t.stage))
             from products.board.panoptic import report_sections
-            body = report_sections.replace(sr.in_tab(memo.html_body(report), tname), report)
+            body = report_sections.body(report, sr.in_tab(memo.html_body(report), tname))
             from products.board import lights
             from products.board.panoptic import summary
             from products.board import catalogue

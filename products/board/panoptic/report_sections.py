@@ -14,7 +14,7 @@ from products.board.panes import esc
 
 DOSSIER = "/panoptic/dossier"
 _SHARES = re.compile(r"([\d,]+) shares")
-_OF = re.compile(r"\b(?:holder of record of|DIRECTOR of|Director of|of) (.+?)(?: \((?:entity|INACTIVE|person|other)\)|, as |, [\d,]+ shares|$)")
+_OF = re.compile(r"\b(?:holder of record of|of record in|DIRECTOR of|Director of|of) (.+?)(?: \((?:entity|INACTIVE|person|other)\)|, as |, [\d,]+ shares|$)")
 _THROUGH = re.compile(r"through a person on the subject \(([^)]+)\)")
 _STATUS = re.compile(r": ([A-Za-z][A-Za-z &-]+?)(?: LTD| ULTD| COOP| ASIR|,| NZBN|$)")
 _COMPANY = re.compile(r"^(companies:companies/\d{13})")
@@ -37,8 +37,8 @@ def _span(it: dict) -> str:
     return f"until {b}" if b else ""
 
 
-def _link(name: str, ref: str) -> str:
-    name = (name or "").split(" · ")[0].strip()
+def _link(name: str, ref: str, whole: bool = False) -> str:
+    name = (name or "").strip() if whole else (name or "").split(" · ")[0].strip()
     if not ref:
         return esc(name)
     return f'<a href="{esc(DOSSIER + "?" + urllib.parse.urlencode({"d": ref}))}">{esc(name)}</a>'
@@ -114,7 +114,7 @@ def web(items: list) -> str:
             spelled.append(it)
         elif it.get("kind") == "organisation":
             m = _THROUGH.search(it.get("reason") or "")
-            by_officer[m.group(1) if m else "a director"].append(it)
+            by_officer[m.group(1) if m else ""].append(it)
         elif rule == "beside-officer":
             name = (it.get("title") or "").split(" · ")[0]
             b = beside[name]
@@ -132,7 +132,8 @@ def web(items: list) -> str:
             st = (_STATUS.search(it.get("statement") or "") or [None, ""])[1].strip()
             rows.append((_link(it["title"], _company_ref(it.get("ref"))), esc(st),
                          esc(_span(it).replace("since ", "").replace(" – ", ", removed "))))
-        out.append(f'<p class="rs-g">{esc(officer)} is also on <span class="n">{len(cos)}</span></p>'
+        head = f"{officer} is also on" if officer else "Companies reached through these roles"
+        out.append(f'<p class="rs-g">{esc(head)} <span class="n">{len(cos)}</span></p>'
                    + _table(("Company", "Status", "Registered"), rows))
     shared = sorted(((n, b) for n, b in beside.items() if len(b["companies"]) >= 2),
                     key=lambda x: (-len(x[1]["companies"]), x[0]))
@@ -149,22 +150,155 @@ def web(items: list) -> str:
     return "".join(out)
 
 
-def replace(body: str, report: dict) -> str:
-    """The report's HTML with the officers and conflict-web sections redrawn (each from its heading to the next)."""
+_NOISE = re.compile(r", as the business-number register states it|\s*\((?:Qualified|Registered)?;? ?disqualified as the "
+                    r"register states it: no\)|\s*·\s*(?:Director|Shareholder)(?=:)")
+_PERSON_LINK = re.compile(r"through a person on the subject \(([^)]+)\)")
+
+
+def _record(it: dict) -> str:
+    """A record in a few words: its statement without the register's own boilerplate."""
+    return _NOISE.sub("", " ".join((it.get("statement") or it.get("title") or "").split())).strip()
+
+
+def _date(it: dict) -> str:
+    d = it.get("dates") or {}
+    span = _span(it)
+    if span:
+        return span.replace("since ", "from ")
+    for k, said in (("published", "published"), ("on", ""), ("filed", "filed")):
+        if d.get(k):
+            return (said + " " + (_when(d[k]) or str(d[k]))).strip()
+    if d.get("year"):
+        return str(d["year"])
+    return "not dated"
+
+
+def _basis(it: dict) -> str:
+    """How the record is tied to the party, in a reader's words."""
+    if it.get("grade") == "confirmed":
+        return "the party's own"
+    rule = str(it.get("rule") or "")
+    if rule.startswith(("name-only", "same-name")):
+        return "same name only"
+    m = _PERSON_LINK.search(it.get("reason") or "")
+    if m:
+        return f"through director {m.group(1)}"
+    if rule == "beside-officer":
+        return "beside one of its directors"
+    return "possible, not confirmed"
+
+
+def records(items: list, empty: str = "") -> str:
+    """A section's records as one table: the record, its date, how it is tied to the party; the party's own first."""
+    items = [it for it in items if not it.get("suppressed")]
+    if not items:
+        return f'<p class="rs-none">{esc(empty)}</p>' if empty else ""
+    items.sort(key=lambda it: (it.get("grade") != "confirmed", _basis(it) == "same name only"))
+    return _table(("Record", "When", "Tied to the party"), [
+        (_link(_record(it), it.get("ref"), whole=True), esc(_date(it)), esc(_basis(it))) for it in items])
+
+
+def roles(items: list) -> str:
+    """Started from a person: their own roles, then the rows that only share the name, folded."""
+    items = [it for it in items if it.get("kind") != "place" and not it.get("suppressed")]
+    own = [it for it in items if it.get("grade") == "confirmed"]
+    near = [it for it in items if it.get("grade") != "confirmed"]
+
+    def rows(xs):
+        return [(_link((_OF.search(it.get("statement") or "") or [None, _record(it)])[1],
+                       _company_ref(it.get("ref"))),
+                 esc("Director" if it.get("view") in ("directors", "company_lookup_roles") else
+                     "Shareholder" if it.get("view") in ("shareholders", "company_lookup_holdings") else
+                     (it.get("view") or "").replace("_", " ")),
+                 esc(_date(it))) for it in xs]
+    out = [f'<p class="rs-g">This person\'s roles <span class="n">{len(own)}</span></p>'
+           + (_table(("Company or body", "Role", "When"), rows(own)) or '<p class="rs-none">none confirmed</p>')]
+    if near:
+        out.append(f'<details class="rs-more"><summary>Same name, not confirmed as this person ({len(near)})</summary>'
+                   + _table(("Company or body", "Role", "When"), rows(near)) + "</details>")
+    return "".join(out)
+
+
+def checks(flags: list) -> str:
+    """Every check in one table: found, could not check, nothing found; in a reader's words."""
+    from products.board.panoptic.summary import PLAIN, first
+    order = {"fired": 0, "blocked": 1, "clear": 2}
+    sev = {"red": 0, "amber": 1, "info": 2}
+    said = {"fired": "Found", "blocked": "Could not check", "clear": "Nothing found"}
+    rows = []
+    for f in sorted(flags, key=lambda f: (order.get(f["status"], 3), sev.get(f["severity"], 3))):
+        cls = f"res-{f['status']}" + (f" sev-{f['severity']}" if f["status"] == "fired" else "")
+        rows.append((esc(PLAIN.get(f["rule"], f["rule"].replace("-", " ").capitalize())),
+                     f'<span class="{cls}">{esc(said.get(f["status"], f["status"]))}</span>',
+                     f'<span title="{esc(f["text"])}">{esc(first(f["text"], f["status"] == "fired"))}</span>'))
+    return _table(("Check", "Result", "What it says"), rows)
+
+
+#: the item sections drawn as tables, with a reader's heading (the rest are said in the summary, or folded)
+HEADINGS = {"identity": "Others with the same name", "gazette": "Gazette notices", "money": "Charities, societies and political money",
+            "insolvency": "The Insolvency Register", "discipline": "Professional discipline", "sanctions": "Sanctions lists",
+            "regulators": "Regulators", "past-roles": "Past roles, from the business-number register",
+            "possessions": "Lenders taking possession", "courts": "Court judgments"}
+
+
+def _chunk(html_: str, heading: str) -> str:
+    """One h3 section of the shared report's HTML, heading to the next h3 or the end."""
+    at = html_.find(f"<h3>{heading}")
+    if at < 0:
+        return ""
+    end = html_.find("<h3", at + 4)
+    return html_[at:end if end >= 0 else len(html_)]
+
+
+def body(report: dict, memo_html: str) -> str:
+    """The full report under the summary, in a reader's words: the party; every check; who runs and owns it; its
+    directors' other companies; each register's records; the sections with nothing found named in one line; the
+    network's hubs and what the walk left out; the limits, what is not held and the sources folded."""
+    subj = report.get("subject") or {}
     secs = {s.get("name"): s for s in report.get("sections") or ()}
-    party = ((report.get("subject") or {}).get("title") or "").strip()
-    for name, draw, title in (("officers", lambda s: officers(s.get("items") or [], party), "Its directors and shareholders"),
-                              ("web", lambda s: web(s.get("items") or []), "Its directors' other companies")):
+    party = (subj.get("title") or "").strip()
+    person = subj.get("kind") == "person"
+    out = [f'<h2 class="rs-h">The full report</h2><p class="rs-line"><strong>{esc(_record(subj))}</strong> '
+           f'<span class="n">{esc(_date(subj))}</span></p>']
+    out.append('<h3>Every check</h3>' + checks(report.get("flags") or []))
+    if "officers" in secs:
+        items = secs["officers"].get("items") or []
+        out.append("<h3>" + ("Roles" if person else "Its directors and shareholders") + '</h3><div class="rs-sec">'
+                   + (roles(items) if person else officers(items, party)) + "</div>")
+    if "web" in secs:
+        out.append('<h3>' + ("Their companies' other directors" if person else "Its directors' other companies")
+                   + '</h3><div class="rs-sec">' + web(secs["web"].get("items") or []) + "</div>")
+    nothing = []
+    for name, heading in HEADINGS.items():
         s = secs.get(name)
         if not s:
             continue
-        at = body.find(f"<h3>{esc(s['heading'])}")
-        if at < 0:
-            continue
-        end = body.find("<h3", at + 4)
-        end = len(body) if end < 0 else end
-        body = body[:at] + f'<h3>{esc(title)}</h3><div class="rs-sec">{draw(s)}</div>' + body[end:]
-    return body
+        items = [it for it in s.get("items") or () if not it.get("suppressed")]
+        if items:
+            out.append(f'<h3>{esc(heading)} <span class="n">{len(items)}</span></h3>' + records(items))
+        elif name != "identity":
+            nothing.append(heading)
+    if nothing:
+        out.append('<h3>Searched, nothing found</h3><p class="rs-line">' + esc(", ".join(nothing)) + "</p>")
+    hubs = report.get("hubs") or []
+    if hubs:
+        out.append(f'<details class="rs-more"><summary>Nominees, trustees and professional directors met '
+                   f'({len(hubs)})</summary><p class="rs-note">A connection through one of these means little: they '
+                   'act for many.</p>' + _table(("Name", "Why"), [
+                       (_link(h.get("title"), _company_ref(h.get("ref"))), esc(_short_why(h.get("text"))))
+                       for h in hubs]) + "</details>")
+    for heading, title in (("What the walk left out", "What this report did not follow"), ("Known limits", "Known limits"),
+                           ("Not held", "Records not held"), ("Citations", "Sources")):
+        chunk = _chunk(memo_html, heading)
+        if chunk:
+            inner = chunk[chunk.find("</h3>") + 5:] if "</h3>" in chunk else chunk
+            out.append(f'<details class="rs-more"><summary>{esc(title)}</summary>{inner}</details>')
+    return "".join(out)
+
+
+def _short_why(text: str) -> str:
+    text = text or ""
+    return text.split(":")[0] if ":" in text else text
 
 
 CSS = """
@@ -177,5 +311,10 @@ CSS = """
 .paper.civic table.rs td{border-bottom:1px solid #eef1f4;padding:.3rem .5rem;vertical-align:top}
 .paper.civic table.rs td:first-child{width:45%}
 .paper.civic .rs-note,.paper.civic .rs-none{font-size:12.5px;color:var(--mute);margin:.3rem 0}
+.paper.civic h2.rs-h{font:700 20px var(--head,Georgia,serif);margin:1.6rem 0 .4rem}
+.paper.civic .rs-more{margin:.8rem 0}.paper.civic .rs-more summary{cursor:pointer;font:600 14px var(--body)}
+.paper.civic .res-fired{font-weight:600}.paper.civic .res-fired.sev-red{color:#a3261b}
+.paper.civic .res-fired.sev-amber{color:#8a5a00}.paper.civic .res-blocked{color:#8a5a00}
+.paper.civic .res-clear{color:#2e6b47}
 .paper.civic .rs-line{font-size:13.5px;margin:.2rem 0}.paper.civic .rs-line .n{color:var(--mute);font-size:12px}
 """
