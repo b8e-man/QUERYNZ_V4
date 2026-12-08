@@ -17,7 +17,49 @@ PATH = "/panoptic/products"
 PRODUCTS = (("legal", 2, "Legal counterparty and conflict check", "legal"),)
 BY_KEY = {p[0]: p for p in PRODUCTS}
 
+#: who each product is for and the problem it solves, in plain words, shown folded at the top of its page (Arthur,
+#: 9 December 2026: "an expandable section that explains the customer and problem we are addressing in very simple terms")
+ABOUT = {
+    "legal": {
+        "who": "A law firm, before it agrees to act for a new client or against a new opposing party.",
+        "problem": (
+            "A lawyer may not act for someone if the firm already acts for, or against, them or the people closely "
+            "tied to them: that is a conflict of interest. So before taking a case, the firm has to find out who it "
+            "would really be dealing with: who runs and owns the company, what other companies those people run, "
+            "and whether any of them is in trouble (being wound up, banned, bankrupt, sanctioned, or in court).",
+            "Today a clerk does this by hand, searching the Companies Office, the Gazette, the Insolvency Register, "
+            "court decisions and more, one site at a time.",
+        ),
+        "gives": (
+            "Red flags first: anything serious found about the company or its people.",
+            "What could not be checked, so nothing missing is mistaken for a clear.",
+            "The list of names to compare with the firm's own clients. We do not hold the firm's clients, so that "
+            "comparison is the firm's to make.",
+            "Where our records are thin, so the firm knows what this report cannot see.",
+            "Underneath, every record found, with its source.",
+        ),
+        "not": "It never says there is no conflict: only the firm, with its own client list, can say that.",
+    },
+}
+
+
+def about(key: str) -> str:
+    a = ABOUT.get(key)
+    if not a:
+        return ""
+    return ('<details class="pr-about"><summary>Who this is for, and the problem it solves</summary>'
+            f'<p><strong>Who it is for.</strong> {esc(a["who"])}</p>'
+            '<p><strong>The problem.</strong></p>' + "".join(f"<p>{esc(x)}</p>" for x in a["problem"])
+            + '<p><strong>What this report gives them.</strong></p><ul>'
+            + "".join(f"<li>{esc(x)}</li>" for x in a["gives"]) + "</ul>"
+            + f'<p><strong>What it does not do.</strong> {esc(a["not"])}</p></details>')
+
+
 CSS = """
+.paper.civic .pr-about{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:.7rem 1.1rem;
+  margin:.6rem 0 .4rem;font-size:14.5px;line-height:1.5;max-width:52rem}
+.paper.civic .pr-about summary{cursor:pointer;font:600 14.5px var(--body);color:var(--accent)}
+.paper.civic .pr-about p{margin:.5rem 0}.paper.civic .pr-about ul{margin:.3rem 0 .6rem 1.1rem;padding:0}
 .paper.civic .pr-find{display:flex;flex-wrap:wrap;gap:.6rem;align-items:flex-end;margin:.8rem 0 1rem}
 .paper.civic .pr-find label{display:flex;flex-direction:column;gap:.2rem;font-size:12px;color:var(--mute)}
 .paper.civic .pr-find input{font:14px var(--body);padding:.4rem .55rem;border:1px solid var(--line);border-radius:6px;
@@ -76,7 +118,7 @@ def page(conn, key: str, qs: dict) -> str:
     def one(k: str, most: int = 300) -> str:
         return ((qs.get(k) or [""])[0] or "").strip()[:most]
     q, ref, since = one("q", 200), one("ref", 600), one("since", 10)
-    out = [f"<style>{CSS}</style>", front.mast(f"Panoptic · {label}", f"use case {n}", "QueryNZ"),
+    out = [f"<style>{CSS}</style>", front.mast(f"Panoptic · {label}", f"use case {n}", "QueryNZ"), about(key),
            f'<form class="pr-find" method="get" action="{esc(href(key))}"><label>person, company or organisation'
            f'<input type="search" name="q" value="{esc(q)}" placeholder="a name, as a register files it" autofocus></label>'
            f'<label title="rows dated on or after this day are marked new">new since<input name="since" '

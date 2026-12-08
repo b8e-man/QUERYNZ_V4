@@ -23,3 +23,9 @@ def test_the_reports_links_stay_on_the_product_page_without_the_template():
 def test_an_empty_product_page_asks_for_a_name_and_reads_nothing():
     html = PR.page(None, "legal", {})
     assert "Legal counterparty and conflict check" in html and "use case 2" in html and "Type a name" in html
+
+
+def test_the_page_opens_with_who_it_is_for_folded():
+    html = PR.page(None, "legal", {})
+    assert html.index('<details class="pr-about">') < html.index('<form class="pr-find"')
+    assert "Who this is for, and the problem it solves" in html and "A law firm" in html and "never says there is no conflict" in html
