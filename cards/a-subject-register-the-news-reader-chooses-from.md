@@ -97,6 +97,15 @@ Corroboration, never a link alone. Prominence never scores.
    company, a director, a shareholder, a title owner, a register entry); a mention row (a speech, a question, a
    court party, a diary attendee) is never a candidate, it is another name to resolve.
 3. **Things named together**, conservative mode first, behind the switch, judged on 100 pairs.
+   Built 8 December 2026 on Arthur's word ("do it. we just dont want to conflate these connections with registry
+   entries"): `links/context.py`, conservative@2, into `links.context_ties` alone, every row `basis = 'article
+   context'`, read only through `pub.context_ties`, which is empty while `links.context_switch` is off (it is off).
+   Evidence: the candidate's own director and shareholder rows, ended no more than ten years before the article;
+   pieces counted by the thing the article names (conservative@1 counted by company and let one mayor count twice:
+   446 settled, then 235). Over 431,502 possible person names in non-allegation articles: 5,632 have any piece,
+   5,348 one piece only, 49 evidence for two or more candidates (left alone), 235 settled.
+   Review set `context-ties-1` (90 questions, `links/context_review.py`) is on the board's review tab. Known weak
+   case in it: a market round-up that lists a company's share price beside a board appointment elsewhere.
 4. **The aggressive mode**, then **meaning similarity** inside it, only if step 3 leaves enough unresolved to justify it.
 5. **Explicit subjects** only where a register is specific (a charity's sectors and purposes; a tender's UNSPSC
    categories).
