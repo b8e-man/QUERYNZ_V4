@@ -30,3 +30,24 @@ removed company about 28 May 2027 (tier 4, removed before 2019, added in this br
 tables add nothing older (two loads, July and August 2026). The board's companies light now counts this
 (`pub.company_history_coverage`, orange until done) and `check.history_failed` fails if the backfill stalls. The
 template should judge past roles per company (answered or not) rather than one switch (plan tranche I).
+
+9 December 2026 (Arthur: "let's add a banned-directors & past-officers nzbn check to the report generation and store
+the results of the search. that way we dont have to worry about them no longer being held"; then "can we card this and
+use the gazette for now?"). Carded here rather than as a new card. Two parts, neither built:
+
+1. **Past officers at report time.** When the legal report (use case 2, with 3 folded in) runs on a company, it asks
+   `pub.request_company_check` for that company and for its directors' other companies, so the monitor lane
+   (`registers/companies/monitor.py`, ledger `companies.calls`, never wiped) answers them ahead of the backfill and
+   keeps every answer. The past-roles check then judges per company, answered or not. Open question for Arthur:
+   answered overnight (the lane's 22:00-01:00 window, today's rule) or within minutes, a few calls 5 s apart.
+2. **Banned directors at report time.** One name search per director and shareholder in the report through the
+   Companies Office's Disqualified Director Search API (`api.business.govt.nz/gateway/...`, a name search, at least two
+   characters, bankrupts excluded), each answer landed verbatim by hash and never deleted, so a ban stays on record
+   after the register drops it at its end. Needs: Arthur subscribes our key to the API on
+   portal.api.business.govt.nz (the portal shows our sessions a challenge; support may ask what it is for); a
+   one-page legal position for the source (hard limit 9); a small ledger table in the companies lane; the
+   `prohibition` rule reads it beside `pub.gazette_prohibitions`.
+
+Meanwhile the `prohibition` check reads the Gazette's director prohibition notices only (545 since 2001, newest
+25 November 2026, 138 in force), and Panoptic's blind spots say so.
+

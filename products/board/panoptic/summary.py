@@ -62,8 +62,9 @@ RANK = {"red": 0, "amber": 1, "info": 2}
 NOT_HELD = {
     "legal": (
         ("The Companies Office's register of banned and disqualified directors",
-         "a ban is found only where the Gazette printed a notice of it; a court-ordered disqualification the Gazette "
-         "did not carry is missed, and the check still reads clear"),
+         "used instead: the Gazette's director prohibition notices (545 since 2001, the newest 25 November 2026); a "
+         "ban is found only where the Gazette printed a notice of it, so a court-ordered disqualification it did not "
+         "carry is missed and the check still reads clear"),
         ("Past directors and shareholders",
          "held for about 33,500 of 756,000 companies; for the rest a person who left a company, or a company that was "
          "removed, is not seen, so the conflict web is today's only"),
