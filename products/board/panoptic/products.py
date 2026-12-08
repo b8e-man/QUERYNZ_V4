@@ -58,6 +58,10 @@ def about(key: str) -> str:
 CSS = """
 .paper.civic .pr-about{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:.7rem 1.1rem;
   margin:.6rem 0 .4rem;font-size:14.5px;line-height:1.5;max-width:52rem}
+.paper.civic .pr-subj{border-bottom:1px solid var(--line);padding:.2rem 0 .9rem;margin:0 0 1rem}
+.paper.civic .pr-subj .pr-k{font:600 11.5px var(--body);text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:0}
+.paper.civic .pr-subj h2{font:700 28px var(--head,Georgia,serif);margin:.2rem 0 .3rem}
+.paper.civic .pr-subj .pr-meta{font-size:14px;color:var(--mute);margin:0}
 .paper.civic .pr-about summary{cursor:pointer;font:600 14.5px var(--body);color:var(--accent)}
 .paper.civic .pr-about p{margin:.5rem 0}.paper.civic .pr-about ul{margin:.3rem 0 .6rem 1.1rem;padding:0}
 .paper.civic .pr-find{display:flex;flex-wrap:wrap;gap:.6rem;align-items:flex-end;margin:.8rem 0 1rem}
@@ -107,6 +111,29 @@ def kept_here(body: str, key: str) -> str:
     return _SR_LINK.sub(to, body)
 
 
+_STATUS = re.compile(r":\s*(.+)$")
+
+
+def subject_head(report: dict) -> str:
+    """The party the report is about, first and large (Arthur, 9 December 2026: "put the company that is the subject of
+    the report at the top of the report section"): its name, what the register says of it, its dates, its dossier."""
+    from products.board.panoptic import report_sections as rs
+    subj = report.get("subject") or {}
+    name = (subj.get("title") or "").split(" · ")[0].strip()
+    if not name:
+        return ""
+    st = subj.get("statement") or ""
+    said = st[len(name):].lstrip(" :") if st.startswith(name) else ""
+    d = subj.get("dates") or {}
+    when = (f"registered {rs._when(d['start'])}" if d.get("start") and subj.get("kind") == "organisation"
+            else rs._span(subj))
+    ref = subj.get("ref") or report.get("ref") or ""
+    dossier = rs.DOSSIER + "?" + urllib.parse.urlencode({"d": ref}) if ref else ""
+    return ('<div class="pr-subj"><p class="pr-k">This report is about</p>'
+            f'<h2>{esc(name)}</h2><p class="pr-meta">' + " · ".join(esc(x) for x in (said, when) if x)
+            + (f' · <a href="{esc(dossier)}">its dossier</a>' if dossier else "") + "</p></div>")
+
+
 def page(conn, key: str, qs: dict) -> str:
     from products.board.panoptic import page as front
     p = BY_KEY.get(key)
@@ -140,7 +167,7 @@ def page(conn, key: str, qs: dict) -> str:
             from products.board.panoptic import summary
             from products.board import catalogue
             top = summary.html(report, key, t, lights.current(), dict(catalogue.REGISTERS))
-            body = f"<style>{summary.CSS}{report_sections.CSS}</style>" + top + body
+            body = f"<style>{summary.CSS}{report_sections.CSS}</style>" + subject_head(report) + top + body
         else:
             body = sr.in_tab(memo.search_results(q, search.search(conn, q), tname, since), tname)
     except Exception as e:                      # the page says what failed

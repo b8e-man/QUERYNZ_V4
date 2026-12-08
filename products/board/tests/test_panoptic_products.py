@@ -29,3 +29,11 @@ def test_the_page_opens_with_who_it_is_for_folded():
     html = PR.page(None, "legal", {})
     assert html.index('<details class="pr-about">') < html.index('<form class="pr-find"')
     assert "Who this is for, and the problem it solves" in html and "A law firm" in html and "never says there is no conflict" in html
+
+
+def test_the_report_names_its_party_first():
+    h = PR.subject_head({"ref": "companies:companies/9429000023795", "subject": {
+        "title": "THE WAREHOUSE LIMITED", "kind": "organisation", "ref": "companies:companies/9429000023795",
+        "statement": "THE WAREHOUSE LIMITED: Registered LTD, NZBN 9429000023795", "dates": {"start": "1982-12-08"}}})
+    assert "This report is about" in h and "<h2>THE WAREHOUSE LIMITED</h2>" in h
+    assert "Registered LTD, NZBN 9429000023795 · registered Dec 1982" in h and "its dossier" in h
