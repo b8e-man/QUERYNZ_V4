@@ -46,7 +46,8 @@ PUBLISHED_AT_20_OCTOBER = {
     "mp_interest_editions", "mp_interest_returns", "mp_interests", "parties", "party_events", "party_expense_returns",
     "party_expenses", "party_financial_statements", "party_names", "party_return_donors", "party_return_loans",
     "party_return_totals", "promoter_expenses", "promoter_people", "promoters", "shareholders", "expense_release_totals",
-    "linz_title_addresses"}
+    "linz_title_addresses",
+    "tender_pages"}   # the GETS inspector's tender page (8 December 2026), out of the all-views search
 
 
 def test_every_published_view_is_in_the_catalogue_once():

@@ -261,6 +261,22 @@ def load(conn, schema: str, items, get_bytes, loaded_at: str = None) -> dict:
     return r.counts
 
 
+#: the board's view of the tender pages (Arthur, 8 December 2026: the GETS inspector carries the tender's page): the
+#: page's stable fields and its capture, no free text (the overview, the justification, the contact and addresses
+#: stay in the tables; the captured page opens whole on the board, ruling 88). Made again after every load: the load
+#: drops the listing with CASCADE.
+PUBLISH = """
+CREATE OR REPLACE VIEW pub.tender_pages AS
+SELECT l.rfx_id AS key, l.rfx_id, l.url, l.buyer, l.department, l.page_tender_type AS tender_type,
+       l.page_open_date AS opened_as_printed, l.page_close_date AS closed_as_printed, l.indicative_total_value,
+       l.project_status, l.expected_contracts, l.indicative_release_date, l.regions_as_printed, l.page_categories AS categories,
+       l.page_sha256, l.page_bytes, l.fetched_at, l.provider_corpus, l.document, l.page, l.place, l.read_from, l.reader,
+       l.profile, l.profile_version, l.loaded_at
+FROM tenders.listing l
+WHERE l.http_status = 200 AND l.page_sha256 IS NOT NULL;
+"""
+
+
 def job(log=print) -> int:
     """qv4-tenders-listing-load: the listing read again from every gets record the pull holds, into `tenders`, in one
     transaction (a reader sees the old tables until it commits)."""
@@ -271,6 +287,7 @@ def job(log=print) -> int:
         conn.execute("SET statement_timeout = '600s'")
         with conn.transaction():
             counts = load(conn, SCHEMA, arrivals(conn), read_bytes)
+            conn.execute(PUBLISH)
     detail = ", ".join(f"{k} {v}" for k, v in counts.items())
     ok = counts["notices"] > 0 and not counts.get("records with a field unread")
     log(f"tenders listing: {'ok' if ok else 'RED'}: {detail}")
