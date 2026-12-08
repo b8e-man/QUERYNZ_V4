@@ -73,6 +73,19 @@ Corroboration, never a link alone. Prominence never scores.
 1. ~~Why The Warehouse never reaches the news reading~~: it does (problem 1, withdrawn).
 2. **Offer ungrouped rows as candidates** and recheck the name-alone ties (point 3), reported as counts before any
    change to what is shown.
+   Measured 8 December 2026 (2,093 news names tied or possible by name alone, a block sample of links.news_entities;
+   "ungrouped namesakes" = links.rows of the same kind carrying one of the name's keys and in no group):
+
+   | Kind, status | Names | With ungrouped namesakes | Median ungrouped rows | Ungrouped in 2+ registers |
+   | --- | --- | --- | --- | --- |
+   | person, tied | 173 | 146 (84%) | 4.5 | 105 |
+   | person, possible | 1,706 | 1,702 (100%) | 149 | 1,646 |
+   | organisation, tied | 195 | 168 (86%) | 92 | 140 |
+   | organisation, possible | 19 | 19 (100%) | 106 | 19 |
+
+   Upper bounds: a person matches on first-and-last-name keys, which also catch other people; an ungrouped row may be
+   the same person's or company's other record (a holding row) rather than a namesake. The sample over-weights
+   "possible" (block sampling). Next measure: of the ungrouped rows, how many are distinct people or companies, not rows.
 3. **Things named together**, conservative mode first, behind the switch, judged on 100 pairs.
 4. **The aggressive mode**, then **meaning similarity** inside it, only if step 3 leaves enough unresolved to justify it.
 5. **Explicit subjects** only where a register is specific (a charity's sectors and purposes; a tender's UNSPSC
