@@ -47,6 +47,14 @@ CSS = """
 .po-row.big a{padding:1.2rem 1rem}
 .po-row.big .t{font-size:24px;font-family:Georgia,serif}
 .po-row.big .n{font-size:14px}
+.po-feeds{position:relative}
+.po-feeds summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:.35rem;border:1px solid #5d594f;
+  border-radius:4px;padding:.55rem .7rem;color:#e8e4da;background:#24221e}
+.po-feeds summary::-webkit-details-marker{display:none}
+.po-feeds.on summary{border-color:#d9c9a3;background:#3a362f}
+.po-feeds .po-menu{position:absolute;z-index:30;top:calc(100% + .25rem);left:0;min-width:15rem;display:flex;
+  flex-direction:column;gap:.15rem;padding:.35rem;background:#24221e;border:1px solid #5d594f;border-radius:6px;
+  box-shadow:0 6px 18px rgba(0,0,0,.35)}
 .po-bar{display:flex;flex-wrap:wrap;gap:.5rem .9rem;align-items:flex-end;font-family:system-ui,sans-serif;font-size:12px;
   color:#cfcabd;border-bottom:1px solid #5d594f;padding:.4rem 0 .7rem}
 .po-bar label{display:flex;flex-direction:column;gap:.15rem}
@@ -258,10 +266,18 @@ def row(ds: list, on: str = "", counts: dict = None, newest: dict = None) -> str
                 n = f'<div class="n" title="{esc(c)}">could not be read</div>'
         tiles.append(f'<a class="{"on" if d.key == on else ""}" data-d="{esc(d.key)}" href="{esc(href(d.key))}">'
                      f'<div class="t">{esc(d.label)}</div>{n}</a>')
-    for key, label in OWN_PAGES:                # the watchlist and its feed, after the domains (Arthur, 5 December 2026)
-        tiles.append(f'<a class="own{" on" if key == on else ""}" data-d="{key}" href="{esc(href(key))}">'
-                     f'<div class="t">{esc(label)}</div></a>')
-    return f'<nav class="po-row{"" if on else " big"}">{"".join(tiles)}</nav>'
+    own = [f'<a class="own{" on" if key == on else ""}" data-d="{key}" href="{esc(href(key))}">'
+           f'<div class="t">{esc(label)}</div></a>' for key, label in OWN_PAGES]
+    if not on:                                  # the big tiles (a page with no domain): every feed laid out
+        return f'<nav class="po-row big">{"".join(tiles + own)}</nav>'
+    # the feeds in one drop-down, then Watchlist, Feed and Dossier (Arthur, 8 December 2026: "a new nav bar item
+    # called "feeds" that is a drop down and allows the selection of any of the otions other than watchlist, feed,
+    # and dossier")
+    current = next((d.label for d in ds if d.key == on), "")
+    feeds = (f'<details class="po-feeds{" on" if current else ""}"><summary><span class="t">Feeds'
+             f'{(" · " + esc(current)) if current else ""}</span> <span class="caret">▾</span></summary>'
+             f'<div class="po-menu">{"".join(tiles)}</div></details>')
+    return f'<nav class="po-row">{feeds}{"".join(own)}</nav>'
 
 
 def bar(d: Domain, conn, f: dict, today: dt.date = None, shown: tuple = None) -> str:

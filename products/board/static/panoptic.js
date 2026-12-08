@@ -7,6 +7,17 @@
 //   Since you last looked: a story this browser has not shown on this domain's page before is marked new (none on a
 //   first visit). Every store is this browser's only, and the page works without any of it.
 (function () {
+  // the Feeds drop-down closes on a click outside it or on Esc (Arthur, 8 December 2026)
+  document.addEventListener("click", function (ev) {
+    document.querySelectorAll("details.po-feeds[open]").forEach(function (d) {
+      if (!d.contains(ev.target)) { d.removeAttribute("open"); }
+    });
+  });
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape") { document.querySelectorAll("details.po-feeds[open]").forEach(function (d) { d.removeAttribute("open"); }); }
+  });
+})();
+(function () {
   var body = document.body;
   var paper = document.querySelector(".paper.civic");
   if (!paper) { return; }

@@ -57,6 +57,15 @@ body:has(.paper.civic) main{background:#eef1f4;color-scheme:light}
 .paper.civic .po-row a.on{background:var(--chip);color:var(--ink);font-weight:600}
 .paper.civic .po-row .t{font-size:13px;font-weight:inherit;letter-spacing:0}
 .paper.civic .po-row .n{font:11px var(--data);color:var(--mute);margin:0}
+.paper.civic .pp-notfeed{font:600 13px var(--body);color:var(--ink);background:var(--chip);border-left:3px solid var(--dom);
+  border-radius:4px;padding:.45rem .7rem;margin:.6rem 0 .8rem}
+.paper.civic .po-feeds summary{display:flex;align-items:center;gap:.45rem;border:0;border-radius:6px;padding:.35rem .7rem;
+  background:transparent;color:var(--mute);font-size:13px}
+.paper.civic .po-feeds summary:hover,.paper.civic .po-feeds[open] summary{background:var(--chip);color:var(--ink)}
+.paper.civic .po-feeds.on summary{background:var(--chip);color:var(--ink);font-weight:600}
+.paper.civic .po-feeds .po-menu{background:var(--paper);border:1px solid var(--line);border-radius:8px;
+  box-shadow:0 6px 18px rgba(21,32,43,.16);padding:.35rem}
+.paper.civic .po-feeds .po-menu a{justify-content:flex-start}
 .paper.civic .po-row.big{display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:1rem;margin-top:1.2rem}
 .paper.civic .po-row.big a{display:block;background:var(--paper);border:1px solid var(--line);border-top:3px solid var(--dom);
   border-radius:10px;padding:1rem 1.1rem;color:var(--ink)}

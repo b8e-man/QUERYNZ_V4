@@ -141,11 +141,15 @@ def declared_li(d: dict, open_href) -> str:
     return _li(max(years) if years else "", d["declared"], open_href(open=f"{REF}:d/{d['key']}"), org)
 
 
+#: the note at the top of the page (Arthur, 8 December 2026)
+NOT_A_FEED = "Not a feed, a list of packaged holdings"
+
+
 def page(conn, since: dt.date, until: dt.date, f: dict, open_href) -> str:
     """The list: parcels (newest allocations first) and declared trusts, by kind; the window only when it is set."""
     kind = (f.get("kind") or "").strip()
     dated = bool(f.get("since") or f.get("until"))
-    out = []
+    out = [f'<p class="pp-notfeed">{esc(NOT_A_FEED)}</p>']
     if kind in ("", JOINT, TRUSTEE):
         got, n = parcels(conn, f, since if dated else None, until if dated else None)
         say = (f"{n:,} parcel{'' if n == 1 else 's'}" + (f", the newest {len(got)} shown: narrow by name or holder"
