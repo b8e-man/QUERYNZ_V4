@@ -65,6 +65,9 @@ CREATE UNLOGGED TABLE IF NOT EXISTS links.news_ties (
 -- whose one politician the article's office settles: tied, the other candidates "passed over")
 ALTER TABLE links.news_ties ADD COLUMN IF NOT EXISTS rule text NOT NULL DEFAULT 'name';
 CREATE INDEX IF NOT EXISTS news_ties_entity_id ON links.news_ties (entity_id);
+-- a dossier's tones find its names filed among the names articles give (products/board/panoptic/tones.py): without this
+-- every dossier scanned five million rows and ran past the board's 20 s (9 December 2026)
+CREATE INDEX IF NOT EXISTS news_entities_name_folded ON links.news_entities (lower(regexp_replace(name, '\\s+', ' ', 'g')));
 CREATE UNLOGGED TABLE IF NOT EXISTS links.news_subjects (
     url_key      text NOT NULL,
     subject      text NOT NULL,          -- folded (registers.news.subjects.fold): one subject however it is cased
