@@ -57,8 +57,8 @@ def test_the_full_report_says_every_check_in_words_and_names_the_empty_registers
     assert top.startswith('<section class="rs-found"><h2 class="rs-h">What we found</h2>')
     h = top + R.body(rep, "<h3>Citations</h3><ol><li>src</li></ol>")
     assert "@0.1" not in h and "fired" not in h.lower().replace("res-fired", "")
-    assert h.index("What we found") < h.index("Searched, nothing found") < h.index("Every check")
-    assert '<details class="sm-fold"><summary><h3>Every check</h3></summary>' in h   # folded, 9 December 2026
+    assert h.index("What we found") < h.index("Searched, nothing found")
+    assert "Every check" not in h                                    # removed, 9 December 2026
     assert "Sanctions lists" in h and "Searched, nothing found" in h and "Court judgments" in h
     assert "ACME LIMITED · removal: intention to remove" in h and "published Dec 2023" in h and "the party&#x27;s own" in h
     assert "<summary>Sources</summary><ol><li>src</li></ol>" in h
