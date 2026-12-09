@@ -78,5 +78,5 @@ def test_unanswered_checks_are_grouped_by_a_plain_reason_and_context_folds():
     assert S.unknown_why("the corpus holds a part of the courts' judgments").startswith("We hold only some court")
     assert S.reach({"rule": "walk-coverage", "text": "x; 157 past the walk's limit, not listed"}).startswith("The report reached more companies than it reads; 157")
     h = S.html(report(), "legal")
-    assert "Grouped by the reason" in h and '<details class="sm-fold"><summary><h3 class="sm-amber">Could not be checked' in h
+    assert "Grouped by the reason" not in h and '<details class="sm-fold"><summary><h3 class="sm-amber">Could not be checked' in h
     assert '<details class="sm-fold" open' not in h

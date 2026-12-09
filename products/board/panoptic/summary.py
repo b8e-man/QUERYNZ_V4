@@ -358,14 +358,12 @@ def html(report: dict, product: str, template=None, lights_now: dict = None, wor
     if amber:
         out.append(f'<h3 class="sm-amber">Worth a look <span class="n">{len(amber)}</span></h3>' + opened(amber))
     if noted:
-        out.append(f'<h3>For context <span class="n">{len(noted)}</span></h3>'
-                   '<p class="sm-sub">Not a finding against anyone: background that helps read the rest.</p>' + opened(noted))
+        out.append(f'<h3>For context <span class="n">{len(noted)}</span></h3>' + opened(noted))
     # 2. could not be checked
     if blocked:
         # folded by default (Arthur, 9 December 2026: ""Could not be checked" - collapse these by default")
         out.append(f'<details class="sm-fold"><summary><h3 class="sm-amber">Could not be checked <span class="n">'
-                   f'{len(blocked)}</span></h3></summary>'
-                   '<p class="sm-sub">For each of these we cannot say yes or no. Grouped by the reason.</p>')
+                   f'{len(blocked)}</span></h3></summary>')
         groups_ = {}
         for f in blocked:
             groups_.setdefault(unknown_why(f["text"]), []).append(f)
