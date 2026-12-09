@@ -48,7 +48,9 @@ CSS = """
 .po-row.big .t{font-size:24px;font-family:Georgia,serif}
 .po-row.big .n{font-size:14px}
 .po-row:not(.big){display:flex;width:100%}
-.po-row:not(.big)>a,.po-row:not(.big)>.po-feeds{flex:1 1 0}
+.po-row:not(.big)>a,.po-row:not(.big)>.po-feeds{flex:0 0 auto}
+.po-row:not(.big)>.po-feeds+a.own{margin-left:auto}
+.po-row:not(.big) .t{white-space:nowrap}
 .po-feeds{position:relative}
 .po-feeds summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:.35rem;border:1px solid #5d594f;
   border-radius:4px;padding:.55rem .7rem;color:#e8e4da;background:#24221e}
@@ -286,6 +288,8 @@ def row(ds: list, on: str = "", counts: dict = None, newest: dict = None) -> str
     prods = (f'<details class="po-feeds{" on" if on.startswith("products") else ""}"><summary><span class="t">Products'
              f'{(" · " + esc(plabel)) if plabel else ""}</span> <span class="caret">▾</span></summary>'
              f'<div class="po-menu">{"".join(products.menu_items(pon))}</div></details>')
+    # Home, Feeds and Products on the left, Watchlist, Feed and Dossier on the right, each its own width (Arthur, 10
+    # December 2026: "aligh the items left and right ... they dont need the padding of full width boxes")
     # Home first: Panoptic's front page (Arthur, 8 December 2026: "lets get a home button in the panoptic nav bar")
     home = f'<a class="own home{" on" if on == "-" else ""}" data-d="home" href="{esc(PATH)}"><div class="t">Home</div></a>'
     return f'<nav class="po-row">{home}{feeds}{prods}{"".join(own)}</nav>'

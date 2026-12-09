@@ -366,3 +366,12 @@ def test_panoptic_wears_the_civic_theme_with_its_own_fonts_and_the_paper_tab_doe
     assert all(f'[data-domain="{k}"]' in css for k in theme.DOMAIN_COLOURS)
     from products.board import paper
     assert ".paper.civic" not in paper.CSS
+
+
+def test_the_nav_bar_puts_watchlist_feed_and_dossier_on_the_right_each_its_own_width():
+    # Arthur, 10 December 2026: "aligh the items left and right wachlist, feed, dossier on the right"
+    from products.board import panoptic as P
+    assert ".po-row:not(.big)>.po-feeds+a.own{margin-left:auto}" in P.CSS
+    assert ".po-row:not(.big)>a,.po-row:not(.big)>.po-feeds{flex:0 0 auto}" in P.CSS
+    html = P.row([], on="feed")
+    assert html.index("Products") < html.index(">Watchlist<") < html.index(">Feed<") < html.index(">Dossier<")
