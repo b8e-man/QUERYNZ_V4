@@ -481,11 +481,27 @@ def pointing_at(conn, ev: cat.View, e: dict, allowed: set, skipped: list) -> lis
             continue
         cv = cat.BY_NAME[child]
         total, got = rows_where(conn, child, column, e[ev.key_col], order)
+        if child == "gazette_liquidations" and got:
+            with_liquidators(conn, got)
         for r in got:
             out.append(item(cv, r, rows.title(ev, e), via=rows.ref_of(ev, str(e[ev.key_col]))))
         if total > len(got):
             out.append({"omitted": total - len(got), "view": child, "via": rows.ref_of(ev, str(e[ev.key_col]))})
     return out
+
+
+def with_liquidators(conn, notices: list) -> None:
+    """Each Gazette liquidation notice row given `liquidator_names`, the liquidators the notice names
+    (pub.gazette_liquidators, joined by the Gazette's notice number), so a rule can see one practitioner across a group's
+    companies (Arthur, 9 December 2026, the agriculture use case folded into Deep Search). One query for the lot."""
+    ids = sorted({r["notice"] for r in notices if r.get("notice")})
+    names = {}
+    if ids:
+        for x in db.rows(conn, "select notice, name from pub.gazette_liquidators where notice = any(%s) order by notice, ordinal",
+                         (ids,)):
+            names.setdefault(x["notice"], []).append(x["name"])
+    for r in notices:
+        r["liquidator_names"] = names.get(r.get("notice"), [])
 
 
 def rows_where(conn, view: str, column: str, value, order: str) -> tuple:

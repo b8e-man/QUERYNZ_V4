@@ -1228,6 +1228,68 @@ def left_before_notice(report):
                 sources_held=(GAZETTE_HELD, "Companies register directors and shareholders (pub.directors, pub.shareholders)"), scope="officer-group")
 
 
+#: the Official Assignee takes the liquidations no private practitioner will (court-appointed); a repeat says nothing
+CROWN_PRACTITIONERS = frozenset({"official assignee", "the official assignee"})
+
+
+def _practitioners(it) -> list:
+    """The insolvency practitioners an appointment names: the companies file's appointee, or the liquidators the Gazette
+    notice names (the walk's `liquidator_names`)."""
+    r = it.get("row") or {}
+    if it["view"] == COMPANY_INSOLVENCY:
+        n = r.get("appointee") or " ".join(x for x in (r.get("appointee_first_name"), r.get("appointee_middle_names"),
+                                                         r.get("appointee_last_name")) if x)
+        return [n] if n else []
+    return list(r.get("liquidator_names") or [])
+
+
+def practitioner_repeat(report):
+    """Folded in from use case 4, agriculture (Arthur, 9 December 2026): the same insolvency practitioner appointed to two
+    or more of the group's companies, each with its date and who appointed them (the court, the shareholders, the
+    creditors). A liquidator the shareholders chose, again and again across one group's failures, is the old
+    orchestrated wind-down question; a court's or creditors' choice is shown beside it so the reader can weigh it."""
+    if _other_start(report):
+        return flag("practitioner-repeat", V, "blocked", "amber", _other_start(report))
+    apps = [it for it in _notices(report) if _liq_view(it)]
+    by, unnamed = {}, 0
+    for it in apps:
+        names = _practitioners(it)
+        if not names:
+            unnamed += 1
+            continue
+        c = _company_of(it)
+        d = it["dates"].get("text") or ""
+        who = (it.get("row") or {}).get("appointed_by") or ""
+        for n in names:
+            k = " ".join(n.lower().split())
+            if k in CROWN_PRACTITIONERS:     # the Crown's liquidator of last resort: on many groups by design, never a pattern
+                continue
+            seen = by.setdefault(k, {"name": n, "companies": {}})
+            seen["companies"].setdefault(c, (it, d, who))
+    repeat = sorted((v for v in by.values() if len(v["companies"]) >= 2), key=lambda v: -len(v["companies"]))
+    if repeat:
+        def one(v):
+            return (f"{v['name']} on {len(v['companies'])} companies: "
+                    + "; ".join(f"{it['title']} ({d}{', appointed by the ' + who if who else ''})"
+                                for it, d, who in list(v["companies"].values())[:EXAMPLES]))
+        return flag("practitioner-repeat", V, "fired", "amber",
+                    f"{len(repeat)} insolvency practitioner(s) appointed to two or more of the group's companies: "
+                    + " | ".join(one(v) for v in repeat[:EXAMPLES]),
+                    citations=tuple(it["ref"] for v in repeat for it, _, _ in v["companies"].values()), scope="officer-group")
+    if _walk_short(report):
+        return flag("practitioner-repeat", V, "blocked", "amber", "the walk stopped before reading every company the group "
+                    "has a row on, so a practitioner on two of them could be missed", scope="officer-group")
+    if unnamed and len(apps) - unnamed < 2:
+        return flag("practitioner-repeat", V, "blocked", "amber", f"{unnamed} of the group's {len(apps)} insolvency "
+                    "appointment(s) name no practitioner in what we hold, so a repeat cannot be ruled out", scope="officer-group")
+    return flag("practitioner-repeat", V, "clear", "amber",
+                (f"no practitioner appears on two of the group's {len(apps)} insolvency appointment(s)" if apps
+                 else "no insolvency appointment on the group's companies")
+                + (f"; {unnamed} name no practitioner" if unnamed else ""),
+                sources_held=(GAZETTE_HELD, "Gazette liquidator appointments (pub.gazette_liquidators)",
+                              "Companies register insolvency appointments (pub.company_insolvencies)"), scope="officer-group")
+
+
 def repeat_insolvency(report):
     """repeat-insolvency, with a namesake's past role at a failed company as an amber warning (option b, 2 November 2026)."""
     return _with_past_failures(_repeat_insolvency_own(report), report, alone=2)   # a repeat needs two
@@ -1258,6 +1320,38 @@ def _court_parties(report, grades):
         seen.add(it["ref"])
         out.append(it)
     return out
+
+
+#: a party's role in a judgment that makes the other side its prosecutor
+DEFENDED = re.compile(r"defendant|accused|offender|respondent", re.I)
+
+
+def agency_prosecutions(report):
+    """Folded in from use case 4, agriculture (Arthur, 9 December 2026): a judgment the corpus holds in which the Ministry for
+    Primary Industries (or its predecessors) is a party against the subject, or against a person the rules confirm is
+    the subject: red when confirmed, amber for a namesake. MPI publishes no register of its prosecutions; the courts'
+    judgments are the record held, and the District Court, where most end, is thin, so none found is never a clear."""
+    rows_ = [it for it in _court_parties(report, ("confirmed", "near")) if (it.get("row") or {}).get("prosecutors")]
+    conf = [it for it in rows_ if it["grade"] == "confirmed"]
+    near_ = [it for it in rows_ if it["grade"] != "confirmed"]
+    if conf:
+        accused = [it for it in conf if DEFENDED.search((it.get("row") or {}).get("role") or "")]
+        return flag("agency-prosecutions", V, "fired", "red" if accused else "amber",
+                    (f"{len(accused)} judgment(s) we hold in which the Ministry for Primary Industries prosecuted the party" if accused
+                     else f"{len(conf)} judgment(s) we hold between the party and the Ministry for Primary Industries, the party "
+                     "not the defendant (it brought or appealed the case)") + ": "
+                    + "; ".join(f"{it['statement']} ({it['dates']['text']})" for it in (accused or conf)[:EXAMPLES]),
+                    citations=tuple(it["ref"] for it in conf), sources_held=COURT_HELD, sources_not_held=COURT_NOT_HELD)
+    if near_:
+        return flag("agency-prosecutions", V, "fired", "amber",
+                    f"{len(near_)} judgment(s) we hold with the Ministry for Primary Industries against a name near the "
+                    "party's; a namesake's until confirmed: "
+                    + "; ".join(f"{it['statement']} ({it['dates']['text']})" for it in near_[:EXAMPLES]),
+                    citations=tuple(it["ref"] for it in near_), scope="near", sources_held=COURT_HELD, sources_not_held=COURT_NOT_HELD)
+    return flag("agency-prosecutions", V, "blocked", "red",
+                "no judgment we hold has the Ministry for Primary Industries against the party; its prosecutions end mostly "
+                "in the District Court, which we hold in part, and its own releases are not yet held, so no clear is given",
+                sources_held=COURT_HELD, sources_not_held=COURT_NOT_HELD)
 
 
 def court_judgments(report):
@@ -1594,7 +1688,7 @@ def _of_beside(report, rule, severity):
 
 
 RULES = (client_overlap, conflict_web, shared_boards, officers_of_record, holders_of_record, shared_office, company_status, insolvency_notices,
-         repeat_insolvency, left_before_notice, amalgamation, register_events, mortgagee_possession, prohibition, bankruptcy, practitioner_roles, young_entity,
+         repeat_insolvency, left_before_notice, practitioner_repeat, amalgamation, register_events, mortgagee_possession, prohibition, bankruptcy, practitioner_roles, young_entity,
          namesake_exposure, walk_coverage, subject_hub, past_roles, charity_officer_roles, charity_integrity_marks, political_money,
-         court_judgments, disciplinary_findings, comcom_coverage,
+         court_judgments, agency_prosecutions, disciplinary_findings, comcom_coverage,
          insolvency_register, professional_discipline, sanctions, other_regulators)

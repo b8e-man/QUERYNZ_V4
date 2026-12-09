@@ -28,6 +28,8 @@ PLAIN = {
     "company-status": "Its status on the Companies Register",
     "insolvency-notices": "Liquidation, receivership or administration notices",
     "repeat-insolvency": "Its people's other companies that failed",
+    "agency-prosecutions": "A case with the Ministry for Primary Industries",
+    "practitioner-repeat": "The same liquidator across its people's companies",
     "left-before-notice": "A person who left a company in the year before it failed",
     "amalgamation": "An amalgamation",
     "register-events": "Removal, restoration or other register events",
@@ -75,6 +77,9 @@ NOT_HELD = {
          "judgment here may still have been sued"),
         ("The Financial Service Providers Register",
          "whether the party is a registered financial service provider, or was struck off, is not known"),
+        ("Ministry for Primary Industries prosecutions and animal-tracing (NAIT) enforcement",
+         "MPI publishes no register of them; we read the court judgments with MPI as a party (194 held, few from the "
+         "District Court, where most end) and the provider is gathering MPI's own releases"),
         ("Trusts and their beneficiaries",
          "no New Zealand register exists; a trustee company's shareholders hold for people the report cannot name"),
         ("Overseas registers",

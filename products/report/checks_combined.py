@@ -1887,7 +1887,7 @@ MERGED = {
     "charity-returns": ("charity_returns_summary",),
     "charity-audit-opinion": ("charity_audit_opinion",),
     "charity-return-filed": ("charity_return_filed",),
-    "court-judgments": ("court_judgments", "disciplinary_findings", "tribunals", "employment_determinations"),
+    "court-judgments": ("court_judgments", "agency_prosecutions", "disciplinary_findings", "tribunals", "employment_determinations"),
     "sanctions": ("sanctions", "sanctions_lists"),
     "regulator-listings": ("comcom_coverage", "regulator_actions", "safety_record", "other_regulators", "overseas_investment"),
     "professional-discipline": ("professional_discipline", "building_practitioners", "real_estate_authority"),
@@ -1901,10 +1901,13 @@ MERGED = {
 #: the retired templates' RULES, by template, as frozen on 9 November 2026 (step 9 tranche 1; ruling 150)
 RETIRED = {
     "02-legal": ("client_overlap", "conflict_web", "shared_boards", "officers_of_record", "holders_of_record", "shared_office", "company_status",
-                 "insolvency_notices", "repeat_insolvency", "amalgamation", "register_events", "mortgagee_possession", "prohibition", "bankruptcy",
+                 "insolvency_notices", "repeat_insolvency", "left_before_notice", "practitioner_repeat", "amalgamation", "register_events",
+                 "mortgagee_possession", "prohibition", "bankruptcy",
                  "practitioner_roles", "young_entity", "namesake_exposure", "walk_coverage", "subject_hub", "past_roles", "charity_officer_roles",
-                 "charity_integrity_marks", "political_money", "court_judgments", "disciplinary_findings", "comcom_coverage",
-                 "securities_register", "insolvency_register", "professional_discipline", "sanctions", "other_regulators"),
+                 "charity_integrity_marks", "political_money", "court_judgments", "agency_prosecutions", "disciplinary_findings", "comcom_coverage",
+                 "insolvency_register", "professional_discipline", "sanctions", "other_regulators"),
+    # 9 December 2026 (Arthur, Deep Search): banking's left_before_notice and agriculture's practitioner_repeat folded in;
+    # securities_register retired ("ppsr is retired as a feature")
     "03-banking": ("past_roles", "company_endings", "insolvency_notices", "repeat_insolvency", "left_before_notice", "register_removals",
                    "prohibition", "bankruptcy", "young_entity", "namesake_exposure", "shared_boards", "walk_coverage", "subject_hub",
                    "officers_of_record", "company_holders", "charity_officer_roles", "charity_integrity_marks", "political_money",

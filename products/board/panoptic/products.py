@@ -16,7 +16,7 @@ PATH = "/panoptic/products"
 #: (key, use case number, label, template): the drop-down's order
 #: Deep Search (Arthur, 9 December 2026: "call it "Deep Search""): use case 2, the legal counterparty and conflict check,
 #: with use case 3, banking director history, folded in; it runs the legal template
-PRODUCTS = (("legal", "2 and 3", "Deep Search", "legal"),)
+PRODUCTS = (("legal", "2, 3 and 4", "Deep Search", "legal"),)   # 4, agriculture, folded in 9 December 2026
 BY_KEY = {p[0]: p for p in PRODUCTS}
 
 #: who each product is for and the problem it solves, in plain words, shown folded at the top of its page (Arthur,
@@ -26,6 +26,8 @@ ABOUT = {
         "who": (
             "Law firms, before they agree to act for a new client or against a new opposing party (use case 2).",
             "Banks and other lenders, before they lend to a company or a person (use case 3).",
+            "Rural suppliers and lenders, and farmers and their accountants, before giving credit to a farm business or "
+            "trading with one (use case 4).",
         ),
         "problem": (
             "Before taking someone on, each of these customers has to know who they would really be dealing with: "
@@ -35,6 +37,8 @@ ABOUT = {
             "people closely tied to them: that is a conflict of interest.",
             "A bank needs it because a borrower whose people have run companies that failed, or who stepped down just "
             "before a failure, is a higher risk.",
+            "A rural supplier needs it because a farm business that has been prosecuted by the Ministry for Primary "
+            "Industries, or whose people keep winding up companies with the same liquidator, may not pay.",
             "Today a clerk or analyst does this by hand, searching the Companies Office, the Gazette, the Insolvency "
             "Register, court decisions and more, one site at a time.",
         ),
@@ -44,12 +48,13 @@ ABOUT = {
             "The names to compare with the firm's own clients. We do not hold the firm's clients, so that comparison "
             "is the firm's to make.",
             "Every company its people have run, and how each ended, including anyone who left in the year before a "
-            "company failed.",
+            "company failed, and the same liquidator turning up across their failed companies.",
+            "Court cases with the Ministry for Primary Industries.",
             "Where our records are thin, so the customer knows what this report cannot see.",
             "Underneath, every record found, with its source.",
         ),
-        "not": ("It never says there is no conflict, and it never says a loan is safe: only the firm, with its own "
-                "client list, or the lender, with its own checks, can say that."),
+        "not": ("It never says there is no conflict, and it never says a loan or credit is safe: only the firm, with its "
+                "own client list, or the lender or supplier, with its own checks, can say that."),
     },
 }
 

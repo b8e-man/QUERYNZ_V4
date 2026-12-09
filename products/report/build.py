@@ -11,6 +11,7 @@ the problems, if any, are carried in the report so a surface can refuse to
 print it."""
 from __future__ import annotations
 
+import re
 import datetime as dt
 import time
 
@@ -74,6 +75,32 @@ def is_new(it: dict, since: dt.date | None):
     if not when:
         return None
     return any(x >= since for x in when)
+
+
+#: the prosecuting agencies a court party row is checked against, each as a pattern over a party's name (Arthur,
+#: 9 December 2026: the agriculture use case folded into Deep Search, MPI's prosecutions from the judgments held)
+PROSECUTORS = (("Ministry for Primary Industries", r"primary industries|ministry of agriculture|ministry of fisheries|"
+                r"food safety authority"),)
+
+
+def with_opponents(conn, w: dict) -> None:
+    """Each court party row the walk found given `prosecutors`: the agencies of PROSECUTORS that are another party to the
+    same judgment (pub.court_judgment_parties, one query for the lot)."""
+    found = [it for v in w.values() if isinstance(v, list) for it in v
+             if isinstance(it, dict) and it.get("view") == "court_judgment_parties" and it.get("row")]
+    ids = sorted({it["row"].get("judgment") for it in found if it["row"].get("judgment")})
+    if not ids:
+        return
+    pattern = "|".join(p for _, p in PROSECUTORS)
+    by = {}
+    for x in walk.db.rows(conn, "select judgment, key, name from pub.court_judgment_parties where judgment = any(%s) and name ~* %s",
+                     (ids, pattern)):
+        for label, p in PROSECUTORS:
+            if re.search(p, x["name"] or "", re.I):
+                by.setdefault(x["judgment"], []).append((x["key"], label))
+    for it in found:
+        own = it["row"].get("key")
+        it["row"]["prosecutors"] = sorted({lab for k, lab in by.get(it["row"].get("judgment"), []) if k != own})
 
 
 def _bucket_items(w: dict, sources: tuple) -> list:
@@ -202,6 +229,7 @@ def build(conn, ref: str, t: tpl.Template, held: set = None, since: dt.date | st
         report["why"] = w.get("why", "not found")
         return report
     report["found"] = True
+    with_opponents(conn, w)
     report["subject"] = w["start"]
     report["group"] = w["group"]
     report["hubs"] = w["hubs"]
