@@ -121,4 +121,6 @@ def test_a_register_behind_under_three_days_or_never_met_is_not_listed():
 
 def test_who_runs_it_leads_the_box_and_no_summary_title():
     h = S.html(report(), "legal", lead='<section class="rs-about">Who runs and owns it</section>')
-    assert h.startswith('<section class="sm"><section class="rs-about">Who runs and owns it') and "<h2>Summary</h2>" not in h
+    assert h.startswith('<section class="sm"><h3') and "<h2>Summary</h2>" not in h
+    assert h.index("Red flags") < h.index("Worth a look") < h.index("Who runs and owns it")     # flags first, 9 December
+    assert "The full report, with every record" not in h

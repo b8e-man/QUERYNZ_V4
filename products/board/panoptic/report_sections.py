@@ -148,28 +148,34 @@ def web(items: list) -> str:
                 b["companies"].append(co)
     out = ['<p class="rs-note">A matching name may be a different person.</p>']
     if not by_officer:
-        out.append('<p class="rs-none">Its directors sit on no other current company.</p>')
+        out.append('<p class="rs-none">Its directors and shareholders are on no other current company.</p>')
     for officer, cos in by_officer.items():
         rows = []
         for it in sorted(cos, key=lambda x: x.get("title") or ""):
+            if (it.get("title") or "").strip().lower() == officer.strip().lower():
+                continue                       # a company shareholder is not its own other company
             st = (_STATUS.search(it.get("statement") or "") or [None, ""])[1].strip()
             rows.append((_link(it["title"], _company_ref(it.get("ref"))), esc(st),
                          esc(_span(it).replace("since ", "").replace(" – ", ", removed "))))
+        if not rows:
+            continue
         head = f"{officer} is also on" if officer else "Companies reached through these roles"
-        out.append(f'<p class="rs-g">{esc(head)} <span class="n">{len(cos)}</span></p>'
-                   + _table(("Company", "Status", "Registered"), rows))
+        # each person folded, closed by default (Arthur, 9 December 2026)
+        out.append(f'<details class="rs-more"><summary>{esc(head)} <span class="n">{len(rows)}</span></summary>'
+                   + _table(("Company", "Status", "Registered"), rows) + "</details>")
     shared = sorted(((n, b) for n, b in beside.items() if len(b["companies"]) >= 2),
                     key=lambda x: (-len(x[1]["companies"]), x[0]))
     if shared:
-        out.append('<p class="rs-g">People who share two or more of those boards</p>' + _table(
+        out.append('<details class="rs-more"><summary>People who share two or more of those boards</summary>' + _table(
             ("Name", "Boards shared", "Including"),
             [(_link(n, b["ref"]), str(len(b["companies"])), esc(", ".join(b["companies"][:3])
                                                                + (" …" if len(b["companies"]) > 3 else "")))
-             for n, b in shared[:20]]))
+             for n, b in shared[:20]]) + "</details>")
     if spelled:
-        out.append('<p class="rs-g">Only the name matches: probably someone else</p>' + _table(
+        out.append('<details class="rs-more"><summary>Only the name matches: probably someone else</summary>' + _table(
             ("Name", "Since"), [(_link(it["title"], _company_ref(it.get("ref")) if it.get("kind") == "organisation"
-                                       else it.get("ref")), esc(_span(it).replace("since ", ""))) for it in spelled]))
+                                       else it.get("ref")), esc(_span(it).replace("since ", ""))) for it in spelled])
+                   + "</details>")
     return "".join(out)
 
 
@@ -313,6 +319,16 @@ def found(report: dict) -> str:
     return '<section class="rs-found"><h2 class="rs-h">What we found</h2>' + "".join(out) + "</section>"
 
 
+def others(report: dict) -> str:
+    """A company's directors' and shareholders' other companies, for the summary box; "" for a person."""
+    subj = report.get("subject") or {}
+    secs = {s.get("name"): s for s in report.get("sections") or ()}
+    if subj.get("kind") == "person" or "web" not in secs:
+        return ""
+    return ('<h2 class="rs-h">Its directors\' and shareholders\' other companies</h2><div class="rs-sec">'
+            + web(secs["web"].get("items") or []) + "</div>")
+
+
 def body(report: dict, memo_html: str) -> str:
     """The full report under the summary, in a reader's words: the party; every check; who runs and owns it; its
     directors' other companies; each register's records; the sections with nothing found named in one line; the
@@ -323,9 +339,9 @@ def body(report: dict, memo_html: str) -> str:
     person = subj.get("kind") == "person"
     out = []   # no "The full report" heading or party line (Arthur, 9 December 2026: the party heads the page)
     # "Every check" removed (Arthur, 9 December 2026: "we dont need to have "Every check" in the report")
-    if "web" in secs:
-        out.append('<h3>' + ("Their companies' other directors" if person else "Its directors' other companies")
-                   + '</h3><div class="rs-sec">' + web(secs["web"].get("items") or []) + "</div>")
+    if "web" in secs and person:   # a company's people's other companies sit in the summary box (9 December 2026)
+        out.append('<h3>Their companies\' other directors</h3><div class="rs-sec">' + web(secs["web"].get("items") or [])
+                   + "</div>")
     hubs = report.get("hubs") or []
     if hubs:
         out.append(f'<details class="rs-more"><summary>Shared directors, shareholders and addresses that don\'t '

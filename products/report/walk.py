@@ -198,6 +198,8 @@ ORG_SUFFIX = re.compile(r"[\s,.]+(limited|ltd)\.?$")
 OFFICER_VIEWS = frozenset({"directors", "society_officers", "charity_officers"})
 #: the role views of a person's group that count as "other current companies": kept only when current
 ROLE_VIEWS = frozenset({"directors", "shareholders", "society_officers", "charity_officers"})
+#: the holders of record an organisation start's walk follows after its officers (9 December 2026)
+HOLDER_VIEWS = frozenset({"shareholders"})
 #: the expense views carry a printed name and per-category lines: reached by link or by name, only the totals and money outside them are listed
 EXPENSE_VIEWS = frozenset({"mp_expenses", "minister_expenses"})
 EXPENSE_ROLES = ("total", "outside")
@@ -824,6 +826,16 @@ def officers_left_current(officers: list) -> int:
     return sum(1 for o in officers_in_order(officers)[LIMITS["officers"]:] if current_role(o["row"]))
 
 
+def holdings_of_company(conn, o: dict) -> list:
+    """The current shareholdings filed under a company holder's exact name, as row refs; [] for a person."""
+    name = (o.get("title") or "").split(" · ")[0].strip()
+    if not name or o.get("kind") != "organisation":
+        return []
+    got = db.rows(conn, "SELECT key FROM pub.shareholders WHERE lower(name) = lower(%s) AND in_latest "
+                        "AND shareholder_type = 'company' AND NOT suppressed LIMIT %s", (name, LIMITS["officer_rows"] + 1))
+    return [f"shareholders:{r['key']}" for r in got]
+
+
 def follow_officers(conn, ref: str, officers: list, allowed: set, skipped: list, cache: dict, near_links: bool = True,
                     aside: list | None = None) -> tuple:
     """From an organisation start, each officer on it one step: the rows of
@@ -851,6 +863,12 @@ def follow_officers(conn, ref: str, officers: list, allowed: set, skipped: list,
         for mref in g["rows"]:
             if mref != o["ref"]:
                 _officer_row(conn, ref, o, mref, reason, "through-officer", None, allowed, skipped, cache, seen, count, out)
+        if o.get("kind") == "organisation" and o["view"] in HOLDER_VIEWS:
+            # a company that holds shares: its other holdings by its exact name, a company's name being unique on the
+            # register (9 December 2026: the links lane joins no company holder's rows)
+            for mref in holdings_of_company(conn, o):
+                if mref not in g["rows"]:
+                    _officer_row(conn, ref, o, mref, reason, "through-officer", None, allowed, skipped, cache, seen, count, out)
         L = links_of(conn, [o["ref"]])
         links_omitted += L["omitted"]
         if not near_links:
@@ -1393,6 +1411,11 @@ def walk(conn, ref: str, allowed: set, depth: int = 2, buckets=None, chain_depth
     # 3b. the reaches a template asks for: an organisation start's officers, the companies at its office, the chain above it
     if sv.kind == "organisation" and "officers" in wanted:
         officers = [it for it in out["roles"] if "omitted" not in it and it["view"] in OFFICER_VIEWS and it["via"] == ref and it["kind"] == "person"]
+        # its current shareholders too, people and companies, after the officers (Arthur, 9 December 2026: "include
+        # shareholders other companies"); a holder already followed as a director is not followed twice
+        named = {(it.get("title") or "").split(" · ")[0].strip().lower() for it in officers}
+        officers += [it for it in out["roles"] if "omitted" not in it and it["view"] in HOLDER_VIEWS and it["via"] == ref
+                     and current_role(it["row"]) and (it.get("title") or "").split(" · ")[0].strip().lower() not in named]
         out["officers_listed"], out["officers_suppressed"] = len(officers), sum(1 for o in officers if o["suppressed"])   # 2 November 2026
         out["officers"], out["officers_followed"], out["officers_omitted"], more = follow_officers(conn, ref, officers, allowed, skipped, cache,
                                                                                                     near_links, aside)

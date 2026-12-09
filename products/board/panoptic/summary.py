@@ -379,8 +379,9 @@ def html(report: dict, product: str, template=None, lights_now: dict = None, wor
                         f' <span class="n">{len(cited)}</span></span><span class="sm-n">{esc(why or first(f["text"], True))}</span>'
                         f"</summary>{body}</details></li>")
         return '<ul class="sm-list">' + "".join(out_) + "</ul>"
-    # no "Summary" title; who runs and owns it leads the box (Arthur, 9 December 2026)
-    out = ['<section class="sm">' + lead]
+    # no "Summary" title; red flags and worth a look first, then who runs and owns it and their other companies
+    # (`lead`) (Arthur, 9 December 2026)
+    out = ['<section class="sm">']
     # 1. red flags, then what deserves a look
     head = f'<h3 class="sm-red">Red flags <span class="n">{len(red)}</span></h3>'
     sub = ('<p class="sm-sub">A company in liquidation, receivership or administration, a banned director, a bankruptcy, '
@@ -396,13 +397,14 @@ def html(report: dict, product: str, template=None, lights_now: dict = None, wor
     if amber or noted:
         out.append(f'<h3 class="sm-amber">Worth a look <span class="n">{len(amber) + len(noted)}</span></h3>'
                    + opened(amber + noted))
+    out.append(lead)
     # 2. what could not be checked: removed from the summary (Arthur, 9 December 2026); the full report keeps each check
     # 4. blind spots: removed from the summary (Arthur, 9 December 2026); what we do not hold is tracked on the issues tab
     # 5. checked and clear
     if clear:
         out.append(f'<details class="sm-clear"><summary>Checked and nothing found ({len(clear)})</summary>'
                    + lines(clear, "clear") + "</details>")
-    out.append('<p class="sm-sub sm-foot">The full report, with every record and its source</p></section>')
+    out.append('</section>')   # the footer line removed (Arthur, 9 December 2026)
     return "".join(out)
 
 
