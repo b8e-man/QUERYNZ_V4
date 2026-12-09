@@ -16,7 +16,7 @@ PATH = "/panoptic/products"
 #: (key, use case number, label, template): the drop-down's order
 #: Deep Search (Arthur, 9 December 2026: "call it "Deep Search""): use case 2, the legal counterparty and conflict check,
 #: with use case 3, banking director history, folded in; it runs the legal template
-PRODUCTS = (("legal", "2, 3 and 4", "Deep Search", "legal"),)   # 4, agriculture, folded in 9 December 2026
+PRODUCTS = (("legal", "2, 3 and 4", "Organisation Deep Search", "legal"),)   # renamed 9 December 2026   # 4, agriculture, folded in 9 December 2026
 BY_KEY = {p[0]: p for p in PRODUCTS}
 
 #: who each product is for and the problem it solves, in plain words, shown folded at the top of its page (Arthur,
@@ -45,16 +45,14 @@ ABOUT = {
         "gives": (
             "The party first, then red flags: anything serious found about the company or its people.",
             "What could not be checked, so nothing missing is mistaken for a clear.",
-            "The names to compare with the firm's own clients. We do not hold the firm's clients, so that comparison "
-            "is the firm's to make.",
             "Every company its people have run, and how each ended, including anyone who left in the year before a "
             "company failed, and the same liquidator turning up across their failed companies.",
             "Court cases with the Ministry for Primary Industries.",
             "Where our records are thin, so the customer knows what this report cannot see.",
             "Underneath, every record found, with its source.",
         ),
-        "not": ("It never says there is no conflict, and it never says a loan or credit is safe: only the firm, with its "
-                "own client list, or the lender or supplier, with its own checks, can say that."),
+        "not": ("It never says there is no conflict, and it never says a loan or credit is safe: it says what the public "
+                "records hold, and where they are thin."),
     },
 }
 
@@ -150,7 +148,7 @@ def subject_head(report: dict) -> str:
     when = (f"registered {rs._when(d['start'])}" if d.get("start") and subj.get("kind") == "organisation"
             else rs._span(subj))
     ref = subj.get("ref") or report.get("ref") or ""
-    dossier = rs.DOSSIER + "?" + urllib.parse.urlencode({"d": ref}) if ref else ""
+    dossier = rs.DOSSIER + "?" + urllib.parse.urlencode({"d": rs.dossier_d(ref)}) if ref else ""
     return ('<div class="pr-subj"><p class="pr-k">This report is about</p>'
             f'<h2>{esc(name)}</h2><p class="pr-meta">' + " · ".join(esc(x) for x in (said, when) if x)
             + (f' · <a href="{esc(dossier)}">its dossier</a>' if dossier else "") + "</p>" + PPSR + "</div>")
@@ -193,6 +191,7 @@ def page(conn, key: str, qs: dict) -> str:
             report = build.build(conn, ref, t, since=since or None,
                                  walker=connections.walker(settings, kind, stage=t.stage))
             from products.board.panoptic import report_sections
+            report_sections.bind(report)
             body = report_sections.body(report, sr.in_tab(memo.html_body(report), tname))
             from products.board import lights
             from products.board.panoptic import summary

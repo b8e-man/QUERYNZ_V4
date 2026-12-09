@@ -8,7 +8,7 @@ def test_the_products_drop_down_follows_feeds_and_holds_use_case_2_first():
     html = P.row(ds, "courts")
     assert html.index("po-feeds") < html.index(">Products") < html.index('data-d="watchlist"')
     assert PR.PRODUCTS[0][:2] == ("legal", "2, 3 and 4")
-    assert 'href="/panoptic/products/legal"' in html and "2, 3 and 4 · Deep Search" in html
+    assert 'href="/panoptic/products/legal"' in html and "2, 3 and 4 · Organisation Deep Search" in html
     assert "Products · use cases 2, 3 and 4" in P.row(ds, "products/legal")
 
 
@@ -22,7 +22,7 @@ def test_the_reports_links_stay_on_the_product_page_without_the_template():
 
 def test_an_empty_product_page_asks_for_a_name_and_reads_nothing():
     html = PR.page(None, "legal", {})
-    assert "Panoptic · Deep Search" in html and "use cases 2, 3 and 4" in html and "Type a name" in html
+    assert "Panoptic · Organisation Deep Search" in html and "use cases 2, 3 and 4" in html and "Type a name" in html
 
 
 def test_the_page_opens_with_who_it_is_for_folded():

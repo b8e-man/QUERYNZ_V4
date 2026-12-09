@@ -61,3 +61,12 @@ def test_the_full_report_says_every_check_in_words_and_names_the_empty_registers
     assert "Sanctions lists" in h and "Searched, nothing found" in h and "Court judgments" in h
     assert "ACME LIMITED · removal: intention to remove" in h and "published Dec 2023" in h and "the party&#x27;s own" in h
     assert "<summary>Sources</summary><ol><li>src</li></ol>" in h
+
+
+def test_a_record_link_names_the_dossier_its_view_not_its_register():
+    """The report names a record by register (charities:…); the dossier opens it by view (charity_officers:…)."""
+    from products.board.panoptic import report_sections as RS
+    RS.bind({"sections": [{"items": [{"ref": "charities:charities/officers/1", "view": "charity_officers"}]}],
+             "subject": {"ref": "companies:companies/1", "view": "companies"}})
+    assert "d=charity_officers%3Acharities%2Fofficers%2F1" in RS._link("X", "charities:charities/officers/1")
+    assert "d=companies%3Acompanies%2F1" in RS._link("Y", "companies:companies/1")

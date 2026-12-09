@@ -20,10 +20,11 @@ def report():
                                           {"kind": "person", "title": "Ann SMYTH", "rule": "name-only@1"}]}]}
 
 
-def test_red_flags_come_first_then_the_unchecked_then_the_names_and_the_blind_spots_and_the_clear_last():
+def test_red_flags_come_first_then_the_unchecked_and_the_blind_spots_and_the_clear_last():
     h = S.html(report(), "legal")
-    order = [h.index(x) for x in ("Red flags", "a liquidation", "Worth a look", "Could not be checked",
-                                  "Compare these names", "Blind spots", "Checked and nothing found")]
+    assert "Compare these names" not in h and "Conflict with your own clients" not in h   # removed, 9 December 2026
+    order = [h.index(x) for x in ("Red flags", "Liquidation, receivership or administration notices", "Worth a look",
+                                  "Could not be checked", "Blind spots", "Checked and nothing found")]
     assert order == sorted(order)
     assert h.index("the walk did not read every company") > h.index("Blind spots")   # the report's reach is no red flag
 
@@ -55,4 +56,5 @@ def test_a_flag_folds_open_to_its_records_each_opening_its_dossier():
                       "citations": (liq["ref"], hid["ref"])}]}
     h = SM.html(rep, "legal", None, {}, {})
     assert '<details class="sm-x">' in h and "/panoptic/dossier?d=gazette%3Agazette%2F2020-al1%2Fcompany%2F1" in h
-    assert "2020-al2" not in h and "appointed 13 July 2020" in h
+    assert "2020-al2" not in h and "ACME LIMITED: liquidation</a>" in h and "<th>Tied to the party</th>" in h
+    assert "A company here has been put into liquidation" in h        # why it matters, in plain words

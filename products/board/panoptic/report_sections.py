@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import collections
 import datetime as dt
+import contextvars
 import re
 import urllib.parse
 
@@ -37,11 +38,36 @@ def _span(it: dict) -> str:
     return f"until {b}" if b else ""
 
 
+#: each record's view, by its report ref, for the report being drawn: a report names a record `<register>:<key>`, the
+#: dossier `<view>:<key>`, and only the companies register's own rows read the same both ways (Arthur, 9 December 2026:
+#: "the record links dont open anything")
+VIEWS = contextvars.ContextVar("report_sections_views", default={})
+
+
+def bind(report: dict) -> None:
+    """The views of every record the report carries, so its links open their dossiers."""
+    m = {}
+    for sec in report.get("sections") or ():
+        for it in sec.get("items") or ():
+            if it.get("ref") and it.get("view"):
+                m[it["ref"]] = it["view"]
+    subj = report.get("subject") or {}
+    if subj.get("ref") and subj.get("view"):
+        m[subj["ref"]] = subj["view"]
+    VIEWS.set(m)
+
+
+def dossier_d(ref: str) -> str:
+    """A report ref as the dossier's `d=`: its view, then its key."""
+    view = VIEWS.get().get(ref)
+    return f"{view}:{ref.partition(':')[2]}" if view else ref
+
+
 def _link(name: str, ref: str, whole: bool = False) -> str:
     name = (name or "").strip() if whole else (name or "").split(" · ")[0].strip()
     if not ref:
         return esc(name)
-    return f'<a href="{esc(DOSSIER + "?" + urllib.parse.urlencode({"d": ref}))}">{esc(name)}</a>'
+    return f'<a href="{esc(DOSSIER + "?" + urllib.parse.urlencode({"d": dossier_d(ref)}))}">{esc(name)}</a>'
 
 
 def _company_ref(ref: str) -> str:
@@ -221,7 +247,8 @@ def roles(items: list) -> str:
 
 def checks(flags: list) -> str:
     """Every check in one table: found, could not check, nothing found; in a reader's words."""
-    from products.board.panoptic.summary import PLAIN, first
+    from products.board.panoptic.summary import PLAIN, REMOVED, first
+    flags = [f for f in flags if f["rule"] not in REMOVED]
     order = {"fired": 0, "blocked": 1, "clear": 2}
     sev = {"red": 0, "amber": 1, "info": 2}
     said = {"fired": "Found", "blocked": "Could not check", "clear": "Nothing found"}

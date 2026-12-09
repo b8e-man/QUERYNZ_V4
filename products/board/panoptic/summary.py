@@ -5,7 +5,6 @@ our estate that undermine the value of the report to the customer").
 Read top down, it answers in the order a reader needs:
   1. Red flags: the checks that found something, the most serious first.
   2. What could not be checked: a check that could not run on what we hold is never a clear.
-  3. The names to compare with the firm's own client list (the conflict check itself is the firm's).
   4. Blind spots: where our copy of a register is stale or incomplete today (the source lights), and the records a
      reader would expect that we do not hold, each said with what it means for this report.
   5. Checked and clear: what was looked at and found nothing, folded.
@@ -58,6 +57,41 @@ PLAIN = {
     "replaced-return": "Figures from a replaced return",
 }
 RANK = {"red": 0, "amber": 1, "info": 2}
+#: checks the report does not show (Arthur, 9 December 2026: "Remove the conflict with your own clients")
+REMOVED = frozenset({"client-overlap"})
+#: why a finding matters, in a reader's words, said when it is opened (Arthur, 9 December 2026: "the worth a look
+#: expansion is not human-readable")
+WHY = {
+    "holders-of-record": "A shareholder that is a company, a nominee or a trustee holds the shares for someone else. Who "
+                         "stands behind it is not shown here: open its own report to see.",
+    "register-events": "The Companies Office has acted on the company's record: to remove it, restore it or correct it. "
+                       "That is not a failure, but it can mean its filings lapsed or its record was wrong.",
+    "court-judgments": "The party is named in these court or tribunal decisions. Being a party is not a finding against "
+                       "anyone: open each to see who it was against and how it ended.",
+    "comcom-coverage": "A regulator has named someone with this name in a case or warning. Check it is the same party.",
+    "insolvency-notices": "A company here has been put into liquidation, receivership or administration.",
+    "repeat-insolvency": "More than one company these people ran has failed.",
+    "left-before-notice": "Someone left a company less than a year before it failed. It may mean nothing, or that they "
+                          "saw it coming.",
+    "practitioner-repeat": "The same liquidator wound up several of these people's companies. If the shareholders chose "
+                           "them each time, the failures may have been planned.",
+    "agency-prosecutions": "The Ministry for Primary Industries was on the other side of these cases.",
+    "company-status": "What the Companies Register says the company is now.",
+    "prohibition": "A director banned from managing companies, as the Gazette printed it.",
+    "bankruptcy": "A bankruptcy notice, as the Gazette printed it.",
+    "insolvency-register": "An entry on the Insolvency Register: a bankruptcy or similar under this name.",
+    "sanctions": "A listing on New Zealand's sanctions lists under this name.",
+    "shared-boards": "The same people sit together on several companies: they may act as a group.",
+    "conflict-web": "The other companies the party's directors and shareholders are involved in.",
+    "shared-office": "Many companies give the same registered office, often an accountant's or a formation agent's.",
+    "young-entity": "The company was registered recently, so it has little history to check.",
+    "mortgagee-possession": "A lender has taken, or moved to take, possession of property.",
+    "disciplinary-findings": "A disciplinary tribunal has decided a case naming this name.",
+    "professional-discipline": "A professional body has decided a case naming this name.",
+    "other-regulators": "WorkSafe or the Overseas Investment Office has acted naming this name.",
+    "political-money": "Donations or loans to a political party under this name.",
+    "charity-integrity-marks": "The Charities Register marks a charity officer of this name as disqualified.",
+}
 
 #: records a reader of this report would expect that the estate does not hold, and what each costs the report; the
 #: measured ones say their measure (9 December 2026)
@@ -210,7 +244,7 @@ def stale_registers(template, lights_now: dict, words: dict) -> list:
 def html(report: dict, product: str, template=None, lights_now: dict = None, words: dict = None) -> str:
     flags = report.get("flags") or []
     about = [f for f in flags if f["rule"] in ABOUT_REPORT and f["status"] == "fired"]
-    flags = [f for f in flags if f["rule"] not in ABOUT_REPORT]
+    flags = [f for f in flags if f["rule"] not in ABOUT_REPORT and f["rule"] not in REMOVED]
     red = [f for f in flags if f["status"] == "fired" and f["severity"] == "red"]
     amber = [f for f in flags if f["status"] == "fired" and f["severity"] == "amber"]
     noted = [f for f in flags if f["status"] == "fired" and f["severity"] not in ("red", "amber")]
@@ -234,19 +268,16 @@ def html(report: dict, product: str, template=None, lights_now: dict = None, wor
         from products.board.panoptic import report_sections as rs
         out_ = []
         for f in fs:
-            recs = []
+            cited = []
             for ref in dict.fromkeys(f.get("citations") or ()):
                 it = by_ref.get(ref)
-                if it is not None and it.get("suppressed"):
-                    continue
-                name = (it or {}).get("statement") or (it or {}).get("title") or ref
-                when = ((it or {}).get("dates") or {}).get("text") or ""
-                recs.append(f'<li>{rs._link(name, ref, whole=True)}'
-                            + (f' <span class="sm-when">{esc(when)}</span>' if when else "") + "</li>")
-            body = (f'<p class="sm-full">{esc(plain(f["text"]))}</p>'
-                    + (f'<ul class="sm-recs">{"".join(recs)}</ul>' if recs else '<p class="sm-full">No record is cited.</p>'))
+                if it is not None and not it.get("suppressed"):
+                    cited.append(it)
+            why = WHY.get(f["rule"])
+            body = ((f'<p class="sm-full">{esc(why)}</p>' if why else "")
+                    + (rs.records(cited) if cited else f'<p class="sm-full">{esc(first(f["text"], True))}</p>'))
             out_.append(f'<li class="sev-{f["severity"]}"><details class="sm-x"><summary><span class="sm-t">{esc(label(f))}'
-                        f' <span class="n">{len(recs)}</span></span><span class="sm-n">{esc(_short(plain(f["text"])))}</span>'
+                        f' <span class="n">{len(cited)}</span></span><span class="sm-n">{esc(first(f["text"], True))}</span>'
                         f"</summary>{body}</details></li>")
         return '<ul class="sm-list">' + "".join(out_) + "</ul>"
     out = ['<section class="sm"><h2>Summary</h2>']
@@ -262,18 +293,6 @@ def html(report: dict, product: str, template=None, lights_now: dict = None, wor
     if blocked:
         out.append(f'<h3 class="sm-amber">Could not be checked <span class="n">{len(blocked)}</span></h3>'
                    '<p class="sm-sub">Each of these is unknown, not clear.</p>' + lines(blocked))
-    # 3. names to compare
-    if product == "legal":
-        groups = names_to_compare(report)
-        n = sum(len(rows) + more for _, rows, more in groups)
-        out.append(f'<h3>Compare these names with your client list <span class="n">{n}</span></h3>'
-                   '<p class="sm-sub">We do not hold your clients, so the conflict check is yours: a match on any of '
-                   'these is a possible conflict.</p>')
-        for g, rows, more in groups:
-            out.append(f'<p class="sm-g">{esc(g)} <span class="n">{len(rows) + more}</span></p><ul class="sm-names">'
-                       + "".join(f'<li>{esc(nm)}' + (f' <span class="sm-n">{esc(note)}</span>' if note else "") + "</li>"
-                                 for nm, note in rows)
-                       + (f'<li class="sm-n">and {more} more, in the report below</li>' if more else "") + "</ul>")
     # 4. blind spots
     stale = stale_registers(template, lights_now or {}, words or {}) if template is not None else []
     gaps = NOT_HELD.get(product, ())
@@ -314,7 +333,6 @@ CSS = """
 .paper.civic details.sm-x summary::-webkit-details-marker{display:none}
 .paper.civic details.sm-x summary .sm-t::before{content:"▸ ";color:var(--mute)}
 .paper.civic details.sm-x[open] summary .sm-t::before{content:"▾ "}
-.paper.civic details.sm-x[open] summary .sm-n{display:none}
 .paper.civic details.sm-x .sm-t .n{font:12px var(--data);color:var(--mute);font-weight:400}
 .paper.civic .sm-full{margin:.5rem 0 .3rem;font-size:13.5px;line-height:1.45}
 .paper.civic ul.sm-recs{margin:.2rem 0 .3rem 1rem;padding:0;font-size:13.5px}
