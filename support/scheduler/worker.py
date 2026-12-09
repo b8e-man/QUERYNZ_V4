@@ -574,6 +574,24 @@ class Worker:
         if res.peak_mb > jt.memory_gb * 1024:
             self.log(f"{jt.name} run {run_id}: peak {res.peak_mb} MB passed its declared {int(jt.memory_gb * 1024)} MB: "
                      f"flagged, correct the figure")
+        if res.stopped_for:
+            self._end_sessions(conn, jt.name, run_id)
+
+    def _end_sessions(self, conn, job: str, run_id: str) -> int:
+        """A child stopped (deadline, memory, lease, stop) leaves its queries running in the database when it had
+        switched its query time limit off, as the links builds do: the INSERT of the links build killed at its deadline
+        on 10 December 2026 ran on for 50 minutes holding the rows lock the next build waited on. Every session the run
+        opened (support.db names it `<job>:<run id>`) is ended; returns how many."""
+        name = f"{job}:{run_id[:8]}"[:63]
+        try:
+            n = len(conn.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = %s "
+                                 "AND pid <> pg_backend_pid()", (name,)).fetchall())
+        except Exception as e:                  # the stop is recorded already; a session left is said, not raised
+            self.log(f"{job} run {run_id}: its database sessions could not be ended: {e}")
+            return 0
+        if n:
+            self.log(f"{job} run {run_id}: stopped ({name}); {n} database session(s) it left were ended")
+        return n
 
     def _renew_if_due(self, conn, r: Running) -> bool:
         """Renew the row's lease when a third of it has passed. The clock is
