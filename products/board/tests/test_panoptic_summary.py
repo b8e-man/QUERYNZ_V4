@@ -125,3 +125,18 @@ def test_who_runs_it_leads_the_box_and_no_summary_title():
     assert h.startswith('<section class="sm"><h3') and "<h2>Summary</h2>" not in h
     assert h.index("Red flags") < h.index("Worth a look") < h.index("Who runs and owns it")     # flags first, 9 December
     assert "The full report, with every record" not in h
+
+
+def test_failed_companies_fold_open_to_their_directors_then_their_shareholders():
+    # Arthur, 10 December 2026: "list the failed companies and make them expandable to show the people involved.
+    # directors first, then shareholders"
+    import datetime as dt
+    cos = [{"ref": "companies:companies/1", "name": "FAILED ONE LIMITED", "status": "In Liquidation", "removed_on": None,
+            "through": ["Jane DOE"],
+            "directors": [{"key": "d1", "full_name": "Jane DOE", "role_type": "Director", "appointed_on": dt.date(2013, 1, 9),
+                           "ended_on": None, "in_latest": True, "suppressed": False}],
+            "shareholders": [{"key": "h1", "name": "HOLDCO LIMITED", "shares": 100, "in_latest": True, "suppressed": False}]}]
+    h = S.failed_html(cos)
+    assert '<details class="sm-co">' in h and "FAILED ONE LIMITED" in h and "In Liquidation" in h
+    assert h.index("Directors") < h.index("Jane DOE</a>") < h.index("Shareholders") < h.index("HOLDCO LIMITED")
+    assert "from 9 Jan 2013" in h and "Through Jane DOE" in h

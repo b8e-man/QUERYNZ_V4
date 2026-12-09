@@ -347,7 +347,81 @@ def clear_list(report: dict) -> str:
             + "</ul></details>")
 
 
-def html(report: dict, product: str, template=None, lights_now: dict = None, words: dict = None, lead: str = "") -> str:
+#: the flags whose records are other companies that failed, listed company by company (Arthur, 10 December 2026)
+FAILED_RULES = ("repeat-insolvency",)
+
+
+def _when(d) -> str:
+    return f"{d:%-d %b %Y}" if d else ""
+
+
+def failed_companies(conn, cited: list, by_ref: dict) -> list:
+    """The failed companies a flag cites, one entry each, newest notice first: its name and status, the party's people
+    it was reached through, and its people, directors first, then shareholders, current before past (Arthur, 10
+    December 2026: "list the failed companies and make them expandable to show the people involved. directors first,
+    then shareholders")."""
+    from products.board import db
+    order, through = [], {}
+    for it in cited:
+        ref = it["ref"] if it.get("view") == "companies" else it.get("via")
+        if not ref or not ref.startswith("companies:"):
+            continue
+        if ref not in through:
+            order.append(ref)
+            through[ref] = []
+        o = by_ref.get(it.get("through") or "")
+        if o and o.get("title") and o["title"] not in through[ref]:
+            through[ref].append(o["title"])
+    if not order:
+        return []
+    keys = [r.partition(":")[2] for r in order]
+    co = {r["key"]: r for r in db.rows(conn, "SELECT key, name, status, removed_on FROM pub.companies WHERE key = ANY(%s)", (keys,))}
+    ds, hs = {}, {}
+    for r in db.rows(conn, "SELECT entity_key, key, full_name, role_type, appointed_on, ended_on, in_latest, suppressed "
+                           "FROM pub.directors WHERE entity_key = ANY(%s) "
+                           "ORDER BY in_latest DESC, appointed_on NULLS LAST, full_name", (keys,)):
+        ds.setdefault(r["entity_key"], []).append(r)
+    for r in db.rows(conn, "SELECT entity_key, key, name, shareholder_type, shares, in_latest, suppressed "
+                           "FROM pub.shareholders WHERE entity_key = ANY(%s) "
+                           "ORDER BY in_latest DESC, shares DESC NULLS LAST, name", (keys,)):
+        hs.setdefault(r["entity_key"], []).append(r)
+    out = []
+    for ref, key in zip(order, keys):
+        c = co.get(key) or {}
+        out.append({"ref": ref, "name": c.get("name") or (by_ref.get(ref) or {}).get("title") or key,
+                    "status": c.get("status") or "", "removed_on": c.get("removed_on"), "through": through[ref],
+                    "directors": ds.get(key, []), "shareholders": hs.get(key, [])})
+    return out
+
+
+def failed_html(companies: list) -> str:
+    """Each failed company folded; open, its directors then its shareholders, each opening the person's dossier."""
+    from products.board.panoptic import report_sections as rs
+    out = []
+    for c in companies:
+        bits = [b for b in (c["status"], f"removed {_when(c['removed_on'])}" if c["removed_on"] else "") if b]
+        via = f'<p class="sm-via">Through {esc(", ".join(c["through"]))}</p>' if c["through"] else ""
+        drows = [(rs._link(d["full_name"], f"directors:{d['key']}", whole=True),
+                  esc((d["role_type"] or "Director").capitalize()),
+                  esc(f'{_when(d["appointed_on"])} to {_when(d["ended_on"])}' if d["appointed_on"] and d["ended_on"]
+                      else f'to {_when(d["ended_on"])}' if d["ended_on"]
+                      else (f'from {_when(d["appointed_on"])}' if d["appointed_on"] else "") + ("" if d["in_latest"] else " (past)")
+                      or ("current" if d["in_latest"] else "past")))
+                 for d in c["directors"]]
+        hrows = [(rs._link(h["name"], f"shareholders:{h['key']}", whole=True),
+                  esc(f"{h['shares']:,} shares" if h["shares"] is not None else ""),
+                  esc("current" if h["in_latest"] else "past")) for h in c["shareholders"]]
+        body = (via
+                + (f'<p class="rs-g">Directors <span class="n">{len(drows)}</span></p>'
+                   + rs._table(("Name", "Role", "When"), drows) if drows else '<p class="rs-none">No directors held.</p>')
+                + (f'<p class="rs-g">Shareholders <span class="n">{len(hrows)}</span></p>'
+                   + rs._table(("Name", "Holding", "When"), hrows) if hrows else '<p class="rs-none">No shareholders held.</p>'))
+        out.append(f'<li><details class="sm-co"><summary>{rs._link(c["name"], c["ref"], whole=True)}'
+                   f'{(" <span class=\"sm-n\">" + esc(" · ".join(bits)) + "</span>") if bits else ""}</summary>{body}</details></li>')
+    return '<ul class="sm-cos">' + "".join(out) + "</ul>"
+
+
+def html(report: dict, product: str, template=None, lights_now: dict = None, words: dict = None, lead: str = "", conn=None) -> str:
     flags = report.get("flags") or []
     about = [f for f in flags if f["rule"] in ABOUT_REPORT and f["status"] == "fired"]
     flags = [f for f in flags if f["rule"] not in ABOUT_REPORT and f["rule"] not in REMOVED]
@@ -384,6 +458,10 @@ def html(report: dict, product: str, template=None, lights_now: dict = None, wor
                 cited = [it for it in cited if it.get("view") == "company_addresses"]
                 addrs = [p.strip() for p in plain(f["text"]).split(";")[:-1]]
                 body = ('<ul class="sm-addr">' + "".join(f"<li>{esc(a)}</li>" for a in addrs) + "</ul>")
+            elif f["rule"] in FAILED_RULES and conn is not None and cited:
+                cos = failed_companies(conn, cited, by_ref)
+                body = failed_html(cos) if cos else rs.records(cited)
+                cited = cos or cited             # the count beside the line is the companies'
             else:
                 body = rs.records(cited) if cited else f'<p class="sm-full">{esc(first(f["text"], True))}</p>'
             out_.append(f'<li class="sev-{f["severity"]}"><details class="sm-x"><summary><span class="sm-t">{esc(label(f))}'
@@ -442,6 +520,15 @@ CSS = """
 .paper.civic details.sm-x[open] summary .sm-t::before{content:"▾ "}
 .paper.civic details.sm-x .sm-t .n{font:12px var(--data);color:var(--mute);font-weight:400}
 .paper.civic .sm-full{margin:.5rem 0 .3rem;font-size:13.5px;line-height:1.45}
+.paper.civic ul.sm-cos{list-style:none;margin:.4rem 0 .2rem;padding:0}
+.paper.civic ul.sm-cos>li{display:block;border:0;border-top:1px solid var(--line);border-radius:0;background:none;padding:.35rem 0;margin:0}
+.paper.civic details.sm-co>summary{cursor:pointer;list-style:none;font-size:14px}
+.paper.civic details.sm-co>summary::-webkit-details-marker{display:none}
+.paper.civic details.sm-co>summary::before{content:"\25b8  ";color:var(--mute)}
+.paper.civic details.sm-co[open]>summary::before{content:"\25be  "}
+.paper.civic details.sm-co>summary .sm-n{margin-left:.4rem}
+.paper.civic details.sm-co>*:not(summary){margin-left:1.1rem}
+.paper.civic .sm-via{font-size:12.5px;color:var(--mute);margin:.3rem 0}
 .paper.civic ul.sm-recs{margin:.2rem 0 .3rem 1rem;padding:0;font-size:13.5px}
 .paper.civic ul.sm-recs li{display:list-item;border:0;padding:.15rem 0;background:none}
 .paper.civic .sm-when{color:var(--mute);font-size:12.5px;margin-left:.3rem}

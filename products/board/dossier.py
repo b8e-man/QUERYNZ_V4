@@ -482,7 +482,32 @@ def finish(conn, x: dict) -> dict:
     x["interests"] = interests_of(conn, x["rows"])
     x["docs"] = document.statuses(conn, [r.get("document") for _, _, r in x["rows"]] + [r.get("document") for _, r in x["interests"]])
     x["pointed"] = search.far_rows(conn, [(v, r) for _, v, r in x["rows"]] + list(x["interests"]))    # ruling 92 (2), one query per far view
+    x["offices"] = offices(conn, x["rows"])
     return x
+
+
+def offices(conn, rows: list) -> list:
+    """The registered office of each company among the dossier's rows, as the latest file states it, one line each (Arthur,
+    10 December 2026: "the dossier needs to show the company's registered address"). A company's registered address is
+    shown (hard limit 15); no person's address is read here."""
+    keys = list(dict.fromkeys(r.get("key") for _, v, r in rows if getattr(v, "name", v) == "companies" and r.get("key")))
+    if not keys:
+        return []
+    got = db.rows(conn, "SELECT DISTINCT ON (entity_key, line_1, line_2, line_3, line_4, postcode) entity_key, care_of, line_1, "
+                        "line_2, line_3, line_4, postcode, country, started_on FROM pub.company_addresses "
+                        "WHERE entity_key = ANY(%s) AND kind = 'registered office' AND in_latest "
+                        "ORDER BY entity_key, line_1, line_2, line_3, line_4, postcode, started_on DESC NULLS LAST", (keys,))
+    out = []
+    for a in got:
+        parts = [a.get("care_of") and f"c/o {a['care_of']}"] + [a.get(k) for k in ("line_1", "line_2", "line_3", "line_4")]
+        line = ", ".join(str(p).strip() for p in parts if p and str(p).strip())
+        if a.get("postcode"):
+            line += f" {a['postcode']}"
+        if a.get("country") and str(a["country"]).strip().upper() not in ("NZ", "NEW ZEALAND"):
+            line += f", {a['country']}"
+        if line and (line, a.get("started_on")) not in out:
+            out.append((line, a.get("started_on")))
+    return out
 
 
 def count_names(names) -> list:
@@ -855,6 +880,9 @@ def pane(x: dict, q: str = "", boxes=None) -> str:
     out = [head, '<div class="reg">dossier</div>', f"<h2>{panes.esc(d['label'])}</h2>",
            f'<p class="what">{panes.esc(what)}' + (f" · {panes.esc(d['number'])}" if d.get("number") else "")
            + (' · <span class="warn">contested</span>' if d.get("contested") else "") + "</p>"]
+    for line, since in x.get("offices") or ():
+        out.append(f'<p class="office">Registered office: {panes.esc(line)}'
+                   + (f' <span class="small">since {since:%-d %b %Y}</span>' if since else "") + "</p>")
     if x.get("many"):
         out.append(f'<p class="small whole">{panes.esc(whole_words(x))}</p>')
     links = [f'<a href="{panes.esc(x["report"])}">the full subject report</a>'] if x.get("report") else \
