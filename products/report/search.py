@@ -176,9 +176,28 @@ def match_sql(v: Searched, words: list, number: str = None) -> tuple:
     return (clause or "false"), params
 
 
-def view_sql(v: Searched, words: list, number: str = None, limit: int = LIMIT) -> tuple:
-    """(sql, params): the matching rows of one view with the view's total as `total` on every row."""
+#: the companies register's rows a search may set aside when asked (Deep Search, Arthur, 9 December 2026: "hide removed
+#: companies from the rows that are returned by the "deep search""): a removed company, and a role or holding on one
+REMOVED_COMPANY = "lower(status) = 'removed'"
+ON_A_COMPANY = frozenset({"directors", "shareholders"})
+
+
+def removed_sql(v: Searched) -> str:
+    """The clause that sets aside a removed company's rows from view v, or ""."""
+    if v.name == "companies":
+        return f" and not ({REMOVED_COMPANY})"
+    if v.name in ON_A_COMPANY:
+        return (f" and not exists (select 1 from pub.companies rc where rc.key = pub.{v.name}.entity_key "
+                f"and lower(rc.status) = 'removed')")
+    return ""
+
+
+def view_sql(v: Searched, words: list, number: str = None, limit: int = LIMIT, hide_removed: bool = False) -> tuple:
+    """(sql, params): the matching rows of one view with the view's total as `total` on every row; with
+    hide_removed, a removed company and the roles and holdings on one are not among them."""
     clause, params = match_sql(v, words, number)
+    if hide_removed:
+        clause = f"({clause}){removed_sql(v)}"
     g, gp = guard_sql(v)
     pre, pp = prefilter_sql(v, words, number)
     g, gp = g + pre, gp + pp
@@ -187,7 +206,7 @@ def view_sql(v: Searched, words: list, number: str = None, limit: int = LIMIT) -
     return sql, params + gp + [limit]
 
 
-def search(conn, term: str, limit: int = LIMIT) -> list:
+def search(conn, term: str, limit: int = LIMIT, hide_removed: bool = False) -> list:
     """[(catalogue view, total, rows)] for the searched views that matched, in
     the catalogue's order; a view not published is passed over."""
     term = (term or "").strip()[:MAX_TERM]
@@ -200,7 +219,7 @@ def search(conn, term: str, limit: int = LIMIT) -> list:
     for s in searched_views():
         if s.name not in held:
             continue
-        sql, params = view_sql(s, words, number, limit)
+        sql, params = view_sql(s, words, number, limit, hide_removed)
         found = db.rows(conn, sql, params)
         if found:
             out.append((cat.BY_NAME[s.name], int(found[0]["total"]), found))

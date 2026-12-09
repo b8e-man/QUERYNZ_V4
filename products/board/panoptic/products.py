@@ -195,7 +195,9 @@ def page(conn, key: str, qs: dict) -> str:
             top = summary.html(report, key, t, lights.current(), dict(catalogue.REGISTERS))
             body = f"<style>{summary.CSS}{report_sections.CSS}</style>" + subject_head(report) + top + body
         else:
-            body = sr.in_tab(memo.search_results(q, search.search(conn, q), tname, since), tname)
+            body = sr.in_tab(memo.search_results(q, search.search(conn, q, hide_removed=True), tname, since), tname)
+            body = ('<p class="po-why">Removed companies, and the directors and shareholders of removed companies, '
+                    'are not listed.</p>') + body
     except Exception as e:                      # the page says what failed
         conn.rollback()
         from products.board.panoptic import error_line
