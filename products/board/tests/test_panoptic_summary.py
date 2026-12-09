@@ -24,10 +24,11 @@ def test_red_flags_come_first_then_the_unchecked_and_the_blind_spots_and_the_cle
     h = S.html(report(), "legal")
     assert "Compare these names" not in h and "Conflict with your own clients" not in h   # removed, 9 December 2026
     order = [h.index(x) for x in ("Red flags", "Liquidation, receivership or administration notices", "Worth a look",
-                                  "Blind spots", "Checked and nothing found")]
+                                  "Checked and nothing found")]
+    assert "Blind spots" not in h                                # removed from the summary, 9 December 2026
     assert "Could not be checked" not in h                       # removed from the summary, 9 December 2026
     assert order == sorted(order)
-    assert h.index("How much of its network was read") > h.index("Blind spots")   # the report's reach is no red flag
+    assert "How much of its network was read" not in h          # the report's reach is no red flag, and no longer listed
 
 
 def test_no_red_flag_is_never_called_a_clear():

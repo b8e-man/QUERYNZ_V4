@@ -391,29 +391,14 @@ def html(report: dict, product: str, template=None, lights_now: dict = None, wor
         out.append(head + sub + opened(red))
     else:   # none: folded (Arthur, 9 December 2026: "where there are no red flags, collapse it")
         out.append(f'<details class="sm-fold"><summary>{head}</summary>{sub}<p class="sm-none">None found in the '
-                   'registers we hold. That is not a clear: read the blind spots '
-                   'below.</p></details>')
+                   'registers we hold. That is not a clear: the full report below '
+                   'shows what each check read.</p></details>')
     # "for context" folded into "worth a look", after its own (Arthur, 9 December 2026)
     if amber or noted:
         out.append(f'<h3 class="sm-amber">Worth a look <span class="n">{len(amber) + len(noted)}</span></h3>'
                    + opened(amber + noted))
     # 2. what could not be checked: removed from the summary (Arthur, 9 December 2026); the full report keeps each check
-    # 4. blind spots
-    stale = []   # the registers behind today moved to the issues tab (Arthur, 9 December 2026)
-    gaps = NOT_HELD.get(product, ())
-    out.append('<h3>Blind spots: what our registers miss</h3><p class="sm-sub">Where the answer above may be incomplete.</p>')
-    if about:
-        out.append('<p class="sm-g">How far this report reached</p><ul class="sm-list">' + "".join(
-            f'<li class="gap"><span class="sm-t">{esc(label(f))}</span><span class="sm-n">{esc(reach(f))}</span></li>'
-            for f in about) + "</ul>")
-    if stale:
-        out.append('<p class="sm-g">Registers whose copy is behind or incomplete today</p><ul class="sm-list">'
-                   + "".join(f'<li class="light-{light}"><span class="sm-t">{esc(reg)}</span>'
-                             f'<span class="sm-n">{esc(_short(why))}</span></li>' for reg, light, why in stale) + "</ul>")
-    if gaps:
-        out.append('<p class="sm-g">Records we do not hold at all</p><ul class="sm-list">'
-                   + "".join(f'<li class="gap"><span class="sm-t">{esc(w)}</span><span class="sm-n">{esc(c)}</span></li>'
-                             for w, c in gaps) + "</ul>")
+    # 4. blind spots: removed from the summary (Arthur, 9 December 2026); what we do not hold is tracked on the issues tab
     # 5. checked and clear
     if clear:
         out.append(f'<details class="sm-clear"><summary>Checked and nothing found ({len(clear)})</summary>'
