@@ -349,6 +349,8 @@ def body(report: dict, memo_html: str) -> str:
                    'so sharing one with this company says little about it.</p>' + _table(("Name", "Why"), [
                        (_link(h.get("title"), _company_ref(h.get("ref"))), esc(_short_why(h.get("text"))))
                        for h in hubs]) + "</details>")
+    from products.board.panoptic import summary
+    out.append(summary.clear_list(report))   # the addenda open with what was checked and found nothing (10 December 2026)
     for heading, title in (("What the walk left out", "What this report did not follow"), ("Known limits", "Known limits"),
                            ("Not held", "Records not held"), ("Citations", "Sources")):
         chunk = _chunk(memo_html, heading)

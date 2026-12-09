@@ -335,6 +335,18 @@ def unknown_why(text: str) -> str:
     return first(text, True) or "Not enough records to say."
 
 
+def clear_list(report: dict) -> str:
+    """The checks that found nothing, folded, for the addenda under the report box (Arthur, 10 December 2026)."""
+    clear = [f for f in report.get("flags") or () if f["status"] == "clear" and f["rule"] not in ABOUT_REPORT
+             and f["rule"] not in REMOVED]
+    if not clear:
+        return ""
+    label = lambda f: PLAIN.get(f["rule"], f["rule"].replace("-", " ").capitalize())   # noqa: E731
+    return (f'<details class="rs-more"><summary>Checked and nothing found ({len(clear)})</summary><ul class="sm-list">'
+            + "".join(f'<li class="clear"><span class="sm-t">{esc(label(f))}</span></li>' for f in clear)
+            + "</ul></details>")
+
+
 def html(report: dict, product: str, template=None, lights_now: dict = None, words: dict = None, lead: str = "") -> str:
     flags = report.get("flags") or []
     about = [f for f in flags if f["rule"] in ABOUT_REPORT and f["status"] == "fired"]
@@ -399,10 +411,7 @@ def html(report: dict, product: str, template=None, lights_now: dict = None, wor
     out.append(lead)
     # 2. what could not be checked: removed from the summary (Arthur, 9 December 2026); the full report keeps each check
     # 4. blind spots: removed from the summary (Arthur, 9 December 2026); what we do not hold is tracked on the issues tab
-    # 5. checked and clear
-    if clear:
-        out.append(f'<details class="sm-clear"><summary>Checked and nothing found ({len(clear)})</summary>'
-                   + lines(clear, "clear") + "</details>")
+    # 5. checked and clear: moved to the addenda under the box (Arthur, 10 December 2026; clear_list below)
     out.append('</section>')   # the footer line removed (Arthur, 9 December 2026)
     return "".join(out)
 

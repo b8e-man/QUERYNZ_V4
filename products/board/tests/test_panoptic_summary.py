@@ -24,7 +24,8 @@ def test_red_flags_come_first_then_the_unchecked_and_the_blind_spots_and_the_cle
     h = S.html(report(), "legal")
     assert "Compare these names" not in h and "Conflict with your own clients" not in h   # removed, 9 December 2026
     order = [h.index(x) for x in ("Red flags", "Liquidation, receivership or administration notices", "Worth a look",
-                                  "Checked and nothing found")]
+                                  )]
+    assert "Checked and nothing found" not in h and "Checked and nothing found (1)" in S.clear_list(report())
     assert "Blind spots" not in h                                # removed from the summary, 9 December 2026
     assert "Could not be checked" not in h                       # removed from the summary, 9 December 2026
     assert order == sorted(order)

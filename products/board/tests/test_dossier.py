@@ -101,7 +101,8 @@ def test_an_entity_s_dossier_has_its_name_its_names_as_filed_and_every_section(r
     html = dossier.pane(x, "hart", search.FIRST)
     assert "<h2>Jane Mary Hart</h2>" in html and panes.esc(panes.ENTITY_LABEL_NOTE) in html and "contested" in html
     assert x["names"] == [("Jane Hart", 6), ("Jane Mary Hart", 1)]                     # a row counted once, most rows first
-    assert re.findall(r'<h3 id="([\w-]+)"', html) == ["d-names", "d-rows", "d-money", "related", "d-near", "d-decided"]
+    # a section with no records is left out: no related company here (10 December 2026)
+    assert re.findall(r'<h3 id="([\w-]+)"', html) == ["d-names", "d-rows", "d-money", "d-near", "d-decided"]
     assert f'href="http://report/report/{ROWS[1][0]}"' in html                       # the group's own row, the report's path
     assert "No claims lane" in html
 

@@ -683,12 +683,20 @@ def timeline(x: dict, q, boxes, ident: str = "d-rows") -> list:
 
 
 def money(x: dict, q, boxes, ident: str = "d-money") -> list:
+    """Donations and declared interests; a part with no row is left out, and the section when both are (Arthur, 10
+    December 2026: "where no records are held, nothing needs to be displayed")."""
     adds = addends(x)
-    out = [f'<h3 id="{ident}">Money, as filed</h3>', f'<p class="note">{panes.esc(MONEY_NOTE)}</p>', "<h4>Donations, by year</h4>"]
-    if x.get("many"):
+    ints = x["interests"]
+    has_money = bool(x.get("money_counted")) if x.get("many") else bool(adds)
+    if not has_money and not ints:
+        return []
+    out = [f'<h3 id="{ident}">Money, as filed</h3>', f'<p class="note">{panes.esc(MONEY_NOTE)}</p>']
+    if has_money:
+        out.append("<h4>Donations, by year</h4>")
+    if not has_money:
+        pass
+    elif x.get("many"):
         out += money_many(x, adds, q, boxes)
-    elif not adds:
-        out.append('<p class="why">none: no row here is a donation in a return or a disclosure</p>')
     else:
         out.append('<table class="money"><tr><th>year</th><th>sum of filed amounts added</th><th>rows</th></tr>')
         for y, items, total, n in by_year(adds):
@@ -701,11 +709,9 @@ def money(x: dict, q, boxes, ident: str = "d-money") -> list:
                            + (f' <span class="note">{panes.esc(a["not_added"])}</span>' if a["not_added"] else "") + "</li>"
                            for a in items) + "</ul></td></tr>")
         out.append("</table>")
-    ints = x["interests"]
-    out.append(f'<h4>Declared interests, by year <span class="count">{len(ints):,}</span></h4>')
     if not ints:
-        out.append('<p class="why">none: no row here is an MP\'s return of interests</p>')
         return out
+    out.append(f'<h4>Declared interests, by year <span class="count">{len(ints):,}</span></h4>')
     years = {}
     for v, r in ints:
         years.setdefault(year_of(v, r), []).append((v, r))
@@ -796,8 +802,7 @@ def near_part(x: dict, q, boxes) -> list:
            '<p class="note">A near link is a shared name or circumstance a rule did not take as the same person, '
            "listed with its reason; it never joins the rows. Each line is what the other record says of the name it files.</p>"]
     if not entries:
-        out.append('<p class="why">none found</p>')
-        return out
+        return []      # no near match: the section is left out (10 December 2026)
     more = x["near_total"] - len(x["near"])
     return out + ['<ol class="facts">'] + [e[2] for e in entries] + (
         [f'<li class="note">and {more:,} more near links from these rows, not read here</li>'] if more > 0 else []) + ["</ol>"]
@@ -818,6 +823,8 @@ def decided(x: dict, q, boxes) -> list:
             continue                                   # an end suppressed or not held: the decision names nobody here
         shown.append(f'<li>{_a(q, boxes, *a, cls="plain")} and {_a(q, boxes, *b, cls="plain")}: <strong>{panes.esc(z["verdict"])}</strong>'
                      f' <span class="meta">by {panes.esc(z["made_by"])}, {panes.fmt(z.get("made_at"))}</span></li>')
+    if not shown and not d.get("contested"):
+        return []      # nothing contested and no decision: the section is left out (10 December 2026)
     out.append(f'<p class="note">{facts.count_words(len(shown), "decision", "decisions")} recorded on a pair of these records</p>')
     if shown:
         out += ["<ul>"] + shown + ["</ul>"]
@@ -865,8 +872,7 @@ def pane(x: dict, q: str = "", boxes=None) -> str:
     mine = {ref: (v, r) for ref, v, r in x["rows"]}
     if x.get("related"):
         out.append(panes.related_section(x["related"], set(mine), q, [], lambda ref: mine.get(ref) or x["far"].get(ref), boxes))
-    else:
-        out.append('<h3 id="related">Related companies <span class="count">0</span></h3><p class="why">none found</p>')
+    # none: no section (10 December 2026)
     out += near_part(x, q, boxes)
     out += decided(x, q, boxes)
     out.append(f'<p class="small">{panes.esc(NOT_A_LINK)} {panes.esc(NO_CLAIMS)}.</p>')

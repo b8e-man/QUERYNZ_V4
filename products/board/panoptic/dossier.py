@@ -124,7 +124,12 @@ def tone_part(conn, x: dict, d: str, qs: dict, today: dt.date) -> str:
     links = "".join(f'<a class="{"on" if k == key else ""}" href="{esc(href(d, p=k if k != PERIODS[0][0] else ""))}">'
                     f'{esc(s)}</a>' for k, s, _ in PERIODS)
     try:
-        c = tones.counted(conn, targets_of(conn, x), since, until)["me"]
+        t = targets_of(conn, x)
+        c = tones.counted(conn, t, since, until)["me"]
+        if not sum((c.get("tones") or {}).values()):
+            whole = c if not days else tones.counted(conn, t, None, None)["me"]
+            if not sum((whole.get("tones") or {}).values()):
+                return ""     # no tone in the news at all: the section is left out (Arthur, 10 December 2026)
         body = tones.bar(c, period=said if days else "")
     except Exception as e:                      # a bar that cannot be read says so; the dossier stands
         from products.board.panoptic import error_line

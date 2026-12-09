@@ -288,7 +288,7 @@ def test_the_dossier_of_the_largest_group_and_of_graeme_hart_answers_well_inside
             x = dossier.gather(conn, d)
             page = dossier.pane(x)
             assert time.time() - t < 1.0, d
-            assert x["kind"] in ("entity", "row") and x["rows"] and 'id="d-money"' in page
+            assert x["kind"] in ("entity", "row") and x["rows"] and 'id="d-rows"' in page   # money only when filed (10 December 2026)
         boxes = search.FIRST
         t = time.time()
         server.render("Graeme Hart", [], conn=conn, boxes=boxes)
