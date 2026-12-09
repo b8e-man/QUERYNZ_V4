@@ -122,8 +122,8 @@ def officers(items: list, party: str) -> str:
         it = office[0]
         out.append(f'<p class="rs-g">Registered office</p><p class="rs-line">{esc(it.get("title"))}'
                    f' <span class="n">{esc(_span(it))}</span></p>')
-    out.append('<p class="rs-note">As the Companies Register files them. A shareholder is the holder of record: a '
-               'nominee or trustee holds for someone else.</p>')
+    out.append('<p class="rs-note">A shareholder here may hold the shares for someone else, such as a nominee or a '
+               'trustee.</p>')
     return "".join(out)
 
 
@@ -148,8 +148,8 @@ def web(items: list) -> str:
             co = (_OF.search(it.get("statement") or "") or [None, ""])[1]
             if co and co not in b["companies"]:
                 b["companies"].append(co)
-    out = ['<p class="rs-note">These are the directors\' own connections, not the company\'s, and no one here is '
-           'confirmed as more than a shared name.</p>']
+    out = ['<p class="rs-note">These are the directors\' other companies, not this company\'s. A matching name may '
+           'be a different person.</p>']
     if not by_officer:
         out.append('<p class="rs-none">Its directors sit on no other current company.</p>')
     for officer, cos in by_officer.items():
@@ -240,7 +240,7 @@ def roles(items: list) -> str:
     out = [f'<p class="rs-g">This person\'s roles <span class="n">{len(own)}</span></p>'
            + (_table(("Company or body", "Role", "When"), rows(own)) or '<p class="rs-none">none confirmed</p>')]
     if near:
-        out.append(f'<details class="rs-more"><summary>Same name, not confirmed as this person ({len(near)})</summary>'
+        out.append(f'<details class="rs-more"><summary>Same name, may be someone else ({len(near)})</summary>'
                    + _table(("Company or body", "Role", "When"), rows(near)) + "</details>")
     return "".join(out)
 
@@ -313,7 +313,7 @@ def found(report: dict) -> str:
         out.append('<h3>Searched, nothing found</h3><p class="rs-line">' + esc(", ".join(nothing)) + "</p>")
     if not out:
         return ""
-    return '<section class="rs-found"><h2 class="rs-h">Records found</h2>' + "".join(out) + "</section>"
+    return '<section class="rs-found"><h2 class="rs-h">What we found</h2>' + "".join(out) + "</section>"
 
 
 def body(report: dict, memo_html: str) -> str:
@@ -334,9 +334,9 @@ def body(report: dict, memo_html: str) -> str:
                    + '</h3><div class="rs-sec">' + web(secs["web"].get("items") or []) + "</div>")
     hubs = report.get("hubs") or []
     if hubs:
-        out.append(f'<details class="rs-more"><summary>Nominees, trustees and professional directors met '
-                   f'({len(hubs)})</summary><p class="rs-note">A connection through one of these means little: they '
-                   'act for many.</p>' + _table(("Name", "Why"), [
+        out.append(f'<details class="rs-more"><summary>Shared directors, shareholders and addresses that don\'t '
+                   f'mean a connection ({len(hubs)})</summary><p class="rs-note">Each of these acts for many companies, '
+                   'so sharing one with this company says little about it.</p>' + _table(("Name", "Why"), [
                        (_link(h.get("title"), _company_ref(h.get("ref"))), esc(_short_why(h.get("text"))))
                        for h in hubs]) + "</details>")
     for heading, title in (("What the walk left out", "What this report did not follow"), ("Known limits", "Known limits"),

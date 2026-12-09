@@ -24,14 +24,14 @@ PLAIN = {
     "officers-of-record": "Its current directors",
     "holders-of-record": "Shareholders that are companies, nominees or trustees",
     "shared-office": "A registered office shared by many companies",
-    "company-status": "Its status on the Companies Register",
+    "company-status": "Whether the company is still registered",
     "insolvency-notices": "Liquidation, receivership or administration notices",
     "repeat-insolvency": "Its people's other companies that failed",
     "agency-prosecutions": "A case with the Ministry for Primary Industries",
     "practitioner-repeat": "The same liquidator across its people's companies",
     "left-before-notice": "A person who left a company in the year before it failed",
     "amalgamation": "An amalgamation",
-    "register-events": "Removal, restoration or other register events",
+    "register-events": "Removed, restored or corrected by the Companies Office",
     "mortgagee-possession": "A lender taking possession of property",
     "prohibition": "A director banned from managing companies",
     "bankruptcy": "A bankruptcy",
@@ -43,7 +43,7 @@ PLAIN = {
     "hubs-met": "Nominee, trustee or professional-director companies in its network",
     "past-roles": "Companies its people left or that closed",
     "charity-officer-roles": "Charity and society roles",
-    "charity-integrity-marks": "A charity officer disqualified by the Charities Register",
+    "charity-integrity-marks": "A disqualified charity officer",
     "court-judgments": "Court judgments naming it",
     "disciplinary-findings": "Lawyers' and conveyancers' disciplinary findings",
     "comcom-coverage": "Commerce Commission or Financial Markets Authority action",
@@ -68,7 +68,7 @@ WHY = {
                        "That is not a failure, but it can mean its filings lapsed or its record was wrong.",
     "court-judgments": "The party is named in these court or tribunal decisions. Being a party is not a finding against "
                        "anyone: open each to see who it was against and how it ended.",
-    "comcom-coverage": "A regulator has named someone with this name in a case or warning. Check it is the same party.",
+    "comcom-coverage": "A regulator has named someone with this name in a case or warning. Check it is the same company or person.",
     "insolvency-notices": "A company here has been put into liquidation, receivership or administration.",
     "repeat-insolvency": "More than one company these people ran has failed.",
     "left-before-notice": "Someone left a company less than a year before it failed. It may mean nothing, or that they "
@@ -76,13 +76,13 @@ WHY = {
     "practitioner-repeat": "The same liquidator wound up several of these people's companies. If the shareholders chose "
                            "them each time, the failures may have been planned.",
     "agency-prosecutions": "The Ministry for Primary Industries was on the other side of these cases.",
-    "company-status": "What the Companies Register says the company is now.",
-    "prohibition": "A director banned from managing companies, as the Gazette printed it.",
-    "bankruptcy": "A bankruptcy notice, as the Gazette printed it.",
-    "insolvency-register": "An entry on the Insolvency Register: a bankruptcy or similar under this name.",
-    "sanctions": "A listing on New Zealand's sanctions lists under this name.",
+    "company-status": "Whether the company is still registered, or has been removed or put into liquidation.",
+    "prohibition": "A director has been banned from managing companies.",
+    "bankruptcy": "Someone with this name has been made bankrupt.",
+    "insolvency-register": "Someone with this name is bankrupt or in a similar insolvency procedure.",
+    "sanctions": "This name is on New Zealand's sanctions lists.",
     "shared-boards": "The same people sit together on several companies: they may act as a group.",
-    "conflict-web": "The other companies the party's directors and shareholders are involved in.",
+    "conflict-web": "Other companies its directors and shareholders are involved in.",
     "shared-office": "Many companies give the same registered office, often an accountant's or a formation agent's.",
     "young-entity": "The company was registered recently, so it has little history to check.",
     "mortgagee-possession": "A lender has taken, or moved to take, possession of property.",
@@ -90,7 +90,7 @@ WHY = {
     "professional-discipline": "A professional body has decided a case naming this name.",
     "other-regulators": "WorkSafe or the Overseas Investment Office has acted naming this name.",
     "political-money": "Donations or loans to a political party under this name.",
-    "charity-integrity-marks": "The Charities Register marks a charity officer of this name as disqualified.",
+    "charity-integrity-marks": "A charity officer with this name has been disqualified.",
     "charity-officer-roles": "Roles in charities and incorporated societies held by the party's people, or by people "
                              "with the same names.",
     "practitioner-roles": "The party's people acting as liquidators or receivers of other companies.",
@@ -372,13 +372,11 @@ def html(report: dict, product: str, template=None, lights_now: dict = None, wor
             if f["rule"] == "shared-office":     # the address is the finding, not its rows (Arthur, 9 December 2026)
                 cited = [it for it in cited if it.get("view") == "company_addresses"]
                 addrs = [p.strip() for p in plain(f["text"]).split(";")[:-1]]
-                body = ((f'<p class="sm-full">{esc(why)}</p>' if why else "")
-                        + '<ul class="sm-addr">' + "".join(f"<li>{esc(a)}</li>" for a in addrs) + "</ul>")
+                body = ('<ul class="sm-addr">' + "".join(f"<li>{esc(a)}</li>" for a in addrs) + "</ul>")
             else:
-                body = ((f'<p class="sm-full">{esc(why)}</p>' if why else "")
-                        + (rs.records(cited) if cited else f'<p class="sm-full">{esc(first(f["text"], True))}</p>'))
+                body = rs.records(cited) if cited else f'<p class="sm-full">{esc(first(f["text"], True))}</p>'
             out_.append(f'<li class="sev-{f["severity"]}"><details class="sm-x"><summary><span class="sm-t">{esc(label(f))}'
-                        f' <span class="n">{len(cited)}</span></span><span class="sm-n">{esc(first(f["text"], True))}</span>'
+                        f' <span class="n">{len(cited)}</span></span><span class="sm-n">{esc(why or first(f["text"], True))}</span>'
                         f"</summary>{body}</details></li>")
         return '<ul class="sm-list">' + "".join(out_) + "</ul>"
     out = ['<section class="sm"><h2>Summary</h2>']
