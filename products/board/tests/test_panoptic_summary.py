@@ -26,7 +26,7 @@ def test_red_flags_come_first_then_the_unchecked_and_the_blind_spots_and_the_cle
     order = [h.index(x) for x in ("Red flags", "Liquidation, receivership or administration notices", "Worth a look",
                                   "Could not be checked", "Blind spots", "Checked and nothing found")]
     assert order == sorted(order)
-    assert h.index("the walk did not read every company") > h.index("Blind spots")   # the report's reach is no red flag
+    assert h.index("How much of its network was read") > h.index("Blind spots")   # the report's reach is no red flag
 
 
 def test_no_red_flag_is_never_called_a_clear():
@@ -70,3 +70,12 @@ def test_dossier_links_open_in_layered_panes():
     import os
     js = open(os.path.join(os.path.dirname(os.path.dirname(__file__)), "static", "panoptic.js"), encoding="utf-8").read()
     assert 'className = "po-layer"' in js and '"/panoptic/dossier?"' in js and "closeTop" in js
+
+
+def test_unanswered_checks_are_grouped_by_a_plain_reason_and_context_folds():
+    assert S.unknown_why("the walk left 304 link(s) unread past its limit") .startswith("This party is linked to more records")
+    assert S.unknown_why("no notice on the companies the walk read, but it stopped before reading every company").startswith("This party")
+    assert S.unknown_why("the corpus holds a part of the courts' judgments").startswith("We hold only some court")
+    assert S.reach({"rule": "walk-coverage", "text": "x; 157 past the walk's limit, not listed"}).startswith("The report reached more companies than it reads; 157")
+    h = S.html(report(), "legal")
+    assert "Grouped by the reason" in h

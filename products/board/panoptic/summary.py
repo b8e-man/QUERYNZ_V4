@@ -91,6 +91,9 @@ WHY = {
     "other-regulators": "WorkSafe or the Overseas Investment Office has acted naming this name.",
     "political-money": "Donations or loans to a political party under this name.",
     "charity-integrity-marks": "The Charities Register marks a charity officer of this name as disqualified.",
+    "charity-officer-roles": "Roles in charities and incorporated societies held by the party's people, or by people "
+                             "with the same names.",
+    "practitioner-roles": "The party's people acting as liquidators or receivers of other companies.",
 }
 
 #: records a reader of this report would expect that the estate does not hold, and what each costs the report; the
@@ -124,6 +127,7 @@ NOT_HELD = {
 
 #: the report's own words, said the way a reader says them (longest first)
 WORDS = (
+    ("the conflict web: ", ""),
     ("a person the rules confirm is the subject", "someone confirmed as the party"),
     ("the rules do not confirm is the subject", "not confirmed as the party"),
     ("name the subject or someone confirmed as the party", "name the party"),
@@ -241,6 +245,69 @@ def stale_registers(template, lights_now: dict, words: dict) -> list:
     return out
 
 
+#: why a check could not be answered, in a reader's words: (pattern over the check's own text, the reason); the first
+#: that matches says it (Arthur, 9 December 2026: "let's make the rest of the notes more human readable")
+UNKNOWN = (
+    (re.compile(r"walk (stopped|left|listed)|stopped before reading|past its limit|did not read every|not expanded", re.I),
+     "This party is linked to more records than one report reads. The records left unread could hold the answer: "
+     "start a report from the companies further out."),
+    (re.compile(r"current roles only|past (directorships|officers|roles)|past .* not held", re.I),
+     "For most companies we hold only today's directors and shareholders, so a company someone has left, or one "
+     "since removed, cannot be checked yet."),
+    (re.compile(r"District Court|holds a part|in part|the corpus holds", re.I),
+     "We hold only some court and tribunal decisions, so finding none does not mean there are none."),
+    (re.compile(r"private tables|stays in", re.I),
+     "The record that would answer it names a private person and is kept out of reports."),
+    (re.compile(r"not held|is not held|are not held", re.I),
+     "We do not hold the register this needs."),
+    (re.compile(r"no links are published|links", re.I),
+     "The records that join this party to others are not ready, so this cannot be followed."),
+)
+
+
+def _n(pattern: str, text: str) -> str:
+    m = re.search(pattern, text or "", re.I)
+    return m.group(1) if m else ""
+
+
+def reach(f: dict) -> str:
+    """How far the report reached, said plainly, with the report's own numbers (Arthur, 9 December 2026)."""
+    t, r = f.get("text") or "", f["rule"]
+    if r == "walk-coverage":
+        n = _n(r"(\d[\d,]*) past this report's limit|(?:left|and left) (\d[\d,]*)", plain(t)) or _n(r"(\d[\d,]*) past", t)
+        return ((f"The report reached more companies than it reads; {n} were not read. " if n else
+                 "The report did not read every company it reached. ")
+                + "Start a report from any of them to see it.")
+    if r == "namesake-exposure":
+        n = _n(r"(\d[\d,]*) near records?", t)
+        return ((f"{n} records here may belong to someone else with the same name; " if n else
+                 "Some records here may belong to someone else with the same name; ")
+                + "each says why it is listed and none is counted as the party's.")
+    if r == "hubs-met":
+        n = _n(r"^(\d[\d,]*)", t)
+        return ((f"{n} nominee, trustee or professional-director companies are in its network. " if n else
+                 "Nominee, trustee or professional-director companies are in its network. ")
+                + "A link through one of them means little: they act for many.")
+    if r == "subject-hub":
+        n = _n(r"holds (\d[\d,]*) directorships", t)
+        return ("This party is a professional director or nominee"
+                + (f" ({n} directorships)" if n else "") + ", so sharing a board with it says little.")
+    if r == "group-standing":
+        return ("Some of its records may belong to two different people with the same name, so the joined records "
+                "are listed as possible, not confirmed.")
+    if r == "replaced-return":
+        return "Some figures come from a return that was later replaced; the newer one is the one to read."
+    return first(t, True)
+
+
+def unknown_why(text: str) -> str:
+    """The reason a check could not be answered, in plain words."""
+    for pattern, why in UNKNOWN:
+        if pattern.search(text or ""):
+            return why
+    return first(text, True) or "Not enough records to say."
+
+
 def html(report: dict, product: str, template=None, lights_now: dict = None, words: dict = None) -> str:
     flags = report.get("flags") or []
     about = [f for f in flags if f["rule"] in ABOUT_REPORT and f["status"] == "fired"]
@@ -292,18 +359,27 @@ def html(report: dict, product: str, template=None, lights_now: dict = None, wor
     if amber:
         out.append(f'<h3 class="sm-amber">Worth a look <span class="n">{len(amber)}</span></h3>' + opened(amber))
     if noted:
-        out.append(f'<h3>For context <span class="n">{len(noted)}</span></h3>' + lines(noted))
+        out.append(f'<h3>For context <span class="n">{len(noted)}</span></h3>'
+                   '<p class="sm-sub">Not a finding against anyone: background that helps read the rest.</p>' + opened(noted))
     # 2. could not be checked
     if blocked:
         out.append(f'<h3 class="sm-amber">Could not be checked <span class="n">{len(blocked)}</span></h3>'
-                   '<p class="sm-sub">Each of these is unknown, not clear.</p>' + lines(blocked))
+                   '<p class="sm-sub">For each of these we cannot say yes or no. Grouped by the reason.</p>')
+        groups_ = {}
+        for f in blocked:
+            groups_.setdefault(unknown_why(f["text"]), []).append(f)
+        out.append('<ul class="sm-list">' + "".join(
+            f'<li class="sev-amber"><span class="sm-t">{esc(why)}</span><span class="sm-n">'
+            + esc(", ".join(label(f) for f in fs)) + "</span></li>" for why, fs in groups_.items()) + "</ul>")
     # 4. blind spots
     stale = stale_registers(template, lights_now or {}, words or {}) if template is not None else []
     gaps = NOT_HELD.get(product, ())
     out.append('<h3>Blind spots: what our registers miss</h3><p class="sm-sub">Where the answer above may be incomplete, '
                'whatever it says.</p>')
     if about:
-        out.append('<p class="sm-g">How far this report reached</p>' + lines(about, "gap"))
+        out.append('<p class="sm-g">How far this report reached</p><ul class="sm-list">' + "".join(
+            f'<li class="gap"><span class="sm-t">{esc(label(f))}</span><span class="sm-n">{esc(reach(f))}</span></li>'
+            for f in about) + "</ul>")
     if stale:
         out.append('<p class="sm-g">Registers whose copy is behind or incomplete today</p><ul class="sm-list">'
                    + "".join(f'<li class="light-{light}"><span class="sm-t">{esc(reg)}</span>'
