@@ -363,14 +363,16 @@ def html(report: dict, product: str, template=None, lights_now: dict = None, wor
                    '<p class="sm-sub">Not a finding against anyone: background that helps read the rest.</p>' + opened(noted))
     # 2. could not be checked
     if blocked:
-        out.append(f'<h3 class="sm-amber">Could not be checked <span class="n">{len(blocked)}</span></h3>'
+        # folded by default (Arthur, 9 December 2026: ""Could not be checked" - collapse these by default")
+        out.append(f'<details class="sm-fold"><summary><h3 class="sm-amber">Could not be checked <span class="n">'
+                   f'{len(blocked)}</span></h3></summary>'
                    '<p class="sm-sub">For each of these we cannot say yes or no. Grouped by the reason.</p>')
         groups_ = {}
         for f in blocked:
             groups_.setdefault(unknown_why(f["text"]), []).append(f)
         out.append('<ul class="sm-list">' + "".join(
             f'<li class="sev-amber"><span class="sm-t">{esc(why)}</span><span class="sm-n">'
-            + esc(", ".join(label(f) for f in fs)) + "</span></li>" for why, fs in groups_.items()) + "</ul>")
+            + esc(", ".join(label(f) for f in fs)) + "</span></li>" for why, fs in groups_.items()) + "</ul></details>")
     # 4. blind spots
     stale = stale_registers(template, lights_now or {}, words or {}) if template is not None else []
     gaps = NOT_HELD.get(product, ())
@@ -409,6 +411,11 @@ CSS = """
 .paper.civic .sm-list li.light-red{border-left-color:#c0392b}.paper.civic .sm-list li.light-orange{border-left-color:#e08a00}
 .paper.civic .sm-list li.gap{border-left-color:#7a8796}.paper.civic .sm-list li.clear{border-left-color:#2e8b57}
 .paper.civic .sm-t{font-weight:600;font-size:14px}
+.paper.civic details.sm-fold>summary{cursor:pointer;list-style:none}
+.paper.civic details.sm-fold>summary::-webkit-details-marker{display:none}
+.paper.civic details.sm-fold>summary h3{display:inline-block}
+.paper.civic details.sm-fold>summary h3::before{content:"▸ ";color:var(--mute)}
+.paper.civic details.sm-fold[open]>summary h3::before{content:"▾ "}
 .paper.civic details.sm-x summary{cursor:pointer;display:flex;flex-direction:column;gap:.1rem;list-style:none}
 .paper.civic details.sm-x summary::-webkit-details-marker{display:none}
 .paper.civic details.sm-x summary .sm-t::before{content:"▸ ";color:var(--mute)}

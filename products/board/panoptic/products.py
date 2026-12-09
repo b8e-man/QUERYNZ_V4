@@ -197,7 +197,7 @@ def page(conn, key: str, qs: dict) -> str:
             from products.board.panoptic import summary
             from products.board import catalogue
             top = summary.html(report, key, t, lights.current(), dict(catalogue.REGISTERS))
-            body = f"<style>{summary.CSS}{report_sections.CSS}</style>" + subject_head(report) + report_sections.about(report) + report_sections.found(report) + top + body
+            body = f"<style>{summary.CSS}{report_sections.CSS}</style>" + subject_head(report) + report_sections.about(report) + top + body   # "Records found" removed, 9 December 2026
         else:
             body = sr.in_tab(memo.search_results(q, search.search(conn, q, hide_removed=True), tname, since), tname)
             body = ('<p class="po-why">Removed companies, and the directors and shareholders of removed companies, '
