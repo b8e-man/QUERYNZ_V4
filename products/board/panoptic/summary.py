@@ -108,13 +108,9 @@ NOT_HELD = {
          "135 of the Legal Complaints Review Officer's, 245 of the Tenancy Tribunal's and 204 of the Disputes "
          "Tribunal's; the District Court only 1,750, while the provider gathers its own pages; a party with no "
          "judgment here may still have been sued"),
-        ("The Financial Service Providers Register",
-         "whether the party is a registered financial service provider, or was struck off, is not known"),
         ("Ministry for Primary Industries prosecutions and animal-tracing (NAIT) enforcement",
          "MPI publishes no register of them; we read the court judgments with MPI as a party (194 held, few from the "
          "District Court, where most end) and the provider is gathering MPI's own releases"),
-        ("Trusts and their beneficiaries",
-         "no New Zealand register exists; a trustee company's shareholders hold for people the report cannot name"),
         ("Overseas registers",
          "an Australian or other overseas parent, director or judgment is not seen"),
     ),
