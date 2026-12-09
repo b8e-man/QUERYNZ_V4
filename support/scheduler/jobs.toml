@@ -2302,3 +2302,16 @@ priority = 204   # unique (10 November 2026)
 command = ["python", "-m", "support.oldcopy.consumed"]
 at_local = "06:10"
 nice = 15
+
+[jobs.qv4-panoptic-issues]
+description = "Panoptic's issues (Arthur, 9 December 2026: a tab that \"tracks all the issues with panoptic - like behind boards and elevates 5 to be automatically addressed every day\"). Reads the source lights and the records Panoptic knows it does not hold, for the registers the Panoptic products' templates read; writes today's issues to issues.seen and acts on the five ranked first that no action touched in seven days: a provider ask on the channel (asks_put, past dates only), or our failed job queued once more; a host the fetch gate paused after timeouts waits at the top of the board's issues tab for Arthur. Each action a row of issues.actions, never deleted. Daily 07:30 NZDT, after the night's jobs; a few seconds."
+needs = "processor"
+requires = ["qv4-mcp-tunnel"]   # the channel is the MCP, reached through node2's tunnel unit
+memory_gb = 0.3
+deadline_s = 900
+query_timeout_s = 60
+class = "due"
+priority = 147
+command = ["python", "-m", "products.board.panoptic.issues", "--act"]
+boxes = ["node2"]   # beside the channel's tunnel
+at_local = "07:30"

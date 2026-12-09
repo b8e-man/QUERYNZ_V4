@@ -383,6 +383,13 @@ def render_sources() -> str:
     return panes.page("", [], [panes.sources_pane(rows, stale)], tab="sources")
 
 
+def render_issues() -> str:
+    """The issues tab: what is wrong today with the records Panoptic reads (Arthur, 9 December 2026)."""
+    from products.board.panoptic import issues
+    with db.read_connect() as conn:
+        return panes.page("", [], [issues.render(conn)], tab="issues")
+
+
 def render_papers_past(q: str, offset: int = 0, key: str = "", asked: dict = None) -> str:
     """The papers past tab, or one article's text with `key`. Not under RENDER_LOCK: a cold search reads the index from
     a spinning disk for seconds, and the lane's module takes one search at a time itself; one session-reader connection."""
@@ -468,6 +475,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return
             if url.path == "/sources":   # every source, a link and its light (Arthur, 14 November 2026)
                 self.send_html(render_sources())
+                return
+            if url.path == "/issues":   # Panoptic's issues, five acted on a day (Arthur, 9 December 2026)
+                self.send_html(render_issues())
                 return
             if url.path == "/uses":
                 self.send_html(render_uses(host=self.headers.get("Host") or ""))

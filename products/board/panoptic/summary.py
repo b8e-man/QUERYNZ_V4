@@ -409,7 +409,7 @@ def html(report: dict, product: str, template=None, lights_now: dict = None, wor
             f'<li class="sev-amber"><span class="sm-t">{esc(why)}</span><span class="sm-n">'
             + esc(", ".join(label(f) for f in fs)) + "</span></li>" for why, fs in groups_.items()) + "</ul></details>")
     # 4. blind spots
-    stale = stale_registers(template, lights_now or {}, words or {}, report) if template is not None else []
+    stale = []   # the registers behind today moved to the issues tab (Arthur, 9 December 2026)
     gaps = NOT_HELD.get(product, ())
     out.append('<h3>Blind spots: what our registers miss</h3><p class="sm-sub">Where the answer above may be incomplete.</p>')
     if about:
