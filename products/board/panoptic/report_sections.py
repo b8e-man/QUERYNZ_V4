@@ -326,7 +326,9 @@ def body(report: dict, memo_html: str) -> str:
     person = subj.get("kind") == "person"
     out = [f'<h2 class="rs-h">The full report</h2><p class="rs-line"><strong>{esc(_record(subj))}</strong> '
            f'<span class="n">{esc(_date(subj))}</span></p>']
-    out.append('<h3>Every check</h3>' + checks(report.get("flags") or []))
+    # folded by default (Arthur, 9 December 2026: "collapse "Every check"")
+    out.append('<details class="sm-fold"><summary><h3>Every check</h3></summary>' + checks(report.get("flags") or [])
+               + "</details>")
     if "web" in secs:
         out.append('<h3>' + ("Their companies' other directors" if person else "Its directors' other companies")
                    + '</h3><div class="rs-sec">' + web(secs["web"].get("items") or []) + "</div>")
