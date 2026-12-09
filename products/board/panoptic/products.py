@@ -14,35 +14,42 @@ from products.board.panes import esc
 
 PATH = "/panoptic/products"
 #: (key, use case number, label, template): the drop-down's order
-PRODUCTS = (("legal", 2, "Legal counterparty and conflict check", "legal"),)
+#: Deep Search (Arthur, 9 December 2026: "call it "Deep Search""): use case 2, the legal counterparty and conflict check,
+#: with use case 3, banking director history, folded in; it runs the legal template
+PRODUCTS = (("legal", "2 and 3", "Deep Search", "legal"),)
 BY_KEY = {p[0]: p for p in PRODUCTS}
 
 #: who each product is for and the problem it solves, in plain words, shown folded at the top of its page (Arthur,
 #: 9 December 2026: "an expandable section that explains the customer and problem we are addressing in very simple terms")
 ABOUT = {
     "legal": {
-        "who": ("A law firm, before it agrees to act for a new client or against a new opposing party. Also a bank, "
-                "before it lends to a company or a person: every company the borrower's people have run, and how each "
-                "ended (use case 3, folded in on 9 December 2026)."),
+        "who": (
+            "Law firms, before they agree to act for a new client or against a new opposing party (use case 2).",
+            "Banks and other lenders, before they lend to a company or a person (use case 3).",
+        ),
         "problem": (
-            "A lawyer may not act for someone if the firm already acts for, or against, them or the people closely "
-            "tied to them: that is a conflict of interest. So before taking a case, the firm has to find out who it "
-            "would really be dealing with: who runs and owns the company, what other companies those people run, "
-            "and whether any of them is in trouble (being wound up, banned, bankrupt, sanctioned, or in court).",
-            "A bank asks the same question from the other side: has this person run companies that failed, "
-            "and did they step down just before the failure?",
-            "Today a clerk does this by hand, searching the Companies Office, the Gazette, the Insolvency Register, "
-            "court decisions and more, one site at a time.",
+            "Before taking someone on, each of these customers has to know who they would really be dealing with: "
+            "who runs and owns the company, what other companies those people run or used to run, and whether any of "
+            "them is in trouble (being wound up, banned, bankrupt, sanctioned, or in court).",
+            "A law firm needs this because it may not act for someone if it already acts for, or against, them or the "
+            "people closely tied to them: that is a conflict of interest.",
+            "A bank needs it because a borrower whose people have run companies that failed, or who stepped down just "
+            "before a failure, is a higher risk.",
+            "Today a clerk or analyst does this by hand, searching the Companies Office, the Gazette, the Insolvency "
+            "Register, court decisions and more, one site at a time.",
         ),
         "gives": (
-            "Red flags first: anything serious found about the company or its people.",
+            "The party first, then red flags: anything serious found about the company or its people.",
             "What could not be checked, so nothing missing is mistaken for a clear.",
-            "The list of names to compare with the firm's own clients. We do not hold the firm's clients, so that "
-            "comparison is the firm's to make.",
-            "Where our records are thin, so the firm knows what this report cannot see.",
+            "The names to compare with the firm's own clients. We do not hold the firm's clients, so that comparison "
+            "is the firm's to make.",
+            "Every company its people have run, and how each ended, including anyone who left in the year before a "
+            "company failed.",
+            "Where our records are thin, so the customer knows what this report cannot see.",
             "Underneath, every record found, with its source.",
         ),
-        "not": "It never says there is no conflict: only the firm, with its own client list, can say that.",
+        "not": ("It never says there is no conflict, and it never says a loan is safe: only the firm, with its own "
+                "client list, or the lender, with its own checks, can say that."),
     },
 }
 
@@ -52,7 +59,7 @@ def about(key: str) -> str:
     if not a:
         return ""
     return ('<details class="pr-about"><summary>Who this is for, and the problem it solves</summary>'
-            f'<p><strong>Who it is for.</strong> {esc(a["who"])}</p>'
+            '<p><strong>Who it is for.</strong></p><ul>' + "".join(f"<li>{esc(x)}</li>" for x in a["who"]) + "</ul>"
             '<p><strong>The problem.</strong></p>' + "".join(f"<p>{esc(x)}</p>" for x in a["problem"])
             + '<p><strong>What this report gives them.</strong></p><ul>'
             + "".join(f"<li>{esc(x)}</li>" for x in a["gives"]) + "</ul>"
@@ -106,7 +113,7 @@ def label_of(key: str) -> str:
 def short_of(key: str) -> str:
     """The product as the closed drop-down says it: its use case's number."""
     p = BY_KEY.get(key)
-    return f"use case {p[1]}" if p else ""
+    return f"use cases {p[1]}" if p and " " in str(p[1]) else f"use case {p[1]}" if p else ""
 
 
 _SR_LINK = re.compile(r'(href|action)="/subject-report(?:\?([^"]*))?"')
@@ -164,7 +171,7 @@ def page(conn, key: str, qs: dict) -> str:
     def one(k: str, most: int = 300) -> str:
         return ((qs.get(k) or [""])[0] or "").strip()[:most]
     q, ref, since = one("q", 200), one("ref", 600), one("since", 10)
-    out = [f"<style>{CSS}</style>", front.mast(f"Panoptic · {label}", f"use case {n}", "QueryNZ"), about(key),
+    out = [f"<style>{CSS}</style>", front.mast(f"Panoptic · {label}", short_of(key), "QueryNZ"), about(key),
            f'<form class="pr-find" method="get" action="{esc(href(key))}"><label>person, company or organisation'
            f'<input type="search" name="q" value="{esc(q)}" placeholder="a name, as a register files it" autofocus></label>'
            f'<label title="rows dated on or after this day are marked new">new since<input name="since" '

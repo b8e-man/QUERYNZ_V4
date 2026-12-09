@@ -7,9 +7,9 @@ def test_the_products_drop_down_follows_feeds_and_holds_use_case_2_first():
     ds, _ = P.domains()
     html = P.row(ds, "courts")
     assert html.index("po-feeds") < html.index(">Products") < html.index('data-d="watchlist"')
-    assert PR.PRODUCTS[0][:2] == ("legal", 2)
-    assert 'href="/panoptic/products/legal"' in html and "2 · Legal counterparty and conflict check" in html
-    assert "Products · use case 2" in P.row(ds, "products/legal")
+    assert PR.PRODUCTS[0][:2] == ("legal", "2 and 3")
+    assert 'href="/panoptic/products/legal"' in html and "2 and 3 · Deep Search" in html
+    assert "Products · use cases 2 and 3" in P.row(ds, "products/legal")
 
 
 def test_the_reports_links_stay_on_the_product_page_without_the_template():
@@ -22,13 +22,13 @@ def test_the_reports_links_stay_on_the_product_page_without_the_template():
 
 def test_an_empty_product_page_asks_for_a_name_and_reads_nothing():
     html = PR.page(None, "legal", {})
-    assert "Legal counterparty and conflict check" in html and "use case 2" in html and "Type a name" in html
+    assert "Panoptic · Deep Search" in html and "use cases 2 and 3" in html and "Type a name" in html
 
 
 def test_the_page_opens_with_who_it_is_for_folded():
     html = PR.page(None, "legal", {})
     assert html.index('<details class="pr-about">') < html.index('<form class="pr-find"')
-    assert "Who this is for, and the problem it solves" in html and "A law firm" in html and "never says there is no conflict" in html
+    assert "Who this is for, and the problem it solves" in html and "Law firms" in html and "Banks and other lenders" in html and "never says there is no conflict" in html
 
 
 def test_the_report_names_its_party_first():
