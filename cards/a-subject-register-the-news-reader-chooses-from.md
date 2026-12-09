@@ -1,6 +1,6 @@
 # A name in a document is resolved by its context; a subject register is kept for discovery and counting
 kind: finding
-state: parked
+state: open
 use-case: -
 session: integrator
 opened: 2026-12-06

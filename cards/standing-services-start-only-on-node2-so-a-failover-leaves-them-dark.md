@@ -35,3 +35,18 @@ report, scan, site preview, three checks services and a stale off-site dump unit
 runs `python -m support.installer apply --units` on node1; the board and report take their sibling addresses from the
 request (`ADDRESS_OWED`); node1's NFS mounts stop hanging on a dead node2; the stores on both disks (plan tranches
 4 to 9).
+
+10 December 2026 (power cut, Arthur: "this was a minor outage. we need to be able to recover without turning it into a
+major event"; "card these"). Both boxes and the voter's machine lost power at 07:58. The role agents waited for the
+voter, as designed (voter.md: no role on one vote); node1 took the role back at 08:24 once the voter answered, then
+replayed its change log until 08:49 (board 500 from 07:59 to 08:49). node2 rejoined on its own (REJOIN every 120 s).
+Two items carded here:
+1. **A battery (UPS) on both boxes and the voter's machine,** with the boxes shutting down cleanly on its signal, so a
+   power cut leaves nothing to replay. Arthur buys and places it; the shutdown hook (NUT or the vendor's agent) is ours.
+2. **The voter comes back by itself after power returns.** It is a user unit on Arthur's machine (192.168.68.57,
+   port 8741); after the cut it answered only once that machine was back and logged in. Wanted: the machine powers
+   on after a power loss (its firmware setting) and the voter runs without a login (`loginctl enable-linger`), or the
+   voter moves to a small always-on device. Measured done: a cold start of all three answers within 5 minutes with
+   nobody at a keyboard.
+Done the same day: checkpoints every 15 min, 4 GB cap, lz4 change-log compression on both boxes (workplan R5), so a
+crash replays minutes of change log, not hours; a failed rejoin's log line says it retries (df9ad3a6).

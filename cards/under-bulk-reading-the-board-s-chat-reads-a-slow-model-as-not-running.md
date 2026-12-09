@@ -1,6 +1,7 @@
 # Under bulk reading the board's chat reads a slow model as not running
 kind: finding
-state: open
+state: closed
+closed: 2026-12-10
 use-case: board
 session: integrator-9d788fb
 opened: 2026-10-31
@@ -24,3 +25,5 @@ against the queue's depth rather than fixed at 60 s. Until then the gate is
 rerun.
 
 30 November 2026: merged: busy is told from down; released. The 60 s limit against queue depth is not done, and no real reply under load has been seen (the chat is off).
+
+10 December 2026: closed, fixed: the fault (a timeout read as the model not running) was merged 30 November; busy is told from down. The limit against queue depth is a refinement for when the chat is switched back on (shelved by Arthur, 26 November). Lessons: nothing new.
