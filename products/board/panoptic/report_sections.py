@@ -122,8 +122,6 @@ def officers(items: list, party: str) -> str:
         it = office[0]
         out.append(f'<p class="rs-g">Registered office</p><p class="rs-line">{esc(it.get("title"))}'
                    f' <span class="n">{esc(_span(it))}</span></p>')
-    out.append('<p class="rs-note">A shareholder here may hold the shares for someone else, such as a nominee or a '
-               'trustee.</p>')
     return "".join(out)
 
 
