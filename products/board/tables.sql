@@ -30,3 +30,18 @@ CREATE TABLE IF NOT EXISTS {schema}.answers (
 -- ruling 119: the check boxes the path was saved under, as its address carries them (search.Boxes.params, the folds
 -- by hand among them), so a saved path reopens as it was seen; '' for a path saved before, which opens as the first view
 ALTER TABLE {schema}.paths ADD COLUMN IF NOT EXISTS boxes text NOT NULL DEFAULT '';
+-- the Deep Search plan's step 0 (docs/research/deep-search-completeness-plan-2026-12-10.md): each report built records
+-- what it could not check (a blocked check), how far it reached (walk-coverage) and its same-name holds
+-- (namesake-exposure), one row a gap, so the issues tab ranks the gaps by how many reports each met. Build output, not
+-- typed by a person: rows older than 90 days may be deleted.
+CREATE TABLE IF NOT EXISTS {schema}.report_gaps (
+    gap_id      bigserial PRIMARY KEY,
+    product     text NOT NULL,
+    subject_ref text NOT NULL,
+    rule        text NOT NULL,
+    status      text NOT NULL,            -- blocked | fired (a reach or same-name line)
+    severity    text NOT NULL DEFAULT '',
+    detail      text NOT NULL DEFAULT '',
+    made_at     timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS report_gaps_made ON {schema}.report_gaps (made_at);

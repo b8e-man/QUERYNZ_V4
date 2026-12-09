@@ -1,4 +1,4 @@
-"""Pins and saved paths: the only things the board writes, into its own
+"""Pins, saved paths, review answers and the reports' gaps: the only things the board writes, into its own
 schema, and only ever added to."""
 from __future__ import annotations
 
@@ -45,6 +45,36 @@ def save_path(name: str, query: str, path: list, boxes: str = "") -> int:
         path_id = cur.fetchone()[0]
         conn.commit()
     return path_id
+
+
+#: the report lines recorded as gaps besides every blocked check: how far it reached, and its same-name holds
+GAP_RULES = frozenset({"walk-coverage", "namesake-exposure"})
+
+
+def gaps_of(report: dict) -> list:
+    """(rule, status, severity, detail) for each gap of a built report: every check that could not run, and the reach
+    and same-name lines that fired."""
+    out = []
+    for f in report.get("flags") or ():
+        if f.get("status") == "blocked" or (f.get("status") == "fired" and f.get("rule") in GAP_RULES):
+            out.append((f["rule"], f["status"], f.get("severity") or "", (f.get("text") or "")[:1000]))
+    return out
+
+
+def record_gaps(product: str, report: dict) -> int:
+    """The report's gaps added to report_gaps (the Deep Search plan, step 0); the count written. A subject is a register
+    row's ref, never an address: the detail is the check's own text, which names records, not where anyone lives."""
+    rows = gaps_of(report)
+    ref = (report.get("subject") or {}).get("ref") or ""
+    if not rows or not ref:
+        return 0
+    _, schema = db.state_target()
+    with db.state_connect() as conn:
+        with conn.cursor() as cur:
+            cur.executemany(f"insert into {schema}.report_gaps (product, subject_ref, rule, status, severity, detail) "
+                            "values (%s, %s, %s, %s, %s, %s)", [(product, ref, *r) for r in rows])
+        conn.commit()
+    return len(rows)
 
 
 @contextlib.contextmanager

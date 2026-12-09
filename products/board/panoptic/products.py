@@ -192,6 +192,11 @@ def page(conn, key: str, qs: dict) -> str:
                                  walker=connections.walker(settings, kind, stage=t.stage))
             from products.board.panoptic import report_sections
             report_sections.bind(report)
+            try:                                # the report's gaps for the issues tab (Deep Search plan, step 0)
+                from products.board import state
+                state.record_gaps(key, report)
+            except Exception:                   # a gap not recorded never stops the report
+                pass
             body = report_sections.body(report, sr.in_tab(memo.html_body(report), tname))
             from products.board import lights
             from products.board.panoptic import summary

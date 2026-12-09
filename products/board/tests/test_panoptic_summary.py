@@ -140,3 +140,17 @@ def test_failed_companies_fold_open_to_their_directors_then_their_shareholders()
     assert '<details class="sm-co">' in h and "FAILED ONE LIMITED" in h and "In Liquidation" in h
     assert h.index("Directors") < h.index("Jane DOE</a>") < h.index("Shareholders") < h.index("HOLDCO LIMITED")
     assert "from 9 Jan 2013" in h and "Through Jane DOE" in h
+
+
+def test_a_report_s_gaps_are_its_blocked_checks_and_its_reach_and_same_name_lines():
+    # the Deep Search plan, step 0 (Arthur, 10 December 2026: "as long as the checks are being run that's fine")
+    from products.board import state
+    r = {"subject": {"ref": "companies:companies/1"}, "flags": [
+        {"rule": "repeat-insolvency", "status": "blocked", "severity": "red", "text": "past officers not held"},
+        {"rule": "walk-coverage", "status": "fired", "severity": "amber", "text": "157 past this report's limit"},
+        {"rule": "namesake-exposure", "status": "fired", "severity": "amber", "text": "3 near records"},
+        {"rule": "liquidation", "status": "fired", "severity": "red", "text": "a red flag is not a gap"},
+        {"rule": "prohibition", "status": "clear", "severity": "red", "text": "clear"}]}
+    got = state.gaps_of(r)
+    assert [g[0] for g in got] == ["repeat-insolvency", "walk-coverage", "namesake-exposure"]
+    assert got[0][1] == "blocked" and got[1][1] == "fired"
