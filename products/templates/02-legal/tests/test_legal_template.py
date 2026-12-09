@@ -427,8 +427,11 @@ def followed(*rows, omitted=0, buckets=("officers",)):
 
 def test_from_a_company_the_checks_read_the_officers_the_walk_followed(held):
     r = followed(through(ON_GAMMA), through(GAMMA, via=ON_GAMMA["ref"]), through(RECEIVER), through(PROHIB), through(LIQUIDATOR))
-    web = rule("conflict_web")(r)
-    assert web["status"] == "fired" and web["severity"] == "info" and "GAMMA BUILD LIMITED" in web["text"] and GAMMA["ref"] in web["citations"]
+    web = rule("conflict_web")(r)       # GAMMA is in receivership: not an active company, so not listed (9 December 2026)
+    assert web["status"] != "fired" and GAMMA["ref"] not in (web.get("citations") or ())
+    live = followed(through(ON_GAMMA), through(GOING, via=ON_GAMMA["ref"]))
+    web = rule("conflict_web")(live)
+    assert web["status"] == "fired" and web["severity"] == "info" and "DELTA LIMITED" in web["text"] and GOING["ref"] in web["citations"]
     assert "Jane Mary DOE (DIRECTOR of the company" in web["text"] and "the officer's, not the company's" in web["text"]
     rep = rule("repeat_insolvency")(r)
     assert rep["status"] == "fired" and rep["severity"] == "amber" and RECEIVER["ref"] in rep["citations"], rep
@@ -465,9 +468,10 @@ def test_from_a_company_a_clear_needs_every_officer_followed_and_a_namesake_is_s
 def test_the_conflict_web_dates_each_company_and_counts_the_undated(held):
     f = rule("conflict_web")(person())
     assert f["status"] == "fired" and f["severity"] == "info" and f["scope"] == "officer-group"
-    assert "3 company(ies) (3 confirmed, 0 through a near link)" in f["text"] and "3 other director(s) and holder(s)" in f["text"]
-    assert "1 undated, marked so" in f["text"] and "from 3 March 2011" in f["text"]
-    assert set(f["citations"]) == {ACME["ref"], GAMMA["ref"], GOING["ref"], CO_A["ref"], CO_G["ref"], CO_HOLDER["ref"]}
+    # registered companies only (Arthur, 9 December 2026): ACME in liquidation and GAMMA in receivership are not listed
+    assert "1 company(ies) (1 confirmed, 0 through a near link)" in f["text"] and "3 other director(s) and holder(s)" in f["text"]
+    assert "1 undated, marked so" in f["text"] and "DELTA LIMITED (Registered" in f["text"] and "from 3 March 2011" not in f["text"]
+    assert set(f["citations"]) == {GOING["ref"], CO_A["ref"], CO_G["ref"], CO_HOLDER["ref"]}
     # a company whose officers the walk did not follow (the fake carries no officers reach) is blocked and says why (2 November 2026)
     assert rule("conflict_web")(company())["status"] == "blocked" and "no clear is given" in rule("conflict_web")(company())["text"]
     assert rule("conflict_web")(report())["status"] == "clear"
@@ -555,7 +559,7 @@ def test_company_status_reads_the_companys_own_status():
 
 def test_a_filed_row_that_takes_a_persons_group_is_read_as_that_person():
     don = it("party_returns:x/A/1", "party_return_donors", title="Jane DOE · $5,000")
-    adopted = report(subject=don, web=[ACME, CO_A], gazette=[LIQ])
+    adopted = report(subject=don, web=[GOING, CO_A], gazette=[LIQ])
     adopted["group"] = {"built": True, "size": 3, "contested": False, "omitted": 0, "via": PERSON["ref"]}
     assert rule("insolvency_notices")(adopted)["status"] == "fired" and rule("conflict_web")(adopted)["status"] == "fired"
     assert "compare the 3 name(s)" in rule("client_overlap")(adopted)["text"]

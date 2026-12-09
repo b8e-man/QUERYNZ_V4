@@ -347,14 +347,14 @@ def conflict_web(report):
     """MC-L1. The companies the person sits on and the other people on them,
     each dated or marked undated. From a company the people are not followed."""
     if _company_start(report):   # the officers the walk followed (2 November 2026)
-        return _of_companies(report, "conflict-web", "red", fire="info")
+        return _of_companies(report, "conflict-web", "red", fire="info", keep=_live)
     if _other_start(report):
         return flag("conflict-web", V, "blocked", "red", _other_start(report), scope="officer-group")
     web = section(report, "web")["items"]
-    cos = [it for it in web if it["view"] == "companies"]
+    cos = [it for it in web if it["view"] == "companies" and _live(it)]
     people = [it for it in web if it["view"] != "companies" and not it.get("suppressed")]
-    undated = [it for it in web if (it.get("dates") or {}).get("undated")]
-    if cos or people:
+    undated = [it for it in cos + people if (it.get("dates") or {}).get("undated")]
+    if cos:
         conf = sum(1 for it in cos if it["grade"] == "confirmed")
         bits = "; ".join(f"{it['title']} ({_status(it) or 'status not filed'}; {it['dates']['text']})" for it in cos[:EXAMPLES])
         return flag("conflict-web", V, "fired", "info",
@@ -364,6 +364,9 @@ def conflict_web(report):
     if _walk_short(report):
         return flag("conflict-web", V, "blocked", "red", "the walk stopped before reading every company the person has a row on",
                     scope="officer-group")
+    if any(it["view"] == "companies" for it in web):
+        return flag("conflict-web", V, "clear", "red", "none of the companies the person has a row on is still registered with "
+                    "the person on it", sources_held=(COMPANIES_HELD,), scope="officer-group")
     return _clear_or_past("conflict-web", "red", "the person has no company row in the registers held, so there is no company web",
                           sources_held=(COMPANIES_HELD,), scope="officer-group")
 
@@ -483,6 +486,16 @@ def shared_office(report):
     for h in hubs:
         by_company.setdefault(COMPANY_REF.match(h["ref"]).group(0) if COMPANY_REF.match(h["ref"]) else h["ref"], h)
     if hubs:
+        # said by the address (Arthur, 9 December 2026: "the examples are bad. we should just put the address")
+        at = {}
+        for h in hubs:
+            if "/registered-office/" in h["ref"]:
+                at.setdefault(h["title"], h)
+        if at:
+            return flag("shared-office", V, "fired", "info",
+                        "; ".join(f"{a} ({_at_office(h)})" for a, h in list(at.items())[:EXAMPLES])
+                        + "; a shared office here is no connection between the companies",
+                        citations=tuple(h["ref"] for h in at.values()))
         return flag("shared-office", V, "fired", "info",
                     f"{len(by_company)} company(ies) met on the walk have a registered office shared by fifty or more companies: "
                     + "; ".join(f"{h['title']} ({_at_office(h)})" for h in list(by_company.values())[:EXAMPLES])
@@ -1638,9 +1651,15 @@ def _of_marks(report, rule, severity):
                     report, apart, "marked charity officer row(s)")
 
 
-def _of_companies(report, rule, severity="info", fire=None):
+def _live(it) -> bool:
+    """A company still registered, on which the seat has no end filed (Arthur, 9 December 2026: "Other companies its people sit
+    on - this should only include active companies"). A company in liquidation or receivership is not active; its own check says so."""
+    return _status(it).lower() == "registered" and not (it.get("dates") or {}).get("end")
+
+
+def _of_companies(report, rule, severity="info", fire=None, keep=None):
     """The other companies the company's officers sit on, each beside the officer; the people on those companies are not read."""
-    cos = [it for it in _of_through(report, ("companies",)) if it["ref"] != report["subject"]["ref"]]
+    cos = [it for it in _of_through(report, ("companies",)) if it["ref"] != report["subject"]["ref"] and (keep is None or keep(it))]
     apart = [it for it in _of_apart(report, ("companies",)) if it["ref"] != report["subject"]["ref"]]
     if cos:
         return flag(rule, V, "fired", fire or severity, f"{len(cos)} other company(ies) the company's officers sit on: "

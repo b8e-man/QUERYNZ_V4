@@ -341,8 +341,14 @@ def html(report: dict, product: str, template=None, lights_now: dict = None, wor
                 if it is not None and not it.get("suppressed"):
                     cited.append(it)
             why = WHY.get(f["rule"])
-            body = ((f'<p class="sm-full">{esc(why)}</p>' if why else "")
-                    + (rs.records(cited) if cited else f'<p class="sm-full">{esc(first(f["text"], True))}</p>'))
+            if f["rule"] == "shared-office":     # the address is the finding, not its rows (Arthur, 9 December 2026)
+                cited = [it for it in cited if it.get("view") == "company_addresses"]
+                addrs = [p.strip() for p in plain(f["text"]).split(";")[:-1]]
+                body = ((f'<p class="sm-full">{esc(why)}</p>' if why else "")
+                        + '<ul class="sm-addr">' + "".join(f"<li>{esc(a)}</li>" for a in addrs) + "</ul>")
+            else:
+                body = ((f'<p class="sm-full">{esc(why)}</p>' if why else "")
+                        + (rs.records(cited) if cited else f'<p class="sm-full">{esc(first(f["text"], True))}</p>'))
             out_.append(f'<li class="sev-{f["severity"]}"><details class="sm-x"><summary><span class="sm-t">{esc(label(f))}'
                         f' <span class="n">{len(cited)}</span></span><span class="sm-n">{esc(first(f["text"], True))}</span>'
                         f"</summary>{body}</details></li>")
@@ -359,10 +365,10 @@ def html(report: dict, product: str, template=None, lights_now: dict = None, wor
         out.append(f'<details class="sm-fold"><summary>{head}</summary>{sub}<p class="sm-none">None found in the '
                    'registers we hold. That is not a clear: read what could not be checked and the blind spots '
                    'below.</p></details>')
-    if amber:
-        out.append(f'<h3 class="sm-amber">Worth a look <span class="n">{len(amber)}</span></h3>' + opened(amber))
-    if noted:
-        out.append(f'<h3>For context <span class="n">{len(noted)}</span></h3>' + opened(noted))
+    # "for context" folded into "worth a look", after its own (Arthur, 9 December 2026)
+    if amber or noted:
+        out.append(f'<h3 class="sm-amber">Worth a look <span class="n">{len(amber) + len(noted)}</span></h3>'
+                   + opened(amber + noted))
     # 2. could not be checked
     if blocked:
         # folded by default (Arthur, 9 December 2026: ""Could not be checked" - collapse these by default")

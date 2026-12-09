@@ -82,3 +82,12 @@ def test_unanswered_checks_are_grouped_by_a_plain_reason_and_context_folds():
     h = S.html(report(), "legal")
     assert "Grouped by the reason" not in h and '<details class="sm-fold"><summary><h3 class="sm-amber">Could not be checked' in h
     assert '<details class="sm-fold" open' not in h
+
+
+def test_context_sits_in_worth_a_look_and_a_shared_office_is_its_address():
+    r = report()
+    r["flags"] = [flag("shared-office", "fired", "info", "Level 4, 4 Graham Street · Auckland (429 companies at it); a shared "
+                       "office here is no connection between the companies"), flag("court-judgments", "fired", "amber")]
+    h = S.html(r, "legal")
+    assert "For context" not in h and 'Worth a look <span class="n">2</span>' in h
+    assert "<li>Level 4, 4 Graham Street · Auckland (429 companies at it)</li>" in h
