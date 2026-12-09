@@ -100,10 +100,6 @@ WHY = {
 #: measured ones say their measure (9 December 2026)
 NOT_HELD = {
     "legal": (
-        ("The Companies Office's register of banned and disqualified directors",
-         "used instead: the Gazette's director prohibition notices (545 since 2001, the newest 25 November 2026); a "
-         "ban is found only where the Gazette printed a notice of it, so a court-ordered disqualification it did not "
-         "carry is missed and the check still reads clear"),
         ("Past directors and shareholders",
          "held for about 33,500 of 756,000 companies; for the rest a person who left a company, or a company that was "
          "removed, is not seen, so the conflict web is today's only"),
@@ -229,9 +225,39 @@ def names_to_compare(report: dict, most: int = 40) -> list:
     return [(g, rows[:most], max(0, len(rows) - most)) for g, rows in groups if rows]
 
 
-def stale_registers(template, lights_now: dict, words: dict) -> list:
-    """[(register label, light, reason)] for the registers this report reads whose copy is not green today."""
+#: a register behind by less than this is not listed (Arthur, 9 December 2026: "if they are less than 3 days stale they
+#: dont need a flag")
+STALE_DAYS = 3
+_WHEN = re.compile(r"(?:newest|since|at) (\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b")
+_MON = {m: i + 1 for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split())}
+
+
+def behind_since(why: str, today):
+    """The earliest date the light's reason names as when its copy went quiet or its trouble began; None when it names
+    none (an incomplete copy, which no date makes fresh)."""
+    import datetime as dt
+    got = []
+    for d, m in _WHEN.findall(why or ""):
+        try:
+            x = dt.date(today.year, _MON[m], int(d))
+        except ValueError:
+            continue
+        got.append(x if x <= today else x.replace(year=today.year - 1))
+    return min(got) if got else None
+
+
+#: a register listed only when the report met one of its rows (Arthur, 9 December 2026: councillors' interests are not
+#: relevant "if none of the directors or shareholders is a past or present councillor")
+ONLY_IF_MET = {"councillor_interests": "councillor"}
+
+
+def stale_registers(template, lights_now: dict, words: dict, report: dict = None, today=None) -> list:
+    """[(register label, light, reason)] for the registers this report reads whose copy is not green today, less those
+    behind by under STALE_DAYS and those whose rows the report never met."""
+    import datetime as dt
     from products.board import catalogue as cat
+    today = today or dt.date.today()
+    views = {it.get("view") or "" for sec in (report or {}).get("sections") or () for it in sec.get("items") or ()}
     out, seen = [], set()
     for r in template.reads:
         v = cat.BY_NAME.get(r.view)
@@ -240,8 +266,14 @@ def stale_registers(template, lights_now: dict, words: dict) -> list:
             continue
         seen.add(reg)
         light, why = (lights_now.get(reg) or ("grey", "no light computed"))[:2]
-        if light in ("red", "orange"):
-            out.append((words.get(reg, reg), light, why))
+        if light not in ("red", "orange"):
+            continue
+        if reg in ONLY_IF_MET and not any(ONLY_IF_MET[reg] in v for v in views):
+            continue
+        since = behind_since(why, today)
+        if since is not None and (today - since).days < STALE_DAYS:
+            continue
+        out.append((words.get(reg, reg), light, why))
     return out
 
 
@@ -381,7 +413,7 @@ def html(report: dict, product: str, template=None, lights_now: dict = None, wor
             f'<li class="sev-amber"><span class="sm-t">{esc(why)}</span><span class="sm-n">'
             + esc(", ".join(label(f) for f in fs)) + "</span></li>" for why, fs in groups_.items()) + "</ul></details>")
     # 4. blind spots
-    stale = stale_registers(template, lights_now or {}, words or {}) if template is not None else []
+    stale = stale_registers(template, lights_now or {}, words or {}, report) if template is not None else []
     gaps = NOT_HELD.get(product, ())
     out.append('<h3>Blind spots: what our registers miss</h3><p class="sm-sub">Where the answer above may be incomplete.</p>')
     if about:

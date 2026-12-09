@@ -91,3 +91,27 @@ def test_context_sits_in_worth_a_look_and_a_shared_office_is_its_address():
     h = S.html(r, "legal")
     assert "For context" not in h and 'Worth a look <span class="n">2</span>' in h
     assert "<li>Level 4, 4 Graham Street · Auckland (429 companies at it)</li>" in h
+
+
+def test_a_register_behind_under_three_days_or_never_met_is_not_listed():
+    import datetime as dt
+    today = dt.date(2026, 12, 9)
+    assert S.behind_since("nothing new since 1 Dec 23:13; provider's copy: newest 1 Dec 23:13", today) == dt.date(2026, 12, 1)
+    assert S.behind_since("208,535 of 212,464 notices", today) is None
+    assert S.behind_since("held since 28 Dec 10:00", today) == dt.date(2025, 12, 28)
+
+    class R:
+        def __init__(self, view): self.view = view
+
+    class T:
+        reads = (R("companies"), R("councillor_interests"), R("gazette_notices"))
+    from products.board import catalogue as cat
+    regs = {v: getattr(cat.BY_NAME.get(v), "register", None) for v in ("companies", "councillor_interests", "gazette_notices")}
+    lights = {regs["companies"]: ("red", "the fetch gate holds a host since 9 Dec 10:06"),
+              regs["councillor_interests"]: ("red", "has not run since 1 Dec 13:04"),
+              regs["gazette_notices"]: ("orange", "208,535 of 212,464 notices")}
+    got = [r for r, _, _ in S.stale_registers(T(), lights, {}, {"sections": []}, today)]
+    assert got == [regs["gazette_notices"]], got           # a day behind: no flag; councillors: none met
+    met = {"sections": [{"items": [{"view": "councillor_interests"}]}]}
+    assert regs["councillor_interests"] in [r for r, _, _ in S.stale_registers(T(), lights, {}, met, today)]
+    assert "banned and disqualified" not in S.html(report(), "legal")
