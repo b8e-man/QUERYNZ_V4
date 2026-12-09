@@ -4,7 +4,7 @@ our estate that undermine the value of the report to the customer").
 
 Read top down, it answers in the order a reader needs:
   1. Red flags: the checks that found something, the most serious first.
-  2. What could not be checked: a check that could not run on what we hold is never a clear.
+  2. (What could not be checked: removed, 9 December 2026; the full report below keeps every check.)
   4. Blind spots: where our copy of a register is stale or incomplete today (the source lights), and the records a
      reader would expect that we do not hold, each said with what it means for this report.
   5. Checked and clear: what was looked at and found nothing, folded.
@@ -391,23 +391,13 @@ def html(report: dict, product: str, template=None, lights_now: dict = None, wor
         out.append(head + sub + opened(red))
     else:   # none: folded (Arthur, 9 December 2026: "where there are no red flags, collapse it")
         out.append(f'<details class="sm-fold"><summary>{head}</summary>{sub}<p class="sm-none">None found in the '
-                   'registers we hold. That is not a clear: read what could not be checked and the blind spots '
+                   'registers we hold. That is not a clear: read the blind spots '
                    'below.</p></details>')
     # "for context" folded into "worth a look", after its own (Arthur, 9 December 2026)
     if amber or noted:
         out.append(f'<h3 class="sm-amber">Worth a look <span class="n">{len(amber) + len(noted)}</span></h3>'
                    + opened(amber + noted))
-    # 2. could not be checked
-    if blocked:
-        # folded by default (Arthur, 9 December 2026: ""Could not be checked" - collapse these by default")
-        out.append(f'<details class="sm-fold"><summary><h3 class="sm-amber">Could not be checked <span class="n">'
-                   f'{len(blocked)}</span></h3></summary>')
-        groups_ = {}
-        for f in blocked:
-            groups_.setdefault(unknown_why(f["text"]), []).append(f)
-        out.append('<ul class="sm-list">' + "".join(
-            f'<li class="sev-amber"><span class="sm-t">{esc(why)}</span><span class="sm-n">'
-            + esc(", ".join(label(f) for f in fs)) + "</span></li>" for why, fs in groups_.items()) + "</ul></details>")
+    # 2. what could not be checked: removed from the summary (Arthur, 9 December 2026); the full report keeps each check
     # 4. blind spots
     stale = []   # the registers behind today moved to the issues tab (Arthur, 9 December 2026)
     gaps = NOT_HELD.get(product, ())

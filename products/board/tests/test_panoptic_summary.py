@@ -24,7 +24,8 @@ def test_red_flags_come_first_then_the_unchecked_and_the_blind_spots_and_the_cle
     h = S.html(report(), "legal")
     assert "Compare these names" not in h and "Conflict with your own clients" not in h   # removed, 9 December 2026
     order = [h.index(x) for x in ("Red flags", "Liquidation, receivership or administration notices", "Worth a look",
-                                  "Could not be checked", "Blind spots", "Checked and nothing found")]
+                                  "Blind spots", "Checked and nothing found")]
+    assert "Could not be checked" not in h                       # removed from the summary, 9 December 2026
     assert order == sorted(order)
     assert h.index("How much of its network was read") > h.index("Blind spots")   # the report's reach is no red flag
 
@@ -80,7 +81,7 @@ def test_unanswered_checks_are_grouped_by_a_plain_reason_and_context_folds():
     assert S.unknown_why("the corpus holds a part of the courts' judgments").startswith("We hold only some court")
     assert S.reach({"rule": "walk-coverage", "text": "x; 157 past the walk's limit, not listed"}).startswith("The report reached more companies than it reads; 157")
     h = S.html(report(), "legal")
-    assert "Grouped by the reason" not in h and '<details class="sm-fold"><summary><h3 class="sm-amber">Could not be checked' in h
+    assert "Grouped by the reason" not in h and "Could not be checked" not in h
     assert '<details class="sm-fold" open' not in h
 
 
