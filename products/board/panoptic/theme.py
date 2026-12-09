@@ -286,6 +286,21 @@ body.ask-open .paper.civic .pp-ask{right:27.2rem}
 .paper.civic .dg-l4{background:var(--dom);color:#fff}
 .paper.civic .dg td a{color:var(--ink)}
 .paper.civic .dg-l3 a,.paper.civic .dg-l4 a{color:#fff}
+/* the full dossier page: the dossier in a card, as the report's (Arthur, 9 December 2026: "give it the same padding as
+   the report") */
+.paper.civic .pp-dossier{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:1rem 1.2rem;
+  box-sizing:border-box;width:100%}
+/* a dossier in a layered side pane over the page (panoptic.js) */
+.paper.civic .po-layer{position:fixed;top:0;bottom:0;right:0;width:min(46rem,94vw);overflow:auto;box-sizing:border-box;
+  background:var(--paper);color:var(--ink);border-left:1px solid var(--line);box-shadow:-8px 0 22px rgba(21,32,43,.2);
+  padding:.6rem 1.3rem 2rem;transition:right .15s ease}
+.paper.civic .po-layer-under{filter:brightness(.97)}
+.paper.civic .po-layer-bar{display:flex;align-items:center;justify-content:space-between;position:sticky;top:-.6rem;
+  background:var(--paper);padding:.5rem 0;margin:-.6rem 0 .4rem;border-bottom:1px solid var(--line);z-index:1}
+.paper.civic .po-layer-full{font-size:12.5px;color:var(--accent,#0f6e6e)}
+.paper.civic .po-layer-close{font-size:24px;line-height:1;background:none;border:0;cursor:pointer;color:var(--ink);padding:0 .3rem}
+.paper.civic .po-layer .pp-dossier{border:0;border-radius:0;padding:0;min-width:0;background:none}
+.paper.civic .po-layer .pp-dossier .pane.dossier{max-width:none}
 /* the dossier inside Panoptic: the board's pane, flowed as a page in the paper's colours */
 .paper.civic .pp-dossier .pane.dossier{flex:none;width:auto;max-width:60rem;max-height:none;overflow:visible;
   background:var(--paper);color:var(--ink);border:0;padding:.4rem 0 2rem;font:14px/1.5 var(--body)}

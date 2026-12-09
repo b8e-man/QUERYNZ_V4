@@ -282,7 +282,11 @@ def html(report: dict, product: str, template=None, lights_now: dict = None, wor
         return '<ul class="sm-list">' + "".join(out_) + "</ul>"
     out = ['<section class="sm"><h2>Summary</h2>']
     # 1. red flags, then what deserves a look
-    out.append(f'<h3 class="sm-red">Red flags <span class="n">{len(red)}</span></h3>')
+    out.append(f'<h3 class="sm-red">Red flags <span class="n">{len(red)}</span></h3>'
+               '<p class="sm-sub">A red flag is a serious finding on the party itself or on someone confirmed as one of '
+               'its people: a company in liquidation, receivership or administration, a banned director, a bankruptcy, '
+               'a sanctions listing, a prosecution. It is what the records say, not a judgment: open it to see the '
+               'records.</p>')
     out.append(opened(red) if red else '<p class="sm-none">None found in the registers we hold. That is not a clear: '
                                       'read what could not be checked and the blind spots below.</p>')
     if amber:

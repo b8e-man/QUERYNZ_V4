@@ -157,3 +157,81 @@
     done(ok);
   });
 })();
+(function () {
+  // Layered side panes (Arthur, 9 December 2026: "Make the inspector open in a side pane on top of the report. Not in a
+  // new pane. same for any dossier. Make the names of the directors and the other companies clickable and open their
+  // dossiers in a layered side pane when clicked"). A click on a dossier link (/panoptic/dossier?d=…) anywhere in
+  // Panoptic opens that dossier in a pane over the page; a dossier link inside a pane opens another pane on top, the
+  // ones beneath peeking out to the left. Esc or × closes the top pane; a click on the page outside the panes closes
+  // them all. A modified click (new tab, new window) is left to the browser. The full page stays one link away.
+  var paper = document.querySelector(".paper.civic");
+  if (!paper) { return; }
+  var stack = [];
+  var STEP = 28;                                        // how far each pane beneath peeks out, in pixels
+
+  function isDossier(a) {
+    if (!a || !a.getAttribute) { return false; }
+    var h = a.getAttribute("href") || "";
+    return h.indexOf("/panoptic/dossier?") === 0 && /[?&]d=/.test(h);
+  }
+  function place() {
+    stack.forEach(function (p, i) {
+      p.style.right = ((stack.length - 1 - i) * STEP) + "px";
+      p.style.zIndex = String(70 + i);
+      p.classList.toggle("po-layer-under", i < stack.length - 1);
+    });
+  }
+  function closeTop() {
+    var p = stack.pop();
+    if (p) { p.remove(); place(); }
+  }
+  function closeAll() { while (stack.length) { closeTop(); } }
+
+  function open(href) {
+    var pane = document.createElement("aside");
+    pane.className = "po-layer";
+    pane.setAttribute("role", "dialog");
+    pane.setAttribute("aria-label", "dossier");
+    var bar = document.createElement("div"); bar.className = "po-layer-bar";
+    var close = document.createElement("button"); close.type = "button"; close.className = "po-layer-close";
+    close.setAttribute("aria-label", "close"); close.textContent = "×";
+    close.addEventListener("click", function () { var i = stack.indexOf(pane); while (stack.length > i) { closeTop(); } });
+    var full = document.createElement("a"); full.href = href; full.className = "po-layer-full"; full.textContent = "open the full dossier page";
+    full.setAttribute("data-full", "1");
+    bar.appendChild(full); bar.appendChild(close);
+    var body = document.createElement("div"); body.className = "po-layer-body"; body.textContent = "reading the dossier…";
+    pane.appendChild(bar); pane.appendChild(body);
+    paper.appendChild(pane);                            // inside the page, so its colours and type hold
+    stack.push(pane); place();
+    fetch(href, { credentials: "same-origin" }).then(function (r) { return r.text(); }).then(function (html) {
+      var doc = new DOMParser().parseFromString(html, "text/html");
+      var d = doc.querySelector(".pp-dossier") || doc.querySelector(".po-why");
+      body.innerHTML = "";
+      if (d) { body.appendChild(document.importNode(d, true)); } else { body.textContent = "the dossier could not be read"; }
+    }).catch(function () { body.textContent = "the dossier could not be read"; });
+  }
+
+  document.addEventListener("click", function (ev) {
+    if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) { return; }
+    var a = ev.target.closest ? ev.target.closest("a") : null;
+    var inPane = ev.target.closest ? ev.target.closest(".po-layer") : null;
+    if (a && a.getAttribute("data-full")) { return; }    // the full page, as a page
+    if (a && isDossier(a) && !(ev.target.closest && ev.target.closest(".pg-canvas, .pg-side"))) {
+      ev.preventDefault();
+      if (inPane) {                                     // from a pane: on top of it, the ones above it closed
+        var i = stack.indexOf(inPane);
+        while (stack.length > i + 1) { closeTop(); }
+      } else {
+        closeAll();
+      }
+      open(a.getAttribute("href"));
+      return;
+    }
+    if (!inPane && stack.length && !(ev.target.closest && ev.target.closest("details, summary, button, input, select"))) {
+      closeAll();
+    }
+  });
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape" && stack.length) { closeTop(); ev.stopPropagation(); }
+  }, true);
+})();

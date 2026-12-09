@@ -58,3 +58,15 @@ def test_a_flag_folds_open_to_its_records_each_opening_its_dossier():
     assert '<details class="sm-x">' in h and "/panoptic/dossier?d=gazette%3Agazette%2F2020-al1%2Fcompany%2F1" in h
     assert "2020-al2" not in h and "ACME LIMITED: liquidation</a>" in h and "<th>Tied to the party</th>" in h
     assert "A company here has been put into liquidation" in h        # why it matters, in plain words
+
+
+def test_red_flags_are_defined_under_their_heading():
+    h = S.html(report(), "legal")
+    assert h.index("A red flag is a serious finding") > h.index("Red flags") and h.index("A red flag is") < h.index("Worth a look")
+
+
+def test_dossier_links_open_in_layered_panes():
+    """panoptic.js opens /panoptic/dossier?d=… in a side pane over the page, one on top of another (9 December 2026)."""
+    import os
+    js = open(os.path.join(os.path.dirname(os.path.dirname(__file__)), "static", "panoptic.js"), encoding="utf-8").read()
+    assert 'className = "po-layer"' in js and '"/panoptic/dossier?"' in js and "closeTop" in js
