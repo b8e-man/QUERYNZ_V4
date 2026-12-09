@@ -66,7 +66,8 @@ CSS = """
 .paper.civic .pr-subj .pr-k{font:600 11.5px var(--body);text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:0}
 .paper.civic .pr-subj h2{font:700 28px var(--head,Georgia,serif);margin:.2rem 0 .3rem}
 .paper.civic .pr-subj .pr-meta{font-size:14px;color:var(--mute);margin:0}
-.paper.civic .pr-ppsr{margin:.7rem 0 0}
+.paper.civic .pr-pending{display:flex;flex-wrap:wrap;gap:.5rem;align-items:flex-start;margin:.7rem 0 0}
+.paper.civic .pr-ppsr{margin:0}
 .paper.civic .pr-ppsr summary{display:inline-block;cursor:pointer;list-style:none;font:600 13px var(--body);
   padding:.4rem .8rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
 .paper.civic .pr-ppsr summary::-webkit-details-marker{display:none}
@@ -143,10 +144,13 @@ def subject_head(report: dict) -> str:
             + (f' · <a href="{esc(dossier)}">its dossier</a>' if dossier else "") + "</p>" + PPSR + "</div>")
 
 
-#: the PPSR search, retired as a feature and kept as a mock-up (Arthur, 9 December 2026: "ppsr is retired as a feature
-#: but has a mock up button on the report that can be clicked and says "feature pending."")
-PPSR = ('<details class="pr-ppsr"><summary>Search the Personal Property Securities Register</summary>'
-        '<p>Feature pending.</p></details>')
+#: per-subject searches we will never hold whole, kept as mock-ups that say "Feature pending." (Arthur, 9 December 2026:
+#: "ppsr is retired as a feature but has a mock up button on the report that can be clicked and says "feature pending."";
+#: then the credit report, the criminal record check and watch-list screening beside it, the motor vehicle check left off)
+PENDING = ("Search the Personal Property Securities Register", "Credit report", "Criminal record check",
+           "Politically exposed person and watch-list screening")
+PPSR = ('<div class="pr-pending">' + "".join(
+    f'<details class="pr-ppsr"><summary>{esc(x)}</summary><p>Feature pending.</p></details>' for x in PENDING) + "</div>")
 
 
 def page(conn, key: str, qs: dict) -> str:

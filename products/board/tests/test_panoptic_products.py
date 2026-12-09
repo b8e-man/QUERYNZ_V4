@@ -42,4 +42,5 @@ def test_the_report_names_its_party_first():
 def test_the_ppsr_is_a_mock_up_that_says_pending():
     h = PR.subject_head({"subject": {"title": "X LIMITED", "kind": "organisation", "ref": "companies:companies/1"}})
     assert '<details class="pr-ppsr"><summary>Search the Personal Property Securities Register</summary>' in h
-    assert "<p>Feature pending.</p>" in h
+    assert h.count("<p>Feature pending.</p>") == 4 and "Credit report" in h and "Criminal record check" in h
+    assert "watch-list screening" in h and "vehicle" not in h
