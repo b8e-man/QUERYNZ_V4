@@ -859,8 +859,15 @@ def merge_rows(conn, schema: str, refilled, stale_beyond=None) -> dict:
                            (sorted(refilled),)).rowcount
     if stale_beyond is not None:
         deleted += conn.execute(f"DELETE FROM {schema}.rows WHERE register <> ALL(%s)", (sorted(stale_beyond),)).rowcount
-    inserted = conn.execute(f"""INSERT INTO {schema}.rows ({cols}) SELECT {cols} FROM rows_new n
-                                WHERE NOT EXISTS (SELECT 1 FROM {schema}.rows r WHERE r.ref = n.ref)""").rowcount
+    # An empty rows (a crash empties this UNLOGGED table, its statistics still saying millions) is filled straight:
+    # planned against a table of no pages, the anti-join re-read the table the same statement was filling, once per
+    # new row, and the build of 10 December 2026 ran 3 hours to its deadline on a step that takes 5 minutes
+    if conn.execute(f"SELECT NOT EXISTS (SELECT 1 FROM {schema}.rows)").fetchone()[0]:
+        inserted = conn.execute(f"INSERT INTO {schema}.rows ({cols}) SELECT {cols} FROM rows_new").rowcount
+    else:
+        inserted = conn.execute(f"""INSERT INTO {schema}.rows ({cols}) SELECT {cols} FROM rows_new n
+                                    WHERE NOT EXISTS (SELECT 1 FROM {schema}.rows r WHERE r.ref = n.ref)""").rowcount
+    conn.execute(f"ANALYZE {schema}.rows")
     total = conn.execute("SELECT count(*) FROM rows_new").fetchone()[0]
     return {"kept": total - inserted, "deleted": deleted, "inserted": inserted}
 
