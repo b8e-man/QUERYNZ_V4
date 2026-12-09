@@ -62,7 +62,7 @@ def test_a_flag_folds_open_to_its_records_each_opening_its_dossier():
 
 def test_red_flags_are_defined_under_their_heading():
     h = S.html(report(), "legal")
-    assert h.index("A red flag is a serious finding") > h.index("Red flags") and h.index("A red flag is") < h.index("Worth a look")
+    assert h.index("A company in liquidation") > h.index("Red flags") and h.index("A company in liquidation") < h.index("Worth a look")
 
 
 def test_dossier_links_open_in_layered_panes():

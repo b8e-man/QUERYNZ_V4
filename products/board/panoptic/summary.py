@@ -350,8 +350,7 @@ def html(report: dict, product: str, template=None, lights_now: dict = None, wor
     out = ['<section class="sm"><h2>Summary</h2>']
     # 1. red flags, then what deserves a look
     out.append(f'<h3 class="sm-red">Red flags <span class="n">{len(red)}</span></h3>'
-               '<p class="sm-sub">A red flag is a serious finding on the party itself or on someone confirmed as one of '
-               'its people: a company in liquidation, receivership or administration, a banned director, a bankruptcy, '
+               '<p class="sm-sub">A company in liquidation, receivership or administration, a banned director, a bankruptcy, '
                'a sanctions listing, a prosecution. It is what the records say, not a judgment: open it to see the '
                'records.</p>')
     out.append(opened(red) if red else '<p class="sm-none">None found in the registers we hold. That is not a clear: '
@@ -376,8 +375,7 @@ def html(report: dict, product: str, template=None, lights_now: dict = None, wor
     # 4. blind spots
     stale = stale_registers(template, lights_now or {}, words or {}) if template is not None else []
     gaps = NOT_HELD.get(product, ())
-    out.append('<h3>Blind spots: what our registers miss</h3><p class="sm-sub">Where the answer above may be incomplete, '
-               'whatever it says.</p>')
+    out.append('<h3>Blind spots: what our registers miss</h3><p class="sm-sub">Where the answer above may be incomplete.</p>')
     if about:
         out.append('<p class="sm-g">How far this report reached</p><ul class="sm-list">' + "".join(
             f'<li class="gap"><span class="sm-t">{esc(label(f))}</span><span class="sm-n">{esc(reach(f))}</span></li>'
@@ -394,7 +392,7 @@ def html(report: dict, product: str, template=None, lights_now: dict = None, wor
     if clear:
         out.append(f'<details class="sm-clear"><summary>Checked and nothing found ({len(clear)})</summary>'
                    + lines(clear, "clear") + "</details>")
-    out.append('<p class="sm-sub sm-foot">The full report, with every record and its source, follows.</p></section>')
+    out.append('<p class="sm-sub sm-foot">The full report, with every record and its source</p></section>')
     return "".join(out)
 
 
