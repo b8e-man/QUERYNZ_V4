@@ -265,7 +265,7 @@ class Agent:
                 self._say(now, "standby again")
             else:
                 self.role = "down"
-                self._say(now, "rejoin failed: stays down (a full copy is a person's call)")
+                self._say(now, f"rejoin failed: down, tries again in {REJOIN_EVERY:.0f} s (only a refused rewind needs a full copy)")
         return out, acts
 
     def writable(self) -> bool:
