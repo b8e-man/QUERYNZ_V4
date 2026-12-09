@@ -389,7 +389,7 @@ priority = 36
 command = ["python", "-m", "links.build_all"]
 at_local = "07:45"   # 07:45 NZDT, after the night's loads (courts 04:40, sanctions 06:35); it had no trigger and last ran 1 November (3 November 2026)
 nice = 10
-then = ["qv4-sightings-forms", "qv4-scan-rerun"]   # the forms follow pub.names (31 October 23:55); the stale scans re-run on the new links (2 November 2026: the procurement read-back red)
+then = ["qv4-sightings-forms", "qv4-scan-rerun", "qv4-links-news"]   # the forms follow pub.names (31 October 23:55); the stale scans re-run on the new links (2 November 2026: the procurement read-back red); the news ties follow the groups, and after a crash empties the unlogged news tables the dossier's tones come back with the links (10 December 2026)
 
 [jobs.qv4-site-build]
 description = "Step 4.4: build the Follow the Money version folder from the pub views and the template, pinned to the newest frozen release listing; the gates run; nothing is deployed and nothing flipped. Daily after the frozen release's listing is written (the watcher lists it at the board's run), so the comparison in checks/ reads the two sides from the same inputs."
