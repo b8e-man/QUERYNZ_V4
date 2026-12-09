@@ -148,8 +148,7 @@ def web(items: list) -> str:
             co = (_OF.search(it.get("statement") or "") or [None, ""])[1]
             if co and co not in b["companies"]:
                 b["companies"].append(co)
-    out = ['<p class="rs-note">These are the directors\' other companies, not this company\'s. A matching name may '
-           'be a different person.</p>']
+    out = ['<p class="rs-note">A matching name may be a different person.</p>']
     if not by_officer:
         out.append('<p class="rs-none">Its directors sit on no other current company.</p>')
     for officer, cos in by_officer.items():
@@ -324,8 +323,7 @@ def body(report: dict, memo_html: str) -> str:
     secs = {s.get("name"): s for s in report.get("sections") or ()}
     party = (subj.get("title") or "").strip()
     person = subj.get("kind") == "person"
-    out = [f'<h2 class="rs-h">The full report</h2><p class="rs-line"><strong>{esc(_record(subj))}</strong> '
-           f'<span class="n">{esc(_date(subj))}</span></p>']
+    out = []   # no "The full report" heading or party line (Arthur, 9 December 2026: the party heads the page)
     # "Every check" removed (Arthur, 9 December 2026: "we dont need to have "Every check" in the report")
     if "web" in secs:
         out.append('<h3>' + ("Their companies' other directors" if person else "Its directors' other companies")

@@ -117,3 +117,8 @@ def test_a_register_behind_under_three_days_or_never_met_is_not_listed():
     met = {"sections": [{"items": [{"view": "councillor_interests"}]}]}
     assert regs["councillor_interests"] in [r for r, _, _ in S.stale_registers(T(), lights, {}, met, today)]
     assert "banned and disqualified" not in S.html(report(), "legal")
+
+
+def test_who_runs_it_leads_the_box_and_no_summary_title():
+    h = S.html(report(), "legal", lead='<section class="rs-about">Who runs and owns it</section>')
+    assert h.startswith('<section class="sm"><section class="rs-about">Who runs and owns it') and "<h2>Summary</h2>" not in h

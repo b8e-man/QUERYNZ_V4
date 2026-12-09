@@ -336,7 +336,7 @@ def unknown_why(text: str) -> str:
     return first(text, True) or "Not enough records to say."
 
 
-def html(report: dict, product: str, template=None, lights_now: dict = None, words: dict = None) -> str:
+def html(report: dict, product: str, template=None, lights_now: dict = None, words: dict = None, lead: str = "") -> str:
     flags = report.get("flags") or []
     about = [f for f in flags if f["rule"] in ABOUT_REPORT and f["status"] == "fired"]
     flags = [f for f in flags if f["rule"] not in ABOUT_REPORT and f["rule"] not in REMOVED]
@@ -379,7 +379,8 @@ def html(report: dict, product: str, template=None, lights_now: dict = None, wor
                         f' <span class="n">{len(cited)}</span></span><span class="sm-n">{esc(why or first(f["text"], True))}</span>'
                         f"</summary>{body}</details></li>")
         return '<ul class="sm-list">' + "".join(out_) + "</ul>"
-    out = ['<section class="sm"><h2>Summary</h2>']
+    # no "Summary" title; who runs and owns it leads the box (Arthur, 9 December 2026)
+    out = ['<section class="sm">' + lead]
     # 1. red flags, then what deserves a look
     head = f'<h3 class="sm-red">Red flags <span class="n">{len(red)}</span></h3>'
     sub = ('<p class="sm-sub">A company in liquidation, receivership or administration, a banned director, a bankruptcy, '
@@ -407,6 +408,8 @@ def html(report: dict, product: str, template=None, lights_now: dict = None, wor
 
 CSS = """
 .paper.civic .sm{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:1rem 1.3rem;margin:0 0 1rem}
+.paper.civic .sm>section:first-child{margin-top:0;padding-top:0;border:0;background:none}
+.paper.civic .sm>section:first-child>h2:first-child{margin-top:0}
 .paper.civic .sm h2{font:700 22px var(--head,Georgia,serif);margin:.2rem 0 .6rem}
 .paper.civic .sm h3{font:700 16px var(--body);margin:1.1rem 0 .4rem;display:flex;gap:.5rem;align-items:baseline}
 .paper.civic .sm h3 .n{font:12px var(--data);color:var(--mute)}
