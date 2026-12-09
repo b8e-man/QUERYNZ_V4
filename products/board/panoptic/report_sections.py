@@ -250,6 +250,28 @@ def _chunk(html_: str, heading: str) -> str:
     return html_[at:end if end >= 0 else len(html_)]
 
 
+def found(report: dict) -> str:
+    """The records found, each register's with its date and how it ties to the party, then the registers searched with
+    nothing found in one line: at the top of the report (Arthur, 9 December 2026: "put the found records at the top of
+    the report")."""
+    secs = {s.get("name"): s for s in report.get("sections") or ()}
+    out, nothing = [], []
+    for name, heading in HEADINGS.items():
+        s = secs.get(name)
+        if not s:
+            continue
+        items = [it for it in s.get("items") or () if not it.get("suppressed")]
+        if items:
+            out.append(f'<h3>{esc(heading)} <span class="n">{len(items)}</span></h3>' + records(items))
+        elif name != "identity":
+            nothing.append(heading)
+    if nothing:
+        out.append('<h3>Searched, nothing found</h3><p class="rs-line">' + esc(", ".join(nothing)) + "</p>")
+    if not out:
+        return ""
+    return '<section class="rs-found"><h2 class="rs-h">Records found</h2>' + "".join(out) + "</section>"
+
+
 def body(report: dict, memo_html: str) -> str:
     """The full report under the summary, in a reader's words: the party; every check; who runs and owns it; its
     directors' other companies; each register's records; the sections with nothing found named in one line; the
@@ -268,18 +290,6 @@ def body(report: dict, memo_html: str) -> str:
     if "web" in secs:
         out.append('<h3>' + ("Their companies' other directors" if person else "Its directors' other companies")
                    + '</h3><div class="rs-sec">' + web(secs["web"].get("items") or []) + "</div>")
-    nothing = []
-    for name, heading in HEADINGS.items():
-        s = secs.get(name)
-        if not s:
-            continue
-        items = [it for it in s.get("items") or () if not it.get("suppressed")]
-        if items:
-            out.append(f'<h3>{esc(heading)} <span class="n">{len(items)}</span></h3>' + records(items))
-        elif name != "identity":
-            nothing.append(heading)
-    if nothing:
-        out.append('<h3>Searched, nothing found</h3><p class="rs-line">' + esc(", ".join(nothing)) + "</p>")
     hubs = report.get("hubs") or []
     if hubs:
         out.append(f'<details class="rs-more"><summary>Nominees, trustees and professional directors met '

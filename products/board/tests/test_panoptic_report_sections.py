@@ -53,9 +53,11 @@ def test_the_full_report_says_every_check_in_words_and_names_the_empty_registers
                              "ref": "gazette:gazette/1", "dates": {"published": "2023-12-06"}}]},
                         {"name": "sanctions", "heading": "s", "items": []},
                         {"name": "courts", "heading": "c", "items": []}]}
-    h = R.body(rep, "<h3>Citations</h3><ol><li>src</li></ol>")
+    top = R.found(rep)
+    assert top.startswith('<section class="rs-found"><h2 class="rs-h">Records found</h2>')
+    h = top + R.body(rep, "<h3>Citations</h3><ol><li>src</li></ol>")
     assert "@0.1" not in h and "fired" not in h.lower().replace("res-fired", "")
-    assert h.index("Every check") < h.index("Found") < h.index("Nothing found")
+    assert h.index("Records found") < h.index("Searched, nothing found") < h.index("Every check")
     assert "Sanctions lists" in h and "Searched, nothing found" in h and "Court judgments" in h
     assert "ACME LIMITED · removal: intention to remove" in h and "published Dec 2023" in h and "the party&#x27;s own" in h
     assert "<summary>Sources</summary><ol><li>src</li></ol>" in h
