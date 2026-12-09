@@ -1603,7 +1603,7 @@ nice = 10
 
 # ── the councils' meetings on both boxes' second disks (track M4; Arthur, 6 December 2026) ──
 [jobs.qv4-council-meetings-pull]
-description = "The provider's council-meetings taken whole (every record, and every file it points at: minutes, agendas, every attachment) into the council store, /home/user/qv4-docs-councils, the link each box holds to its own second disk (node2 /mnt/hdd, node1 /mnt/hdd1), so whichever box runs it writes to its own disk, never across NFS. Its own lock, so it runs beside qv4-mcp-pull, which passes the corpus by. By after_seq (resumable), one request at a time 2 s apart, 8.5 hours a night off-peak; stops cleanly, red, when the store has under 300 GB free or is not there. Then the prepared fields of each new record from its metadata (council_minutes.provider_documents; nothing read, no model). Queues no load or reader (Arthur: 'we dont need to start reading the council records yet'); then qv4-council-store-sync."
+description = "The provider's council-meetings taken whole (every record, and every file it points at: minutes, agendas, every attachment) into the council store, /home/user/qv4-docs-councils, the link each box holds to its own second disk (node2 /mnt/hdd, node1 /mnt/hdd1), so whichever box runs it writes to its own disk, never across NFS. Its own lock, so it runs beside qv4-mcp-pull, which passes the corpus by. By after_seq (resumable), one request at a time 2 s apart, 8.5 hours a night off-peak; stops cleanly, red, when the store has under 300 GB free or is not there. Then the prepared fields of each new record from its metadata (council_minutes.provider_documents; nothing read, no model). Queues no load or reader (Arthur: 'we dont need to start reading the council records yet'); qv4-council-store-sync follows at 06:40."
 needs = "processor"
 requires = ["qv4-mcp-tunnel"]   # the MCP is reached through the tunnel unit; no `boxes`: the boxes are fungible
 memory_gb = 1.0
@@ -1612,7 +1612,7 @@ query_timeout_s = 600
 class = "due"
 priority = 140
 command = ["python", "-m", "registers.council_minutes.gather"]
-then = ["qv4-council-store-sync"]
+# no `then`: qv4-council-store-sync runs on its own clock at 06:40, after this window, red or not (10 December 2026)
 at_local = "22:00"
 nice = 10
 enabled = true   # Arthur, 6 December 2026: gather the council documents to both boxes' second disks now
@@ -1627,6 +1627,7 @@ class = "due"
 priority = 145
 command = ["python", "-m", "support.docstore.sync", "--corpus", "council-meetings", "--stop-after-min", "180"]
 nice = 10
+at_local = "06:40"   # also each morning, after the pull's night window: a pull that ends red queues no `then`, and the pull ended red on the provider's drift every night from 7 to 9 December, so node1's copy fell behind and qv4-council-minutes-load failed there on a document only node2 held (10 December 2026)
 enabled = true   # Arthur, 6 December 2026: gather the council documents to both boxes' second disks now
 
 # ── the Beehive's text reader (beehive-2; Arthur, 31 October 2026 08:40) ──
