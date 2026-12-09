@@ -250,6 +250,23 @@ def _chunk(html_: str, heading: str) -> str:
     return html_[at:end if end >= 0 else len(html_)]
 
 
+def about(report: dict) -> str:
+    """What the register says of the party itself, first (Arthur, 9 December 2026: "Move the actual information about
+    the subject to the top of the report"): a company's directors and shareholders, former ones, its holdings and office;
+    a person's roles."""
+    secs = {s.get("name"): s for s in report.get("sections") or ()}
+    if "officers" not in secs:
+        return ""
+    subj = report.get("subject") or {}
+    person = subj.get("kind") == "person"
+    items = secs["officers"].get("items") or []
+    inner = roles(items) if person else officers(items, (subj.get("title") or "").strip())
+    if not inner:
+        return ""
+    return ('<section class="rs-found"><h2 class="rs-h">' + ("Roles" if person else "Who runs and owns it")
+            + '</h2><div class="rs-sec">' + inner + "</div></section>")
+
+
 def found(report: dict) -> str:
     """The records found, each register's with its date and how it ties to the party, then the registers searched with
     nothing found in one line: at the top of the report (Arthur, 9 December 2026: "put the found records at the top of
@@ -283,10 +300,6 @@ def body(report: dict, memo_html: str) -> str:
     out = [f'<h2 class="rs-h">The full report</h2><p class="rs-line"><strong>{esc(_record(subj))}</strong> '
            f'<span class="n">{esc(_date(subj))}</span></p>']
     out.append('<h3>Every check</h3>' + checks(report.get("flags") or []))
-    if "officers" in secs:
-        items = secs["officers"].get("items") or []
-        out.append("<h3>" + ("Roles" if person else "Its directors and shareholders") + '</h3><div class="rs-sec">'
-                   + (roles(items) if person else officers(items, party)) + "</div>")
     if "web" in secs:
         out.append('<h3>' + ("Their companies' other directors" if person else "Its directors' other companies")
                    + '</h3><div class="rs-sec">' + web(secs["web"].get("items") or []) + "</div>")

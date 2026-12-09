@@ -493,6 +493,7 @@ def kind_of(v: "View", r: dict) -> str:
 
 
 NOT_READ = {
+    "linz_title_addresses": "a title's street address, flagged as an address: the board's alone; no product reads one (hard limit 15, ruling 102)",
     "trust_parcels": "a share parcel held jointly or by a trustee: its holders are read as shareholders already",
     "trust_holdings": "the holders of a trust parcel, as pub.shareholders files them: no new person or body",
     "trust_holder_people": "the current directors of a company holder, as pub.directors files them: no new person",

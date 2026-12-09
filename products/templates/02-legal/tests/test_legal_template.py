@@ -806,3 +806,32 @@ def test_bankruptcy_clears_only_when_the_links_are_built_and_every_link_was_read
     f = rule("bankruptcy")(dict(r, sections=[dict(s, items=list(s["items"]) + [dict(near, grade="confirmed")]) if i == 0 else s
                                              for i, s in enumerate(r["sections"])]))
     assert (f["status"], f["severity"]) == ("fired", "red")
+
+
+def test_practitioner_repeat_names_one_liquidator_across_the_groups_companies():
+    """Folded from agriculture (9 December 2026): one liquidator on two of the group's companies fires amber with each
+    company, its date and who appointed them; the Official Assignee never counts; none named on a short walk blocks."""
+    a = dict(LIQ, row=dict(LIQ["row"], liquidator_names=["Peter Paul LIQUIDATOR"], appointed_by="shareholders"))
+    g = it("gazette:gazette/2023-al2/company/1", "gazette_liquidations", title="GAMMA BUILD LIMITED", dates="appointed 1 August 2023",
+           row={"register_key": "companies/3", "liquidator_names": ["PETER PAUL  LIQUIDATOR"], "appointed_by": "court"}, via=GAMMA["ref"])
+    f = rule("practitioner_repeat")(report(officers=[ON_GAMMA], web=[ACME, GAMMA], gazette=[a, g]))
+    assert f["status"] == "fired" and f["severity"] == "amber" and "on 2 companies" in f["text"]
+    assert "appointed by the shareholders" in f["text"] and "appointed by the court" in f["text"]
+    oa = [dict(x, row=dict(x["row"], liquidator_names=["Official Assignee"])) for x in (a, g)]
+    assert rule("practitioner_repeat")(report(web=[ACME, GAMMA], gazette=oa))["status"] == "clear"
+    assert rule("practitioner_repeat")(short(report(web=[ACME, GAMMA], gazette=[LIQ])))["status"] == "blocked"
+
+
+def test_agency_prosecutions_is_red_only_for_the_defendant_and_never_clears():
+    """Folded from agriculture (9 December 2026): MPI on the other side of a judgment; red when the party was the defendant,
+    amber when it brought the case, amber for a namesake; none: blocked, because the District Court is held in part."""
+    accused = it("courts:j9/party/1", "court_judgment_parties", title="Jane Mary DOE", statement="Jane Mary DOE: Defendant in [2024] NZDC 1",
+                 row={"role": "Defendant", "prosecutors": ["Ministry for Primary Industries"]})
+    f = rule("agency_prosecutions")(report(courts=[accused]))
+    assert f["status"] == "fired" and f["severity"] == "red" and "prosecuted the party" in f["text"]
+    applicant = dict(accused, row={"role": "Applicant", "prosecutors": ["Ministry for Primary Industries"]})
+    f = rule("agency_prosecutions")(report(courts=[applicant]))
+    assert f["severity"] == "amber" and "not the defendant" in f["text"]
+    assert rule("agency_prosecutions")(report(courts=[dict(accused, grade="near")]))["severity"] == "amber"
+    plain = dict(accused, row={"role": "Defendant"})
+    assert rule("agency_prosecutions")(report(courts=[plain]))["status"] == "blocked"

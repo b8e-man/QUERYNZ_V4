@@ -42,3 +42,17 @@ def test_names_grouped_current_former_web_and_spelling_apart_and_a_suppressed_na
     assert groups["Other companies its directors sit on"] == ["OTHER LIMITED"]
     assert groups["Only the name matches: probably someone else"] == ["Ann SMYTH"]
     assert "suppressed" not in S.html(report(), "legal")
+
+
+def test_a_flag_folds_open_to_its_records_each_opening_its_dossier():
+    from products.board.panoptic import summary as SM
+    liq = {"ref": "gazette:gazette/2020-al1/company/1", "view": "gazette_liquidations", "title": "ACME LIMITED",
+           "statement": "ACME LIMITED: liquidation", "dates": {"text": "appointed 13 July 2020"}, "suppressed": False}
+    hid = dict(liq, ref="gazette:gazette/2020-al2/company/1", suppressed=True)
+    rep = {"subject": {"ref": "companies:companies/1", "title": "ACME LIMITED", "kind": "organisation"},
+           "sections": [{"name": "gazette", "items": [liq, hid]}],
+           "flags": [{"rule": "insolvency-notices", "status": "fired", "severity": "red", "text": "1 notice: ACME LIMITED",
+                      "citations": (liq["ref"], hid["ref"])}]}
+    h = SM.html(rep, "legal", None, {}, {})
+    assert '<details class="sm-x">' in h and "/panoptic/dossier?d=gazette%3Agazette%2F2020-al1%2Fcompany%2F1" in h
+    assert "2020-al2" not in h and "appointed 13 July 2020" in h

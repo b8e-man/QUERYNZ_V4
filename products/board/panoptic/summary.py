@@ -222,13 +222,40 @@ def html(report: dict, product: str, template=None, lights_now: dict = None, wor
         return '<ul class="sm-list">' + "".join(
             f'<li class="{cls or "sev-" + f["severity"]}" title="{esc(f["text"])}"><span class="sm-t">{esc(label(f))}'
             f'</span><span class="sm-n">{esc(_short(plain(f["text"])))}</span></li>' for f in fs) + "</ul>"
+    by_ref = {it["ref"]: it for sec in report.get("sections") or () for it in sec.get("items") or () if it.get("ref")}
+    subj = report.get("subject") or {}
+    if subj.get("ref"):
+        by_ref.setdefault(subj["ref"], subj)
+
+    def opened(fs):
+        """Each flag folded: its line, and under it the records it cites, each opening the record's dossier (Arthur,
+        9 December 2026: "Make the "worth a looks" and red flags expandable and make sure the contained records can be
+        opened in an inspector/dossier pane")."""
+        from products.board.panoptic import report_sections as rs
+        out_ = []
+        for f in fs:
+            recs = []
+            for ref in dict.fromkeys(f.get("citations") or ()):
+                it = by_ref.get(ref)
+                if it is not None and it.get("suppressed"):
+                    continue
+                name = (it or {}).get("statement") or (it or {}).get("title") or ref
+                when = ((it or {}).get("dates") or {}).get("text") or ""
+                recs.append(f'<li>{rs._link(name, ref, whole=True)}'
+                            + (f' <span class="sm-when">{esc(when)}</span>' if when else "") + "</li>")
+            body = (f'<p class="sm-full">{esc(plain(f["text"]))}</p>'
+                    + (f'<ul class="sm-recs">{"".join(recs)}</ul>' if recs else '<p class="sm-full">No record is cited.</p>'))
+            out_.append(f'<li class="sev-{f["severity"]}"><details class="sm-x"><summary><span class="sm-t">{esc(label(f))}'
+                        f' <span class="n">{len(recs)}</span></span><span class="sm-n">{esc(_short(plain(f["text"])))}</span>'
+                        f"</summary>{body}</details></li>")
+        return '<ul class="sm-list">' + "".join(out_) + "</ul>"
     out = ['<section class="sm"><h2>Summary</h2>']
     # 1. red flags, then what deserves a look
     out.append(f'<h3 class="sm-red">Red flags <span class="n">{len(red)}</span></h3>')
-    out.append(lines(red) if red else '<p class="sm-none">None found in the registers we hold. That is not a clear: '
+    out.append(opened(red) if red else '<p class="sm-none">None found in the registers we hold. That is not a clear: '
                                       'read what could not be checked and the blind spots below.</p>')
     if amber:
-        out.append(f'<h3 class="sm-amber">Worth a look <span class="n">{len(amber)}</span></h3>' + lines(amber))
+        out.append(f'<h3 class="sm-amber">Worth a look <span class="n">{len(amber)}</span></h3>' + opened(amber))
     if noted:
         out.append(f'<h3>For context <span class="n">{len(noted)}</span></h3>' + lines(noted))
     # 2. could not be checked
@@ -283,6 +310,16 @@ CSS = """
 .paper.civic .sm-list li.light-red{border-left-color:#c0392b}.paper.civic .sm-list li.light-orange{border-left-color:#e08a00}
 .paper.civic .sm-list li.gap{border-left-color:#7a8796}.paper.civic .sm-list li.clear{border-left-color:#2e8b57}
 .paper.civic .sm-t{font-weight:600;font-size:14px}
+.paper.civic details.sm-x summary{cursor:pointer;display:flex;flex-direction:column;gap:.1rem;list-style:none}
+.paper.civic details.sm-x summary::-webkit-details-marker{display:none}
+.paper.civic details.sm-x summary .sm-t::before{content:"▸ ";color:var(--mute)}
+.paper.civic details.sm-x[open] summary .sm-t::before{content:"▾ "}
+.paper.civic details.sm-x[open] summary .sm-n{display:none}
+.paper.civic details.sm-x .sm-t .n{font:12px var(--data);color:var(--mute);font-weight:400}
+.paper.civic .sm-full{margin:.5rem 0 .3rem;font-size:13.5px;line-height:1.45}
+.paper.civic ul.sm-recs{margin:.2rem 0 .3rem 1rem;padding:0;font-size:13.5px}
+.paper.civic ul.sm-recs li{display:list-item;border:0;padding:.15rem 0;background:none}
+.paper.civic .sm-when{color:var(--mute);font-size:12.5px;margin-left:.3rem}
 .paper.civic .sm-n{font-size:12.5px;color:var(--mute)}
 .paper.civic .sm-names{columns:2;column-gap:2rem}.paper.civic .sm-names li{padding:.15rem 0;font-size:14px;break-inside:avoid}
 .paper.civic .sm-sub{font-size:13px;color:var(--mute);margin:.3rem 0}
