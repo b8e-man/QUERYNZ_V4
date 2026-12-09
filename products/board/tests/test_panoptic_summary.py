@@ -32,7 +32,9 @@ def test_red_flags_come_first_then_the_unchecked_and_the_blind_spots_and_the_cle
 def test_no_red_flag_is_never_called_a_clear():
     r = report()
     r["flags"] = [f for f in r["flags"] if f["severity"] != "red" or f["status"] != "fired"]
-    assert "That is not a clear" in S.html(r, "legal")
+    h = S.html(r, "legal")
+    assert "That is not a clear" in h and '<details class="sm-fold"><summary><h3 class="sm-red">Red flags' in h
+    assert '<details class="sm-fold"><summary><h3 class="sm-red">' not in S.html(report(), "legal")   # red flags: open
 
 
 def test_names_grouped_current_former_web_and_spelling_apart_and_a_suppressed_name_never_listed():
