@@ -62,8 +62,7 @@ REMOVED = frozenset({"client-overlap"})
 #: why a finding matters, in a reader's words, said when it is opened (Arthur, 9 December 2026: "the worth a look
 #: expansion is not human-readable")
 WHY = {
-    "holders-of-record": "A shareholder that is a company, a nominee or a trustee holds the shares for someone else. Who "
-                         "stands behind it is not shown here: open its own report to see.",
+    "holders-of-record": "Open each holder's own report to see who owns it.",
     "register-events": "The Companies Office has acted on the company's record: to remove it, restore it or correct it. "
                        "That is not a failure, but it can mean its filings lapsed or its record was wrong.",
     "court-judgments": "The party is named in these court or tribunal decisions. Being a party is not a finding against "
