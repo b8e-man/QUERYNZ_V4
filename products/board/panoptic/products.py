@@ -231,6 +231,16 @@ def build_for(conn, key: str, ref: str):
     return report
 
 
+def ownership_graph(report: dict) -> str:
+    """A company's graph, opened on its beneficial ownership, under its directors' and shareholders' other companies
+    (Arthur, 10 December 2026); nothing for a person. It reads nothing until the page loads (graph.json)."""
+    from products.board.panoptic import graph
+    ref = (report.get("subject") or {}).get("ref") or ""
+    if not ref.startswith("companies:") or not graph.parse(ref):
+        return ""
+    return graph.section(ref, "ownership")
+
+
 #: the most companies one report asks the register about (the report's company and its people's other companies)
 ASK_AT_MOST = 60
 _ASKED: dict = {}                               # nzbn -> the day this board last asked for it
@@ -357,7 +367,7 @@ def page(conn, key: str, qs: dict) -> str:
             from products.board import lights
             from products.board.panoptic import summary
             from products.board import catalogue
-            top = summary.html(report, key, t, lights.current(), dict(catalogue.REGISTERS), lead=report_sections.about(report) + report_sections.others(report), conn=conn)
+            top = summary.html(report, key, t, lights.current(), dict(catalogue.REGISTERS), lead=report_sections.about(report) + report_sections.others(report) + ownership_graph(report), conn=conn)
             csv_link = (f'<p class="pr-csv"><a href="{esc(CSV_PATH + "?" + urllib.parse.urlencode({"p": key, "ref": ref}))}" '
                         f'download>Download the connected parties (CSV)</a> for your conflict check: every person and '
                         f'company tied to this party.</p>')

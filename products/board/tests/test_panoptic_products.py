@@ -80,3 +80,11 @@ def test_the_connected_parties_csv_carries_names_roles_and_dates_and_no_address(
     assert "OTHER LIMITED,\"through Jane DOE, an officer of the party\",2010-01-01,2015-01-01,no,confirmed" in text
     assert "NAMESAKE LIMITED" in text and "same name only" in text
     assert "Some Street" not in text and len(lines) == 5        # a header and four rows: no address, the suppressed name left out
+
+
+def test_a_company_s_report_carries_its_graph_on_beneficial_ownership():
+    # Arthur, 10 December 2026: under "Its directors' and shareholders' other companies"
+    from products.board.panoptic import products as P
+    h = P.ownership_graph({"subject": {"ref": "companies:companies/9429033790923", "kind": "organisation"}})
+    assert 'class="pg-graph"' in h and 'data-mode="ownership"' in h
+    assert P.ownership_graph({"subject": {"ref": "directors:companies/1/director/x", "kind": "person"}}) == ""
