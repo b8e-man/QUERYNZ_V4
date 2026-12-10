@@ -59,3 +59,24 @@ def test_a_company_name_keeps_its_middle_and_loses_only_its_ending():
     assert in_news.core("FONTERRA CO-OPERATIVE GROUP LIMITED") == "FONTERRA CO-OPERATIVE GROUP"
     assert in_news.core("JONES & COOPER (1995) LIMITED") == "JONES & COOPER"
     assert "fonterra co-operative group" in tones.name_forms(["FONTERRA CO-OPERATIVE GROUP LIMITED"])
+
+
+def test_a_brand_word_is_searched_alone_only_where_it_is_no_english_word_and_begins_few_names():
+    from products.board.panoptic import products as P
+
+    class C:
+        def __init__(self, n):
+            self.n = n
+
+        def execute(self, sql, params=()):
+            n = self.n
+
+            class R:
+                def fetchone(self):
+                    return (n,)
+            return R()
+    P._COMMON.update({"warehouse", "spark"})
+    assert P.brand_word(C(49), "FONTERRA CO-OPERATIVE GROUP LIMITED") == "Fonterra"
+    assert P.brand_word(C(49), "THE WAREHOUSE LIMITED") == ""
+    assert P.brand_word(C(500), "FONTERRA CO-OPERATIVE GROUP LIMITED") == ""
+    assert P.brand_word(C(1), "FONTERRA LIMITED") == ""      # the name is the word: searched already

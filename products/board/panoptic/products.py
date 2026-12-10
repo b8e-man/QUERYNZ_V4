@@ -233,6 +233,33 @@ def build_for(conn, key: str, ref: str):
     return report
 
 
+WORDS_FILE = "/usr/share/dict/words"
+_COMMON: set = set()
+#: a brand word is searched alone only where few companies begin with it (Fonterra: 49 on 11 December 2026)
+BRAND_MOST = 100
+
+
+def brand_word(conn, name: str) -> str:
+    """A company's leading word as the news uses it alone ("FONTERRA CO-OPERATIVE GROUP LIMITED" → "Fonterra"; Arthur,
+    11 December 2026, until companies are grouped into enterprises): only a word of six letters or more that is no
+    English word (the system's word list: "Warehouse", "Spark", "Contact" never) and begins few companies' names."""
+    from products.board.panoptic import in_news
+    if not _COMMON:
+        try:
+            _COMMON.update(w.strip().lower() for w in open(WORDS_FILE, encoding="utf-8", errors="ignore"))
+        except OSError:
+            return ""                           # no word list: no word is known to be a brand
+    words = [w for w in re.findall(r"[A-Za-z][A-Za-z'-]*", in_news.core(name)) if w.lower() not in ("the", "nz")]
+    if not words or len(words[0]) < in_news.MIN_NAME or words[0].lower() in _COMMON:
+        return ""
+    w = words[0]
+    if " ".join(words) == w:                    # the name is the word: searched already
+        return ""
+    n = conn.execute("SELECT count(*) FROM pub.companies WHERE in_latest AND name LIKE %s",
+                     (w.upper() + " %",)).fetchone()[0]
+    return w.capitalize() if n <= BRAND_MOST else ""
+
+
 def media(conn, report: dict) -> str:
     """Media mentions of the party, folded, under its registered office (Arthur, 11 December 2026): the dossier's news
     search (in_news): a company's name alone; a person's name beside one of their companies."""
@@ -251,16 +278,28 @@ def media(conn, report: dict) -> str:
         lines, why = in_news.find(conn, [(name, "person" if person else "organisation")], also=also)
     except Exception as e:                      # the section is said, never the report lost
         lines, why = [], f"the news search could not be read ({type(e).__name__})"
+    brand = ""
+    if not person:
+        try:
+            brand = brand_word(conn, name)
+            if brand:
+                more, _ = in_news.find(conn, [(brand, "organisation")])
+                seen = {ln.ref for ln in lines}
+                lines = lines + [ln for ln in more if ln.ref not in seen][:in_news.MOST]
+        except Exception:                       # a keyword search that fails leaves the name's own
+            brand = ""
     try:                                        # the tone toward it, between the title and the list (11 December 2026)
         from products.board.panoptic import tones
-        c = tones.counted(conn, {"me": ("", [subj.get("ref")] if subj.get("ref") else [], [name])}, None, None)["me"]
+        c = tones.counted(conn, {"me": ("", [subj.get("ref")] if subj.get("ref") else [],
+                                        [name] + ([brand] if brand else []))}, None, None)["me"]
         tone = tones.bar(c) if sum((c.get("tones") or {}).values()) else ""
     except Exception:                           # a tone that cannot be read never stops the report
         tone = ""
     items = "".join(f'<li><a href="{esc(panoptic.href("news", {}, open=ln.ref))}">{esc(ln.text)}</a> '
                     f'<span class="small">{esc(ln.note)}</span></li>' for ln in lines)
     return (f'<details class="pr-media"><summary>Media mentions <span class="small">{len(lines)}</span></summary>'
-            + tone + (f"<ul>{items}</ul>" if lines else f'<p class="small">{esc(why)}</p>') + "</details>")
+            + tone + (f'<p class="small">Includes articles that say only "{esc(brand)}", which may be about a '
+                      f'related company.</p>' if brand else "") + (f"<ul>{items}</ul>" if lines else f'<p class="small">{esc(why)}</p>') + "</details>")
 
 
 def ownership_graph(report: dict) -> str:
