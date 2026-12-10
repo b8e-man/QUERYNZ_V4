@@ -194,7 +194,9 @@ def api_key() -> str:
 
 
 def headers(key: str) -> dict:
-    return {"Authorization": f"key {key}", "Accept": "application/json"}
+    # compressed (Koordinates, which runs the service, asked on 10 December 2026: about a quarter of the bytes); the gate
+    # decodes a gzip body (support.fetchgate.decoded), so the page landed is the JSON as before
+    return {"Authorization": f"key {key}", "Accept": "application/json", "Accept-Encoding": "gzip"}
 
 
 # ── the database side ─────────────────────────────────────────────────────────

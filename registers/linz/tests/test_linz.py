@@ -39,7 +39,7 @@ def test_a_url_never_carries_the_key_nor_a_geometry_and_the_key_goes_in_a_header
         else:
             assert "propertyName=" in u and "geom" not in u.split("propertyName=")[1].lower()
         assert "resultType=hits" in C.wfs_url(s, hits=True)
-    assert C.headers(KEY) == {"Authorization": f"key {KEY}", "Accept": "application/json"}
+    assert C.headers(KEY) == {"Authorization": f"key {KEY}", "Accept": "application/json", "Accept-Encoding": "gzip"}   # compressed: Koordinates asked, 10 December 2026
 
 
 @pytest.mark.parametrize("col", ["owner_address", "street_name", "road_name_suffix", "postal_box", "geometry", "shape_area"])
@@ -762,3 +762,7 @@ def test_publishing_a_private_table_applies_only_its_differences_and_moves_a_new
             assert conn.execute(f"SELECT count(*) FROM {pub}.lol_node").fetchone()[0] == 1
         finally:
             conn.rollback()
+def test_every_request_asks_for_a_compressed_answer():
+    # Koordinates (the LINZ Data Service), 10 December 2026: send Accept-Encoding: gzip
+    from registers.linz import capture as C
+    assert C.headers("k")["Accept-Encoding"] == "gzip"
