@@ -517,7 +517,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     self.send_bytes(b"no such report\n", "text/plain; charset=utf-8", "no-store", 404)
                     return
                 with RENDER_LOCK, db.read_connect() as conn:
-                    data = panoptic_products.parties_csv(panoptic_products.build_for(conn, key, ref))
+                    from products.board.panoptic import land
+                    report = panoptic_products.build_for(conn, key, ref)
+                    data = panoptic_products.parties_csv(report, land.parties(land.gather(conn, report)))
                 name = re.sub(r"[^A-Za-z0-9]+", "-", ref.rsplit("/", 1)[-1])[:60] or "party"
                 self.send_bytes(data, "text/csv; charset=utf-8", "no-store",
                                 headers={"Content-Disposition": f'attachment; filename="connected-parties-{name}.csv"'})

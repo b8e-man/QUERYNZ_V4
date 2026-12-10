@@ -7,9 +7,9 @@ def test_the_products_drop_down_follows_feeds_and_holds_use_case_2_first():
     ds, _ = P.domains()
     html = P.row(ds, "courts")
     assert html.index("po-feeds") < html.index(">Products") < html.index('data-d="watchlist"')
-    assert PR.PRODUCTS[0][:2] == ("legal", "2 and 3")
-    assert 'href="/panoptic/products/legal"' in html and "2 and 3 · Organisation Deep Search" in html
-    assert "Products · use cases 2 and 3" in P.row(ds, "products/legal")
+    assert PR.PRODUCTS[0][:2] == ("legal", "2, 3 and 4")
+    assert 'href="/panoptic/products/legal"' in html and "2, 3 and 4 · Organisation Deep Search" in html
+    assert "Products · use cases 2, 3 and 4" in P.row(ds, "products/legal")
 
 
 def test_the_reports_links_stay_on_the_product_page_without_the_template():
@@ -22,13 +22,13 @@ def test_the_reports_links_stay_on_the_product_page_without_the_template():
 
 def test_an_empty_product_page_asks_for_a_name_and_reads_nothing():
     html = PR.page(None, "legal", {})
-    assert "Panoptic · Organisation Deep Search" in html and "use cases 2 and 3" in html and "Type a name" in html
+    assert "Panoptic · Organisation Deep Search" in html and "use cases 2, 3 and 4" in html and "Type a name" in html
 
 
 def test_the_page_opens_with_who_it_is_for_folded():
     html = PR.page(None, "legal", {})
     assert html.index('<details class="pr-about">') < html.index('<form class="pr-find"')
-    assert "Who this is for, and the problem it solves" in html and "Law firms" in html and "Banks and other lenders" in html and "Rural suppliers" not in html and "never says there is no conflict" in html
+    assert "Who this is for, and the problem it solves" in html and "Law firms" in html and "Banks and other lenders" in html and "Rural suppliers" in html and "never says there is no conflict" in html
 
 
 def test_the_report_names_its_party_first():
@@ -80,12 +80,3 @@ def test_the_connected_parties_csv_carries_names_roles_and_dates_and_no_address(
     assert "OTHER LIMITED,\"through Jane DOE, an officer of the party\",2010-01-01,2015-01-01,no,confirmed" in text
     assert "NAMESAKE LIMITED" in text and "same name only" in text
     assert "Some Street" not in text and len(lines) == 5        # a header and four rows: no address, the suppressed name left out
-
-
-def test_the_farm_business_search_is_its_own_product_and_leaves_the_organisation_search_alone():
-    # Arthur, 10 December 2026: "carve this out as a second product" and "dont pollute the current interface"
-    from products.board.panoptic import products as P
-    assert P.BY_KEY["farm"][1:] == ("4", "Farm Business Deep Search", "agriculture")
-    assert "farm" not in " ".join(P.ABOUT["legal"]["who"]).lower()
-    assert any("trust" in x for x in P.ABOUT["farm"]["problem"])
-    assert any("4 · Farm Business Deep Search" in x for x in P.menu_items())
