@@ -113,6 +113,15 @@ NOT_HELD = {
         ("Overseas registers",
          "an Australian or other overseas parent, director or judgment is not seen"),
     ),
+    "farm": (
+        ("Who settled or benefits from a family trust",
+         "no public register records it; the title names the trustees only"),
+        ("Partnerships and sole traders without a business number",
+         "the business-number register lists only those that registered; the rest are found from the farmer's name"),
+        ("Ministry for Primary Industries prosecutions and animal-tracing (NAIT) enforcement",
+         "MPI publishes no register of them; we read the court judgments with MPI as a party, few from the District "
+         "Court, where most end"),
+    ),
 }
 
 

@@ -18,7 +18,11 @@ PATH = "/panoptic/products"
 #: (key, use case number, label, template): the drop-down's order
 #: Deep Search (Arthur, 9 December 2026: "call it "Deep Search""): use case 2, the legal counterparty and conflict check,
 #: with use case 3, banking director history, folded in; it runs the legal template
-PRODUCTS = (("legal", "2, 3 and 4", "Organisation Deep Search", "legal"),)   # renamed 9 December 2026   # 4, agriculture, folded in 9 December 2026
+PRODUCTS = (("legal", "2 and 3", "Organisation Deep Search", "legal"),
+            # carved out of Organisation Deep Search, 10 December 2026 (Arthur: "Most farm businesses aren't companies
+            # ... I think we need to carve this out as a second product"): a farm business that is a trust, a
+            # partnership or a sole trader as well as a company
+            ("farm", "4", "Farm Business Deep Search", "agriculture"))   # renamed 9 December 2026   # 4, agriculture, folded in 9 December 2026
 BY_KEY = {p[0]: p for p in PRODUCTS}
 
 #: who each product is for and the problem it solves, in plain words, shown folded at the top of its page (Arthur,
@@ -28,8 +32,6 @@ ABOUT = {
         "who": (
             "Law firms, before they agree to act for a new client or against a new opposing party (use case 2).",
             "Banks and other lenders, before they lend to a company or a person (use case 3).",
-            "Rural suppliers and lenders, and farmers and their accountants, before giving credit to a farm business or "
-            "trading with one (use case 4).",
         ),
         "problem": (
             "Before taking someone on, each of these customers has to know who they would really be dealing with: "
@@ -39,8 +41,6 @@ ABOUT = {
             "people closely tied to them: that is a conflict of interest.",
             "A bank needs it because a borrower whose people have run companies that failed, or who stepped down just "
             "before a failure, is a higher risk.",
-            "A rural supplier needs it because a farm business that has been prosecuted by the Ministry for Primary "
-            "Industries, or whose people keep winding up companies with the same liquidator, may not pay.",
             "Today a clerk or analyst does this by hand, searching the Companies Office, the Gazette, the Insolvency "
             "Register, court decisions and more, one site at a time.",
         ),
@@ -55,6 +55,33 @@ ABOUT = {
         ),
         "not": ("It never says there is no conflict, and it never says a loan or credit is safe: it says what the public "
                 "records hold, and where they are thin."),
+    },
+    "farm": {
+        "who": (
+            "Rural suppliers (feed, fertiliser, machinery, stock agents) and rural lenders, before giving credit to a "
+            "farm business or trading with one.",
+            "Farmers and their accountants, before buying, leasing or share-milking with another farm business.",
+        ),
+        "problem": (
+            "Most farm businesses are not companies: a family trust owns the land, a partnership or the farmer runs the "
+            "farm, and the company register shows none of it.",
+            "A supplier giving credit needs to know who actually owns the farm and runs it, and whether any of those "
+            "people has a history of failed companies, bankruptcy, bans, or prosecutions by the Ministry for Primary "
+            "Industries.",
+            "Today that means a title search, a Companies Office search for each name on the title, and court and "
+            "Gazette searches, one site at a time.",
+        ),
+        "gives": (
+            "Start from the farmer, the farm's name, or its land title.",
+            "Who owns the land: the owners and trustees named on each title.",
+            "The farm business as the business-number register lists it, whether a company, a trust, a partnership or "
+            "a sole trader.",
+            "For each owner, trustee and partner: their companies and how each ended, bankruptcy, bans, and court "
+            "cases with the Ministry for Primary Industries.",
+            "What could not be checked, so nothing missing is mistaken for a clear.",
+        ),
+        "not": ("It never says credit is safe, and it cannot see who benefits from a trust or who settled it: no public "
+                "register records that."),
     },
 }
 
