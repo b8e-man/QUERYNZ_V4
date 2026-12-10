@@ -56,3 +56,27 @@ def test_a_report_asks_for_its_company_and_its_people_s_own_companies_only():
         {"view": "directors", "through": "directors:a", "near_link": True, "row": {"entity_key": "companies/1"}},
         {"view": "directors", "row": {"entity_key": "companies/9429000000002"}}]}]}
     assert P.history_nzbns(r) == ["9429047814448", "9429033790923"]
+
+
+def test_the_connected_parties_csv_carries_names_roles_and_dates_and_no_address():
+    # Arthur, 10 December 2026: "a csv of connected parties with only the information the law firm needs"
+    import datetime as dt
+    from products.board.panoptic import products as P
+    s = "companies:companies/1"
+    r = {"subject": {"ref": s, "title": "PARTY LIMITED"}, "sections": [{"items": [
+        {"ref": "directors:a", "view": "directors", "via": s, "title": "Jane DOE", "entity_title": "PARTY LIMITED",
+         "kind": "person", "grade": "confirmed", "row": {"appointed_on": dt.date(2013, 1, 9), "in_latest": True}},
+        {"ref": "directors:b", "view": "directors", "via": "companies:companies/2", "through": "directors:a",
+         "title": "Jane DOE", "entity_title": "OTHER LIMITED", "kind": "person", "grade": "confirmed",
+         "row": {"appointed_on": dt.date(2010, 1, 1), "ended_on": dt.date(2015, 1, 1), "in_latest": False}},
+        {"ref": "directors:c", "view": "directors", "through": "directors:a", "near_link": True, "title": "Jane DOE",
+         "entity_title": "NAMESAKE LIMITED", "kind": "person", "row": {}},
+        {"ref": "directors:d", "view": "directors", "via": s, "suppressed": True, "title": "", "row": {}},
+        {"ref": "company_addresses:x", "view": "company_addresses", "title": "1 Some Street", "row": {}}]}]}
+    text = P.parties_csv(r).decode("utf-8-sig")
+    lines = text.strip().splitlines()
+    assert lines[0].startswith("Name,Person or organisation,Role") and lines[1].startswith("PARTY LIMITED")
+    assert "the party's own director,2013-01-09,,yes,confirmed" in text
+    assert "OTHER LIMITED,\"through Jane DOE, an officer of the party\",2010-01-01,2015-01-01,no,confirmed" in text
+    assert "NAMESAKE LIMITED" in text and "same name only" in text
+    assert "Some Street" not in text and len(lines) == 5        # a header and four rows: no address, the suppressed name left out

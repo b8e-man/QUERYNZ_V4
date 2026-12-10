@@ -79,6 +79,7 @@ CSS = """
 .paper.civic .pr-subj h2{font:700 28px var(--head,Georgia,serif);margin:.2rem 0 .3rem}
 .paper.civic .pr-subj .pr-meta{font-size:14px;color:var(--mute);margin:0}
 .paper.civic .pr-pending{display:flex;flex-wrap:wrap;gap:.5rem;align-items:flex-start;margin:.7rem 0 0}
+.paper.civic .pr-csv{font-size:13.5px;margin:.2rem 0 .8rem}
 .paper.civic .pr-history{font-size:13px;color:var(--mute);border-left:3px solid var(--line);padding:.3rem .7rem;margin:0 0 1rem}
 .paper.civic .pr-ppsr{margin:0}
 .paper.civic .pr-ppsr summary{display:inline-block;cursor:pointer;list-style:none;font:600 13px var(--body);
@@ -155,6 +156,75 @@ def subject_head(report: dict) -> str:
     return ('<div class="pr-subj"><p class="pr-k">This report is about</p>'
             f'<h2>{esc(name)}</h2><p class="pr-meta">' + " · ".join(esc(x) for x in (said, when) if x)
             + (f' · <a href="{esc(dossier)}">its dossier</a>' if dossier else "") + "</p>" + PPSR + "</div>")
+
+
+#: the connected parties as a spreadsheet, for a law firm's conflict check against its own client list (Arthur, 10
+#: December 2026: "an export option that gives a csv of connected parties with only the information the law firm needs")
+CSV_PATH = "/panoptic/products/parties.csv"
+PARTY_VIEWS = {"directors": "Director", "shareholders": "Shareholder", "society_officers": "Society officer",
+               "charity_officers": "Charity officer", "company_lookup_roles": "Director (past)",
+               "company_lookup_holdings": "Shareholder (past)"}
+CSV_HEAD = ("Name", "Person or organisation", "Role", "Company or body", "How connected to the party", "From", "To",
+            "Current", "Certainty", "Register")
+
+
+def _iso(d) -> str:
+    return d.isoformat() if hasattr(d, "isoformat") else (str(d) if d else "")
+
+
+def parties(report: dict) -> list:
+    """The party, then every person and organisation the report connects to it, one row each: their name, their role
+    and in which company or body, how they are connected, the dates, and whether the connection is confirmed or only a
+    same name. Names only: no address, no date of birth (hard limit 15); a suppressed name is left out (hard limit 16)."""
+    subj = report.get("subject") or {}
+    sref = subj.get("ref") or ""
+    by_ref = {it["ref"]: it for sec in report.get("sections") or () for it in sec.get("items") or () if it.get("ref")}
+    out = [(subj.get("title") or "", "organisation" if sref.startswith("companies:") else (subj.get("kind") or ""),
+            "The party", "", "The party itself", "", "", "", "confirmed", "")]
+    seen = set()
+    for sec in report.get("sections") or ():
+        for it in sec.get("items") or ():
+            role = PARTY_VIEWS.get(it.get("view"))
+            if not role or it.get("suppressed") or it.get("ref") in seen:
+                continue
+            seen.add(it.get("ref"))
+            row = it.get("row") or {}
+            if it.get("through"):
+                o = (by_ref.get(it["through"]) or {}).get("title") or "one of its officers"
+                how = f"through {o}, an officer of the party"
+            elif it.get("via") == sref:
+                how = "the party's own " + role.lower()
+            else:
+                how = "linked to the party"
+            current = row.get("in_latest")
+            out.append((it.get("title") or "", it.get("kind") or "", role, it.get("entity_title") or "", how,
+                        _iso(row.get("appointed_on") or row.get("started_on")), _iso(row.get("ended_on")),
+                        "" if current is None else ("yes" if current and not row.get("ended_on") else "no"),
+                        "same name only" if it.get("near_link") or it.get("grade") == "near" else "confirmed",
+                        "Companies Office" if it.get("view", "").startswith("compan") or it.get("view") in
+                        ("directors", "shareholders") else (it.get("view") or "").replace("_", " ")))
+    return out
+
+
+def parties_csv(report: dict) -> bytes:
+    import csv
+    import io
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(CSV_HEAD)
+    w.writerows(parties(report))
+    return ("\ufeff" + buf.getvalue()).encode("utf-8")       # the mark Excel reads as UTF-8 (macrons)
+
+
+def build_for(conn, key: str, ref: str):
+    """The report a product builds for `ref`, as its page builds it."""
+    from products.report import build, connections, template
+    from products.board.panoptic import report_sections
+    t = template.by_name(BY_KEY[key][3])
+    kind, settings = connections.settings_for(conn, ref, None)
+    report = build.build(conn, ref, t, walker=connections.walker(settings, kind, stage=t.stage))
+    report_sections.bind(report)
+    return report
 
 
 #: the most companies one report asks the register about (the report's company and its people's other companies)
@@ -284,7 +354,10 @@ def page(conn, key: str, qs: dict) -> str:
             from products.board.panoptic import summary
             from products.board import catalogue
             top = summary.html(report, key, t, lights.current(), dict(catalogue.REGISTERS), lead=report_sections.about(report) + report_sections.others(report), conn=conn)
-            body = f"<style>{summary.CSS}{report_sections.CSS}</style>" + subject_head(report) + top + hnote + body   # "Records found" removed, 9 December 2026
+            csv_link = (f'<p class="pr-csv"><a href="{esc(CSV_PATH + "?" + urllib.parse.urlencode({"p": key, "ref": ref}))}" '
+                        f'download>Download the connected parties (CSV)</a> for your conflict check: every person and '
+                        f'company tied to this party, with their roles and dates, and no addresses.</p>')
+            body = f"<style>{summary.CSS}{report_sections.CSS}</style>" + subject_head(report) + csv_link + top + hnote + body   # "Records found" removed, 9 December 2026
         else:
             body = sr.in_tab(memo.search_results(q, search.search(conn, q, hide_removed=True), tname, since), tname)
             body = ('<p class="po-why">Removed companies, and the directors and shareholders of removed companies, '

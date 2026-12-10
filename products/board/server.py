@@ -63,6 +63,7 @@ import os
 import socketserver
 import sys
 import threading
+import re
 import urllib.parse
 
 from support.docstore import landing as docstore
@@ -71,6 +72,7 @@ from products.board import catalogue as cat
 from products.board import chat, collapse, db, document, dossier, graph, lights, lineage, links_view, near, panes, people, search, state, uses
 from products.board import feeds, news, panoptic, paper, papers_past, review, subject_report
 from products.board.panoptic import graph as panoptic_graph
+from products.board.panoptic import products as panoptic_products
 from products.board.panoptic import watch as panoptic_watch
 
 PORT = int(os.environ.get("QV4_BOARD_PORT") or 8420)
@@ -429,8 +431,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def send_bytes(self, data: bytes, ctype: str, cache: str, status: int = 200):
+    def send_bytes(self, data: bytes, ctype: str, cache: str, status: int = 200, headers: dict = None):
         self.send_response(status)
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", cache)
@@ -506,6 +510,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 with RENDER_LOCK, db.read_connect() as conn:
                     self.send_bytes(panoptic_graph.to_json(panoptic_graph.answer(conn, qs)).encode("utf-8"),
                                     "application/json; charset=utf-8", "no-store")
+                return
+            if url.path == panoptic_products.CSV_PATH:   # a report's connected parties as a CSV (Arthur, 10 December 2026)
+                key, ref = (qs.get("p") or [""])[0][:40], (qs.get("ref") or [""])[0][:600]
+                if key not in panoptic_products.BY_KEY or not ref:
+                    self.send_bytes(b"no such report\n", "text/plain; charset=utf-8", "no-store", 404)
+                    return
+                with RENDER_LOCK, db.read_connect() as conn:
+                    data = panoptic_products.parties_csv(panoptic_products.build_for(conn, key, ref))
+                name = re.sub(r"[^A-Za-z0-9]+", "-", ref.rsplit("/", 1)[-1])[:60] or "party"
+                self.send_bytes(data, "text/csv; charset=utf-8", "no-store",
+                                headers={"Content-Disposition": f'attachment; filename="connected-parties-{name}.csv"'})
                 return
             if url.path == panoptic.PATH or url.path.startswith(panoptic.PATH + "/"):   # Panoptic (Arthur, 4 December 2026)
                 with RENDER_LOCK, db.read_connect() as conn:
