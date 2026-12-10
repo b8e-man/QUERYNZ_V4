@@ -359,6 +359,11 @@ def page(conn, key: str, qs: dict) -> str:
                 ask_history(conn, report)
             except Exception:                   # an ask that fails never stops the report
                 pass
+            try:                                # its names asked of the business-number register (10 December 2026)
+                from products.board.panoptic import business
+                business.ask(conn, report)
+            except Exception:
+                pass
             try:
                 hnote = history_note(conn)
             except Exception:
@@ -376,6 +381,11 @@ def page(conn, key: str, qs: dict) -> str:
                 ltext = f"<style>{land.CSS}</style>" + land.html(land.gather(conn, report))
             except Exception:                   # a land read that fails never stops the report
                 ltext = ""
+            try:                                # sole traders, partnerships and trusts under its names
+                from products.board.panoptic import business
+                ltext += f"<style>{business.CSS}</style>" + business.html(business.gather(conn, report))
+            except Exception:
+                pass
             body = (f"<style>{summary.CSS}{report_sections.CSS}</style>" + subject_head(report) + csv_link + top + hnote
                     + ltext + body)   # "Records found" removed, 9 December 2026
         else:
