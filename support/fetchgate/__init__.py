@@ -75,6 +75,13 @@ HOLD_STATUSES = (403, 429, 503)
 #: transport failures (and the other 5xx) in a row on one host that hold it
 HOLD_STRIKES = 3
 REFUSALS_FILE = "refusals.jsonl"
+#: a hold for transport failures alone (timeouts, resets; no refusal) is tried again this long after it, by itself: a
+#: timeout is not the host asking us to stop (Arthur, 10 December 2026: "let's auto retry after 24 hours ... Unless this
+#: is refusals"); a 403, 429, 503 or a challenge still waits for a person
+TRANSPORT_RETRY = dt.timedelta(hours=24)
+#: every transport failure, one line each, so the cause can be found (Arthur, 10 December 2026: "keep a log of
+#: timeouts. we want to figure out why")
+TIMEOUTS_FILE = "timeouts.jsonl"
 CHALLENGE_MARKS = ("cf-chl", "challenge-platform", "just a moment", "attention required", "captcha",
                    "radware", "incapsula", "_incapsula_", "are you a human", "access denied",
                    "pardon our interruption")
@@ -97,9 +104,10 @@ HELD = {
 STOP_REQUESTS = {}
 #: stated floors (seconds between requests), one table, one home
 FLOORS = {
-    "web.archive.org": 1.0,
+    "web.archive.org": 1.5,               # stated 1.0 under the default's 1.5, which held it (10 December 2026)
     "www.odata.charities.govt.nz": 5.0,   # the Charities Register's feed (charities-capture-1, 20 October)
-    "api.business.govt.nz": 5.0,          # the NZBN register's entity detail (societies-1, 20 October)
+    "api.business.govt.nz": 1.0,          # the NZBN register's entity detail (societies-1, 20 October); one a second,
+                                          # the past-directors approval's ceiling (Arthur, 10 December 2026)
     "ideas.repec.org": 5.0,
     "greaterauckland.org.nz": 30.0,
     "farmersweekly.co.nz": 5.0,
@@ -285,9 +293,8 @@ def position_for(host: str, folder: str = None):
 
 def floor_for(host: str, robots: Robots = None) -> float:
     """The slowest of every floor that applies; never a caller's own number."""
-    cands = [DEFAULT_FLOOR_S]
-    if (s := stated_floor(host)) is not None:
-        cands.append(s)
+    s = stated_floor(host)                # a stated floor is the host's own; the default is for a host that states none
+    cands = [DEFAULT_FLOOR_S if s is None else s]
     if robots is not None:
         if robots.crawl_delay:
             cands.append(min(float(robots.crawl_delay), MAX_FLOOR_S))
@@ -433,24 +440,61 @@ def refusals(ledger_dir: str = None) -> dict:
     return out
 
 
-def refused_by(host: str, ledger_dir: str = None):
-    """Why the host is held, or None."""
+def is_transport(row: dict) -> bool:
+    """A hold written for transport failures alone, not a refusal."""
+    return row.get("kind") == "transport" or "transport failures in a row" in (row.get("why") or "")
+
+
+def retry_at(row: dict):
+    """When a hold for transport failures alone is tried again by itself; None for a refusal (a person clears it)."""
+    return dt.datetime.fromisoformat(row["at"]) + TRANSPORT_RETRY if is_transport(row) else None
+
+
+def refused_by(host: str, ledger_dir: str = None, now: dt.datetime = None):
+    """Why the host is held, or None. A hold for transport failures alone that is TRANSPORT_RETRY old is cleared here,
+    by the gate, with a line saying so."""
     row = refusals(ledger_dir).get((host or "").lower())
-    return None if row is None else f"held since {row['at']}: {row['why']}"
+    if row is None:
+        return None
+    again = retry_at(row)
+    if again is not None and (now or dt.datetime.now().astimezone()) >= again:
+        clear(host, by="fetch gate", why=f"tried again {TRANSPORT_RETRY.total_seconds() / 3600:.0f} hours after a hold "
+              "for timeouts alone (Arthur, 10 December 2026)", ledger_dir=ledger_dir)
+        return None
+    return f"held since {row['at']}: {row['why']}"
 
 
-def _line(host: str, state: str, why: str, by: str, ledger_dir: str = None) -> dict:
+def timeouts(days: int = 7, ledger_dir: str = None) -> list:
+    """The transport failures of the last `days` days, oldest first."""
+    since = dt.datetime.now().astimezone() - dt.timedelta(days=days)
+    out = []
+    try:
+        with open(os.path.join(ledger_dir or LEDGER_DIR, TIMEOUTS_FILE), encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    row = json.loads(line)
+                    if dt.datetime.fromisoformat(row["at"]) >= since:
+                        out.append(row)
+    except OSError:
+        pass
+    return out
+
+
+def _line(host: str, state: str, why: str, by: str, ledger_dir: str = None, kind: str = None) -> dict:
     row = {"host": host.lower(), "state": state, "why": why, "by": by,
            "at": dt.datetime.now().astimezone().isoformat(timespec="seconds")}
+    if kind:
+        row["kind"] = kind
     os.makedirs(ledger_dir or LEDGER_DIR, exist_ok=True)
     appendline.append_json(_refusals_path(ledger_dir), row, ensure_ascii=False)
     return row
 
 
-def hold(host: str, why: str, by: str = "fetch gate", ledger_dir: str = None) -> dict:
-    if refused_by(host, ledger_dir) is not None:
-        return refusals(ledger_dir)[host.lower()]
-    return _line(host, "held", why, by, ledger_dir)
+def hold(host: str, why: str, by: str = "fetch gate", ledger_dir: str = None, kind: str = None) -> dict:
+    held = refusals(ledger_dir).get(host.lower())
+    if held is not None and not (kind is None and is_transport(held)):
+        return held                     # a refusal over a timeouts' hold is written: it is not retried by itself
+    return _line(host, "held", why, by, ledger_dir, kind)
 
 
 def clear(host: str, by: str, why: str = "cleared", ledger_dir: str = None) -> dict:
@@ -462,12 +506,23 @@ def clear(host: str, by: str, why: str = "cleared", ledger_dir: str = None) -> d
     return _line(host, "cleared", why, by, ledger_dir)
 
 
-def _strike(host: str, why: str, ledger_dir: str = None, persist: bool = True):
-    """One transport failure or a 5xx other than 503; HOLD_STRIKES in a row hold the host."""
+def _strike(host: str, why: str, ledger_dir: str = None, persist: bool = True, url: str = "", seconds: float = None):
+    """One transport failure or a 5xx other than 503, logged; HOLD_STRIKES in a row hold the host, tried again by
+    itself after TRANSPORT_RETRY."""
     with _LOCK:
         n = _STRIKES[host] = _STRIKES.get(host, 0) + 1
-    if n >= HOLD_STRIKES and persist:
-        hold(host, f"{n} transport failures in a row, the last {why}", ledger_dir=ledger_dir)
+    if not persist:
+        return
+    try:
+        os.makedirs(ledger_dir or LEDGER_DIR, exist_ok=True)
+        appendline.append_json(os.path.join(ledger_dir or LEDGER_DIR, TIMEOUTS_FILE), {
+            "host": host.lower(), "url": url[:300], "why": why, "in_row": n,
+            "seconds": None if seconds is None else round(seconds, 1),
+            "at": dt.datetime.now().astimezone().isoformat(timespec="seconds")}, ensure_ascii=False)
+    except OSError:
+        pass
+    if n >= HOLD_STRIKES:
+        hold(host, f"{n} transport failures in a row, the last {why}", ledger_dir=ledger_dir, kind="transport")
 
 
 def _answered(host: str):
@@ -611,16 +666,18 @@ def open_url(url: str, *, timeout: int = 30, headers: dict = None, pacer: Pacer 
         # a hold is written for a real fetch, or where the caller named its own ledger (a test's tmp folder): an
         # injected fetch with no ledger never holds a real host in the live file
         persist = fetch is None or ledger_dir is not None
+        t0 = time.monotonic()
         try:
             got = fetch(url, timeout) if fetch is not None else _go(url, timeout, headers, max_bytes)
         except (OSError, http.client.HTTPException) as exc:
-            _strike(dec.host, f"{type(exc).__name__}: {str(exc)[:160]}", ledger_dir, persist)
+            _strike(dec.host, f"{type(exc).__name__}: {str(exc)[:160]}", ledger_dir, persist, url,
+                    time.monotonic() - t0)
             raise
         status, body, final = got[:3]
         if status in HOLD_STATUSES and persist:
             hold(dec.host, f"HTTP {status} on {url[:200]}", ledger_dir=ledger_dir)
         elif status in CHALLENGE_STATUSES:
-            _strike(dec.host, f"HTTP {status}", ledger_dir, persist)
+            _strike(dec.host, f"HTTP {status}", ledger_dir, persist, url, time.monotonic() - t0)
         else:
             _answered(dec.host)
         hdrs = got[3] if len(got) > 3 else {}

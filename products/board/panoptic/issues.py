@@ -79,7 +79,7 @@ def classify(reason: str) -> tuple:
     if m := _HOST.search(reason):
         host = m.group(1)
         if _TIMEOUTS.search(reason):
-            return "a host paused after timeouts", "arthur", host
+            return "a host paused after timeouts", "retries", host      # tried again by itself after a day (10 Dec 2026)
         return "a host refuses or challenges our reads", "provider", host
     if "provider" in reason or "estate-" in reason:
         return "the provider's copy is behind", "provider", ""
@@ -142,7 +142,7 @@ def ranked(issues: list) -> list:
 
 def choose(issues: list, rested: set, n: int = DAILY) -> list:
     """Today's five: the first `n` by rank that a person need not act on and no action has touched for REST_DAYS."""
-    waiting = {i["register"] for i in issues if i["remedy"] == "arthur"}   # a rerun behind a paused host would fail again
+    waiting = {i["register"] for i in issues if i["remedy"] in ("arthur", "retries")}   # a rerun behind a paused host would fail again
     return [i for i in ranked(issues) if i["remedy"] in ("provider", "rerun") and i["issue_id"] not in rested
             and not (i["remedy"] == "rerun" and i["register"] in waiting)][:n]
 
@@ -195,11 +195,65 @@ def write_seen(conn, issues: list, today: dt.date) -> None:
 
 # ── the tab ──
 REMEDY = {"provider": "asked of the provider", "rerun": "our job queued again", "arthur": "needs you",
+          "retries": "tried again by itself after a day",
           "listed": "listed only: no automatic remedy"}
 
 
-def page_body(seen: list, actions: list, today: dt.date, gaps: list = None) -> str:
-    """The tab's body from today's issues, the ledger's recent rows (dicts) and the reports' gaps (`gaps_part`)."""
+def paused_part(seen: list, held: dict, timeouts: list) -> str:
+    """The hosts the fetch gate paused after timeouts, at the top: when each is tried again by itself, and the week's
+    timeouts a host, so the cause can be found (Arthur, 10 December 2026: "add it to the issues at the top and keep a log
+    of timeouts. we want to figure out why")."""
+    from support import fetchgate
+    hosts = {}
+    for i in ranked(seen):
+        if i["remedy"] == "retries":
+            hosts.setdefault(i["target"], []).append(i["label"])
+    for h, row in (held or {}).items():
+        if fetchgate.is_transport(row):
+            hosts.setdefault(h, [])
+    per = {}
+    for t in timeouts or ():
+        per.setdefault(t["host"], []).append(t)
+    out = [f'<h3 class="iss-you">Paused after timeouts <span class="n">{len(hosts)}</span></h3>']
+    if not hosts:
+        out.append('<p class="iss-none">No host is paused.</p>')
+    else:
+        items = []
+        for h, labels in hosts.items():
+            row = (held or {}).get(h)
+            again = fetchgate.retry_at(row) if row else None
+            when = f'tried again by itself at {again:%-d %b %H:%M}' if again else "tried again by itself within a day"
+            items.append(f'<li class="iss-arthur"><b>{esc(h)}</b>' + (f' ({esc("; ".join(dict.fromkeys(labels)))})'
+                         if labels else "") + f': paused after {fetchgate.HOLD_STRIKES} timeouts in a row; {when}. '
+                         f'Nothing for you to do.</li>')
+        out.append('<ul class="iss-list">' + "".join(items) + "</ul>")
+    if per:
+        rows = []
+        for h, ts in sorted(per.items(), key=lambda x: -len(x[1])):
+            secs = [t["seconds"] for t in ts if t.get("seconds") is not None]
+            whys = {}
+            for t in ts:
+                k = re.sub(r"\s+", " ", t["why"])[:80]
+                whys[k] = whys.get(k, 0) + 1
+            hours = {}
+            for t in ts:
+                hr = dt.datetime.fromisoformat(t["at"]).hour
+                hours[hr] = hours.get(hr, 0) + 1
+            waited = f"{sum(secs) / len(secs):.0f} s" if secs else ""
+            what = "; ".join(f"{k} ({n})" for k, n in sorted(whys.items(), key=lambda x: -x[1])[:3])
+            busy = ", ".join(f"{hr:02d}:00 ({n})" for hr, n in sorted(hours.items(), key=lambda x: -x[1])[:4])
+            last = dt.datetime.fromisoformat(ts[-1]["at"])
+            rows.append(f'<tr class="iss-gap"><td>{esc(h)}</td><td>{len(ts):,}</td><td>{last:%-d %b %H:%M}</td>'
+                        f'<td>{waited}</td><td class="iss-detail">{esc(what)}</td><td class="iss-detail">{esc(busy)}</td></tr>')
+        out.append('<table class="iss-t"><tr><th>Host</th><th>Timeouts, 7 days</th><th>Last</th><th>Waited</th>'
+                   '<th>What failed</th><th>Busiest hours</th></tr>' + "".join(rows) + "</table>")
+    return "".join(out)
+
+
+def page_body(seen: list, actions: list, today: dt.date, gaps: list = None, held: dict = None,
+              timeouts: list = None) -> str:
+    """The tab's body from today's issues, the ledger's recent rows (dicts), the reports' gaps (`gaps_part`) and the
+    fetch gate's holds and timeouts (`paused_part`)."""
     by_issue = {}
     for a in actions:
         by_issue.setdefault(a["issue_id"], []).append(a)
@@ -216,6 +270,7 @@ def page_body(seen: list, actions: list, today: dt.date, gaps: list = None) -> s
     out = ['<section class="iss"><h2>Panoptic issues</h2>',
            f'<p class="iss-sub">What is wrong today with the records Panoptic reads ({len(seen)} open). Each day the five '
            'ranked first are acted on automatically: a provider ask, or our job queued again.</p>']
+    out.append(paused_part(seen, held, timeouts))
     out.append(f'<h3 class="iss-you">Needs you <span class="n">{len(you)}</span></h3>')
     if you:
         out.append('<ul class="iss-list">' + "".join(
@@ -241,7 +296,7 @@ def page_body(seen: list, actions: list, today: dt.date, gaps: list = None) -> s
     out.append(f'<h3>Acted on today <span class="n">{len(todays)}</span></h3>')
     out.append(f'<table class="iss-t">{head}{"".join(row(i) for i in todays)}</table>' if todays else
                '<p class="iss-none">Nothing acted on yet today: the daily run is at 07:30.</p>')
-    rest = [i for i in ranked(seen) if i not in todays and i["remedy"] != "arthur"]
+    rest = [i for i in ranked(seen) if i not in todays and i["remedy"] not in ("arthur", "retries")]
     out.append(f'<h3>Every open issue <span class="n">{len(rest)}</span></h3>')
     out.append(f'<table class="iss-t">{head}{"".join(row(i) for i in rest)}</table></section>')
     return "".join(out)
@@ -305,7 +360,9 @@ def render(conn, today: dt.date = None) -> str:
     seen = db.rows(conn, f"SELECT * FROM {SCHEMA}.seen WHERE day = %s", (day,)) if day else []
     acts = db.rows(conn, f"SELECT * FROM {SCHEMA}.actions WHERE day > %s ORDER BY at DESC",
                    ((day or today) - dt.timedelta(days=60),))
-    return f"<style>{CSS}</style>" + page_body(seen, acts, day or today, gaps_of(conn))
+    from support import fetchgate
+    return f"<style>{CSS}</style>" + page_body(seen, acts, day or today, gaps_of(conn), fetchgate.refusals(),
+                                               fetchgate.timeouts(GAP_DAYS))
 
 
 def main(argv=None) -> int:

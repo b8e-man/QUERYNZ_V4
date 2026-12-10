@@ -593,7 +593,7 @@ def test_the_backfill_s_hours_are_all_but_the_societies_asks_and_the_maintenance
     assert all(M.history_off_peak(at(20, h)) for h in (0, 6, 7, 12, 18, 21, 23)) and M.history_off_peak(at(21, 12))
     assert not any(M.history_off_peak(at(20, h)) for h in (1, 3, 5)), "the societies lane asks the same host then"
     assert not M.history_off_peak(at(21, 21, 30)) and not M.history_off_peak(at(21, 22, 30)), "never the Wednesday maintenance window"
-    assert M.HISTORY_FLOOR_S == 5.0 and M.FLOOR_S == 5.0
+    assert M.HISTORY_FLOOR_S == 1.0 and M.FLOOR_S == 5.0     # one a second (Arthur, 10 December 2026)
     assert 19 * 3600 / M.HISTORY_FLOOR_S <= M.HISTORY_DAILY_LIMIT
     assert M.HISTORY_TIERS[0][0].startswith("a registered company") and len(M.HISTORY_TIERS) == 4
     assert M.HISTORY_TIERS[-1][0] == "a removed company, removed before 2019"     # 3 December 2026: every removed company

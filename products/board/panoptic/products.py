@@ -356,7 +356,7 @@ def page(conn, key: str, qs: dict) -> str:
             top = summary.html(report, key, t, lights.current(), dict(catalogue.REGISTERS), lead=report_sections.about(report) + report_sections.others(report), conn=conn)
             csv_link = (f'<p class="pr-csv"><a href="{esc(CSV_PATH + "?" + urllib.parse.urlencode({"p": key, "ref": ref}))}" '
                         f'download>Download the connected parties (CSV)</a> for your conflict check: every person and '
-                        f'company tied to this party, with their roles and dates, and no addresses.</p>')
+                        f'company tied to this party.</p>')
             body = f"<style>{summary.CSS}{report_sections.CSS}</style>" + subject_head(report) + csv_link + top + hnote + body   # "Records found" removed, 9 December 2026
         else:
             body = sr.in_tab(memo.search_results(q, search.search(conn, q, hide_removed=True), tname, since), tname)

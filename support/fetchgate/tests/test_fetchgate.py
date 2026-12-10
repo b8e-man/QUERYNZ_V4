@@ -473,3 +473,34 @@ def test_a_front_piece_of_a_gzip_body_is_the_decoded_front(gated):
     assert _sent(gated, z, max_bytes=100).body == bytes(range(100))
     cut = _sent(gated, z[:150], max_bytes=150)
     assert cut.blocked == "" and cut.body and (bytes(range(256)) * 40).startswith(cut.body)
+
+
+def test_a_hold_for_timeouts_alone_is_logged_and_tried_again_after_a_day_and_a_refusal_is_not(tmp_path):
+    # Arthur, 10 December 2026: "let's auto retry after 24 hours ... Unless this is refusals"; "keep a log of timeouts"
+    import datetime as dt
+    led = str(tmp_path)
+    host = "slow.example"
+    fg.clear(host, by="test", ledger_dir=led)
+    for _ in range(fg.HOLD_STRIKES):
+        fg._strike(host, "TimeoutError: The read operation timed out", led, True, f"https://{host}/x", 30.0)
+    assert fg.refused_by(host, led) and len(fg.timeouts(7, led)) == fg.HOLD_STRIKES
+    assert fg.timeouts(7, led)[-1]["in_row"] == fg.HOLD_STRIKES and fg.timeouts(7, led)[0]["seconds"] == 30.0
+    later = dt.datetime.now().astimezone() + fg.TRANSPORT_RETRY + dt.timedelta(minutes=1)
+    assert fg.refused_by(host, led, now=dt.datetime.now().astimezone()) is not None      # not yet
+    assert fg.refused_by(host, led, now=later) is None                                    # a day on: tried again
+    assert fg.refusals(led).get(host) is None
+    fg.hold("refuser.example", "HTTP 429 on https://refuser.example/", ledger_dir=led)
+    assert fg.refused_by("refuser.example", led, now=later) is not None                   # a refusal waits for a person
+
+
+def test_a_refusal_over_a_timeouts_hold_is_written_and_is_not_retried_by_itself(tmp_path):
+    import datetime as dt
+    led, host = str(tmp_path), "both.example"
+    fg.hold(host, "3 transport failures in a row, the last x", ledger_dir=led, kind="transport")
+    fg.hold(host, "HTTP 403 on https://both.example/", ledger_dir=led)
+    later = dt.datetime.now().astimezone() + fg.TRANSPORT_RETRY * 2
+    assert "403" in fg.refused_by(host, led, now=later)
+
+
+def test_a_stated_floor_stands_below_the_default():
+    assert fg.floor_for("api.business.govt.nz") == 1.0 and fg.floor_for("unknown.example") == fg.DEFAULT_FLOOR_S

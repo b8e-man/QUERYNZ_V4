@@ -107,8 +107,10 @@ HISTORY_WHY = "history"
 #: accelerated 2 November 2026 (Arthur: "Accelerate the past roles acquisition"): the approval's ceiling of one request a
 #: second, over both off-peak windows. Ruling 187 (1 December 2026): nineteen hours a day, five seconds apart (the host's
 #: own floor in the fetch gate already held it there): 13,680 at most; the day's limit leaves a margin
-HISTORY_FLOOR_S = 5.0
-HISTORY_DAILY_LIMIT = 15000
+#: Arthur, 10 December 2026: "let's make the calls 1 second apart" (the gate's floor for the host is one second too):
+#: up to 68,400 in nineteen hours; the day's limit is ours (above that), the interface states none
+HISTORY_FLOOR_S = 1.0
+HISTORY_DAILY_LIMIT = 70000
 #: a call with no answer at all (a timeout, a reset) is recorded, skipped and asked another night; this many in a row stop
 #: the run (the host is down or refusing). An HTTP 400 for one entity (9429052826788, 29 and 30 November 2026, which ended the night at its
 #: own place in the order) is the same: skipped, asked another night. A block, a challenge or any other status still stops it at once
