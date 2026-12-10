@@ -227,6 +227,17 @@ priority = 128   # unique (4 November 2026)
 command = ["python", "-m", "checks.source_lights"]
 every_s = 1800
 
+[jobs.qv4-schema-apply]
+description = "Every 15 minutes: each lane's standing tables and views (<lane>/standing.sql: queues, ledgers, request tables and the published functions and views over them) applied on the primary from the release copy where a file changed, skipped by its sha256 where not; only create-if-missing, add-column-if-missing, create-or-replace and grants, each file in a transaction with a 5 s lock limit tried three times, then refused naming the session holding the lock (support/schema; Arthur, 10 December 2026). Nothing until Arthur's first apply."
+needs = "processor"
+memory_gb = 0.2
+deadline_s = 300
+query_timeout_s = 90
+class = "due"
+priority = 148   # unique (10 December 2026)
+command = ["python", "-m", "support.schema", "apply", "--job"]
+every_s = 900
+
 [jobs.qv4-standby-check]
 description = "Every 15 minutes, on whichever box claims it: is there a live standby? Asks the primary (a connected standby, an active slot, under 20 GB behind) and this box's takeover agent (a standby that says it is not caught up is red), and sends one alarm while red, at most every 6 hours (checks/standby.py). 24 November 2026: node2 had replayed nothing since 7 November and nothing said so."
 needs = "processor"
@@ -2326,5 +2337,5 @@ query_timeout_s = 60
 class = "due"
 priority = 147
 command = ["python", "-m", "products.board.panoptic.issues", "--act"]
-boxes = ["node2"]   # beside the channel's tunnel
+boxes = ["node2"]   # beside the channel's tunnel to the provider, which runs on node2 only
 at_local = "07:30"

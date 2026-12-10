@@ -131,3 +131,16 @@ def test_a_held_lock_is_tried_again_then_refused_naming_who_holds_it(sample, mon
     finally:
         other.rollback()
         other.close()
+
+
+def test_a_release_from_a_session_the_owner_login_refuses_leaves_the_setup_to_the_job(monkeypatch):
+    import support.db as db
+
+    def refused(*a, **k):
+        raise db.LiveRefused("no mark")
+    monkeypatch.setattr(S, "files_at", lambda copy, sha: {"registers/companies/standing.sql": GOOD})
+    monkeypatch.setattr(db, "connect", refused)
+    assert S.apply_commit("c", "s")["action"] == "left to qv4-schema-apply"
+    monkeypatch.setattr(S, "files_at", lambda copy, sha: {"f": GOOD + "DELETE FROM lane.q;"})
+    with pytest.raises(S.Refused, match="may not hold"):
+        S.apply_commit("c", "s")

@@ -96,7 +96,9 @@ def _windowed():
         except Exception:  # noqa: BLE001 — a module that does not import is another test's failure
             continue
         if callable(getattr(mod, "off_peak", None)):
-            out.append((name, jt, mod.off_peak))
+            # the companies monitor's day runs keep the backfill's hours (10 December 2026)
+            hours = mod.history_off_peak if "--requests" in jt.command and hasattr(mod, "history_off_peak") else mod.off_peak
+            out.append((name, jt, hours))
     return out
 
 

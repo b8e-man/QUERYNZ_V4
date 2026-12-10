@@ -730,7 +730,7 @@ def test_the_shipped_catalogue_wires_the_chain():
         lane = n.removeprefix("qv4-names-")
         assert n in jts[f"qv4-{lane}-load"].then, n
         assert jts[n].command == ("python", "-m", "links.rows", "--register", lane.replace("-", "_")), n
-    assert jts["qv4-links-build"].then == ("qv4-sightings-forms", "qv4-scan-rerun")   # the stale scans re-run on new links (2 November 2026)
+    assert jts["qv4-links-build"].then == ("qv4-sightings-forms", "qv4-scan-rerun", "qv4-links-news")   # the stale scans re-run on new links (2 November 2026); the news ties remade, a crash empties them (10 December 2026)
     assert "qv4-scan-rerun" in jts["qv4-gazette-load"].then
     assert set(jts["qv4-sightings-forms"].then) == {f"qv4-sightings-{x}" for x in ("beehive", "hansard", "parliament", "courts", "news")}
     assert jts["qv4-sightings-news"].then == ("qv4-links-news",) and "qv4-sightings-news" in jts["qv4-news-read"].then   # curation step 1 (27 November 2026)

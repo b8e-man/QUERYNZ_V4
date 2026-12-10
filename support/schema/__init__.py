@@ -342,10 +342,37 @@ def apply(conn, files: dict, commit: str = "", *, first: bool = False, sleep=tim
 
 
 def apply_commit(copy: str, sha: str, log=print) -> dict:
-    """The release's step: the commit's files applied on the primary, before the copy moves."""
+    """The release's step: the commit's files checked (no database), then applied on the primary before the copy moves
+    where the session may use the owner login. The live owner login is refused to a session without the worker's or the
+    integrator's mark (support.db.LiveRefused): the setup is then left to the job qv4-schema-apply, which applies the
+    release copy's files within 15 minutes, and code that reads a new table waits for it (to_regclass)."""
     from support import db
     files = files_at(copy, sha)
     if not files:
         return {"action": "none", "applied": [], "unchanged": 0}
-    with db.connect(db.OWNER_KEY, "querynz_v4") as conn:
+    bad = [p for path, t in files.items() for p in lint(path, t)]
+    if bad:
+        raise Refused("; ".join(bad))
+    try:
+        conn = db.connect(db.OWNER_KEY, "querynz_v4")
+    except db.LiveRefused:
+        return {"action": "left to qv4-schema-apply", "applied": [], "unchanged": 0}
+    with conn:
         return apply(conn, files, sha, log=log)
+
+
+def job(log=print) -> int:
+    """qv4-schema-apply: the release copy's files, applied where changed (nothing until Arthur's first apply)."""
+    from support import db, jobrun
+    started = jobrun.now()
+    try:
+        with db.connect(db.OWNER_KEY, "querynz_v4") as conn:
+            out = apply(conn, files_here(), log=log)
+    except Refused as exc:
+        jobrun.record("qv4-schema-apply", False, f"not applied: {exc}"[:2000], started, {})
+        log(f"schema: not applied: {exc}")
+        return 1
+    detail = f"{out['action']}; applied {', '.join(out['applied']) or 'nothing'}; {out['unchanged']} unchanged"
+    jobrun.record("qv4-schema-apply", True, detail, started, {"applied": len(out["applied"])})
+    log(f"schema: {detail}")
+    return 0

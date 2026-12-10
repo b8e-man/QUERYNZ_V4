@@ -9,6 +9,8 @@ def main(argv=None) -> int:
         bad = schema.check()
         print("\n".join(bad) or f"schema: {len(schema.files_here())} standing file(s), nothing wrong")
         return 1 if bad else 0
+    if argv[:2] == ["apply", "--job"]:
+        return schema.job()
     if argv[:1] == ["apply"]:
         from support import db
         with db.connect(db.OWNER_KEY, "querynz_v4") as conn:
