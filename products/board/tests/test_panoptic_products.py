@@ -42,5 +42,17 @@ def test_the_report_names_its_party_first():
 def test_the_ppsr_is_a_mock_up_that_says_pending():
     h = PR.subject_head({"subject": {"title": "X LIMITED", "kind": "organisation", "ref": "companies:companies/1"}})
     assert '<details class="pr-ppsr"><summary>Search the Personal Property Securities Register</summary>' in h
-    assert h.count("<p>Feature pending.</p>") == 4 and "Credit report" in h and "Criminal record check" in h
+    assert h.count("<p>Feature pending.</p>") == 2 and "Credit report" in h and "Criminal record check" in h
+    assert h.count("that can be connected to this report") == 2   # the paid searches (Arthur, 10 December 2026)
     assert "watch-list screening" in h and "vehicle" not in h
+
+
+def test_a_report_asks_for_its_company_and_its_people_s_own_companies_only():
+    # Arthur, 10 December 2026: past directors asked for at report time
+    from products.board.panoptic import products as P
+    r = {"subject": {"ref": "companies:companies/9429047814448"}, "sections": [{"items": [
+        {"view": "directors", "through": "directors:a", "row": {"entity_key": "companies/9429033790923"}},
+        {"view": "shareholders", "through": "directors:a", "row": {"entity_key": "companies/9429033790923"}},
+        {"view": "directors", "through": "directors:a", "near_link": True, "row": {"entity_key": "companies/1"}},
+        {"view": "directors", "row": {"entity_key": "companies/9429000000002"}}]}]}
+    assert P.history_nzbns(r) == ["9429047814448", "9429033790923"]

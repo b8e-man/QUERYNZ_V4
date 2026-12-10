@@ -946,3 +946,17 @@ def test_the_filings_queue_holds_each_company_in_liquidation_once():
     sql = F.WANTED.format(e="x")
     assert "ILIKE '%%liquidation%%'" in sql and "in_latest" in sql and "'LTD'" in sql
     assert F.url(N1).endswith(f"/entities/{N1}/filings")
+
+
+def test_the_day_s_run_answers_the_requests_alone_in_the_backfill_s_hours(night):
+    # 10 December 2026: a Deep Search's companies answered the same day; the watches stay the night's
+    conn, T = night["conn"], night["T"]
+    night["answers"][N1] = _answer(N1, addresses=[])
+    night["answers"][N2] = _answer(N2, addresses=[])
+    conn.execute(f"INSERT INTO {T.watch} (nzbn, product, asked_by, asked_at, every_days) VALUES (%s, 'test', "
+                 f"session_user, %s, 7)", (N2, night["clock"]["now"]))
+    night["clock"]["now"] = night["clock"]["now"].replace(hour=10)        # 10:00 NZ: not the night's hours
+    night["ask"](N1)
+    assert night["go"]()["stopped"] == "off-peak ended"                   # the night run waits for its hours
+    out = night["go"](requests_only=True)
+    assert out["answered"] == 1 and out["watches"] == 0

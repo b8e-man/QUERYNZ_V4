@@ -880,6 +880,18 @@ command = ["python", "-m", "registers.companies.monitor", "--history", "--budget
 at_local = ["06:02", "09:05", "12:05", "15:05", "18:05", "21:05", "00:05"]   # 06:02 to 00:05 NZDT: history_off_peak's nineteen hours (ruling 187, 1 December 2026)
 nice = 10
 
+[jobs.qv4-companies-requests]
+description = "Companies: the products' requests answered by day (Arthur, 10 December 2026: past directors 'can we speed this up?'): a Deep Search asks for its company's and its people's other companies' entity detail through pub.request_company_check; every three hours in the backfill's hours (ruling 187) this answers the waiting requests alone, one gated call at least 5 s apart, its own day's limit of 1,500; no watch and no change search (those stay the night run's); the backfill pauses while it runs."
+needs = "processor"
+memory_gb = 0.3
+deadline_s = 1800
+query_timeout_s = 60
+class = "due"
+priority = 199
+command = ["python", "-m", "registers.companies.monitor", "--night", "--requests", "--budget-s", "1500"]
+at_local = ["06:35", "09:35", "12:35", "15:35", "18:35", "21:35"]
+nice = 10
+
 [jobs.qv4-companies-filings-queue]
 description = "Companies: fills companies.filings_wanted with every company in liquidation in the latest file, once each (Arthur, 3 December 2026: each liquidated company's filing list from the register, about 5,100 calls, at the backfill's pace and hours). Makes no call: qv4-companies-history asks the queue ahead of its own (registers/companies/filings.py). No clock; enqueued by hand."
 needs = "processor"

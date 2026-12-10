@@ -7,6 +7,8 @@ searched, a row chosen, and the report drawn on that row. The report is the one 
 """
 from __future__ import annotations
 
+import datetime as dt
+
 import re
 import urllib.parse
 
@@ -77,6 +79,7 @@ CSS = """
 .paper.civic .pr-subj h2{font:700 28px var(--head,Georgia,serif);margin:.2rem 0 .3rem}
 .paper.civic .pr-subj .pr-meta{font-size:14px;color:var(--mute);margin:0}
 .paper.civic .pr-pending{display:flex;flex-wrap:wrap;gap:.5rem;align-items:flex-start;margin:.7rem 0 0}
+.paper.civic .pr-history{font-size:13px;color:var(--mute);border-left:3px solid var(--line);padding:.3rem .7rem;margin:0 0 1rem}
 .paper.civic .pr-ppsr{margin:0}
 .paper.civic .pr-ppsr summary{display:inline-block;cursor:pointer;list-style:none;font:600 13px var(--body);
   padding:.4rem .8rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
@@ -154,13 +157,84 @@ def subject_head(report: dict) -> str:
             + (f' · <a href="{esc(dossier)}">its dossier</a>' if dossier else "") + "</p>" + PPSR + "</div>")
 
 
+#: the most companies one report asks the register about (the report's company and its people's other companies)
+ASK_AT_MOST = 60
+_ASKED: dict = {}                               # nzbn -> the day this board last asked for it
+
+
+def history_nzbns(report: dict) -> list:
+    """The report's company and every company its people's own rows reach, as business numbers."""
+    out = []
+    ref = (report.get("subject") or {}).get("ref") or ""
+    if ref.startswith("companies:companies/"):
+        out.append(ref.split("/")[1])
+    for sec in report.get("sections") or ():
+        for it in sec.get("items") or ():
+            if it.get("view") in ("directors", "shareholders") and it.get("through") and not it.get("near_link"):
+                ek = str((it.get("row") or {}).get("entity_key") or "")
+                if ek.startswith("companies/"):
+                    out.append(ek.split("/")[1])
+    return [n for n in dict.fromkeys(out) if n.isdigit()]
+
+
+def ask_history(conn, report: dict, today: dt.date = None) -> int:
+    """Asks the register for the past directors of the report's companies not answered yet, so they arrive the same day
+    rather than in the backfill's turn (Arthur, 10 December 2026: "can we speed this up?"); the count asked. Through
+    the product login's one published function; the monitor answers within about three hours."""
+    from products.board import db
+    today = today or dt.date.today()
+    want = [n for n in history_nzbns(report) if _ASKED.get(n) != today][:ASK_AT_MOST]
+    if not want:
+        return 0
+    held = {r[0] for r in conn.execute("SELECT DISTINCT nzbn FROM companies.calls WHERE nzbn = ANY(%s) AND status IN "
+                                       "(200, 404)", (want,)).fetchall()}
+    ask = [n for n in want if n not in held]
+    if ask:
+        with db.scan_connect() as pc:
+            for n in ask:
+                pc.execute("SELECT pub.request_company_check(%s, NULL, 'panoptic-deep-search')", (n,))
+    for n in want:
+        _ASKED[n] = today
+    return len(ask)
+
+
+def history_note(conn, today: dt.date = None) -> str:
+    """How much of the register's director history is held, and when it will be whole at the pace of the last seven
+    days (Arthur, 10 December 2026: "add a note indicating the expected completion date")."""
+    today = today or dt.date.today()
+    answered, registered, _ = conn.execute("SELECT * FROM pub.company_history_coverage").fetchone()
+    week = conn.execute("SELECT count(*) FROM companies.calls WHERE why = 'history' AND at > now() - interval '7 days'"
+                        ).fetchone()[0]
+    left = max(0, registered - answered)
+    pct = 100 * answered / registered if registered else 0
+    if not left:
+        return ""
+    when = ""
+    if week:
+        done = today + dt.timedelta(days=int(left / (week / 7)) + 1)
+        when = f" At the present pace it will be complete for every registered company by about {done:%-d %B %Y}."
+    return (f'<p class="pr-history">Past directors come from the Companies Office\'s own history, which we have for '
+            f'{answered:,} of {registered:,} registered companies so far ({pct:.0f}%).{when} Until then a company\'s '
+            f'earlier directors, and companies its people left before they failed, may be missing. This report has asked '
+            f'for its own companies\' histories; they arrive within about three hours.</p>')
+
+
 #: per-subject searches we will never hold whole, kept as mock-ups that say "Feature pending." (Arthur, 9 December 2026:
 #: "ppsr is retired as a feature but has a mock up button on the report that can be clicked and says "feature pending."";
 #: then the credit report, the criminal record check and watch-list screening beside it, the motor vehicle check left off)
 PENDING = ("Search the Personal Property Securities Register", "Credit report", "Criminal record check",
            "Politically exposed person and watch-list screening")
+#: the paid searches the report can connect to on request (Arthur, 10 December 2026: "make a note that it is a paid service
+#: that can easily be connected")
+PAID = {"Search the Personal Property Securities Register":
+            "A paid search, charged per search, that can be connected to this report: the securities registered over "
+            "this company's assets would then show here.",
+        "Credit report":
+            "A paid service from a credit bureau, charged per report, that can be connected to this report: its credit "
+            "history and score would then show here."}
 PPSR = ('<div class="pr-pending">' + "".join(
-    f'<details class="pr-ppsr"><summary>{esc(x)}</summary><p>Feature pending.</p></details>' for x in PENDING) + "</div>")
+    f'<details class="pr-ppsr"><summary>{esc(x)}</summary><p>{esc(PAID.get(x, "Feature pending."))}</p></details>'
+    for x in PENDING) + "</div>")
 
 
 def page(conn, key: str, qs: dict) -> str:
@@ -197,12 +271,20 @@ def page(conn, key: str, qs: dict) -> str:
                 state.record_gaps(key, report)
             except Exception:                   # a gap not recorded never stops the report
                 pass
+            try:                                # its companies' past directors asked for now (10 December 2026)
+                ask_history(conn, report)
+            except Exception:                   # an ask that fails never stops the report
+                pass
+            try:
+                hnote = history_note(conn)
+            except Exception:
+                hnote = ""
             body = report_sections.body(report, sr.in_tab(memo.html_body(report), tname))
             from products.board import lights
             from products.board.panoptic import summary
             from products.board import catalogue
             top = summary.html(report, key, t, lights.current(), dict(catalogue.REGISTERS), lead=report_sections.about(report) + report_sections.others(report), conn=conn)
-            body = f"<style>{summary.CSS}{report_sections.CSS}</style>" + subject_head(report) + top + body   # "Records found" removed, 9 December 2026
+            body = f"<style>{summary.CSS}{report_sections.CSS}</style>" + subject_head(report) + top + hnote + body   # "Records found" removed, 9 December 2026
         else:
             body = sr.in_tab(memo.search_results(q, search.search(conn, q, hide_removed=True), tname, since), tname)
             body = ('<p class="po-why">Removed companies, and the directors and shareholders of removed companies, '

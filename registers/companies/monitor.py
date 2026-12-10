@@ -94,6 +94,9 @@ KEY_NAME = "NZBN_API_KEY"
 KEY_HEADER = "Ocp-Apim-Subscription-Key"
 #: the interface states no rate limit (portal.api.business.govt.nz/api/nzbn, read 21 October 2026); ours
 DAILY_LIMIT = 300
+#: the day's runs answering the products' requests (a Deep Search asks up to 60 companies): their own day's limit, the
+#: same floor, inside the backfill's hours (10 December 2026)
+REQUESTS_DAILY_LIMIT = 1500
 #: THE HISTORY BACKFILL (Arthur, 1 November 2026, the overnight's approval 3: "a 20-company sample tonight; if it gives role
 #: history, a qv4- capture job at one request a second at most, off-peak, with each answer saved once"). The monthly
 #: files list current roles only and drop every role of a removed company (1,052,208 removed companies hold none); the
@@ -284,7 +287,7 @@ def history_off_peak(t: dt.datetime) -> bool:
 
 
 #: the other jobs that ask the same host. The gate's pacer is one process's, so the backfill waits while one of them runs
-HOST_JOBS = ("qv4-companies-monitor", "qv4-societies-capture", "qv4-limited-partnerships-capture",
+HOST_JOBS = ("qv4-companies-monitor", "qv4-companies-requests", "qv4-societies-capture", "qv4-limited-partnerships-capture",
              "qv4-insolvency-capture", "qv4-insolvency-removals")
 
 
@@ -980,17 +983,19 @@ def due_watches(conn, T: Tables, now: dt.datetime) -> list:
 
 def run(conn, schema: str = "companies", shared: bool = False, *, budget_s: float = DEFAULT_BUDGET_S,
         change_search: ChangeSearch = None, anytime: bool = False, key: str = None, fetch=None, pacer=None, now=None,
-        daily_limit: int = DAILY_LIMIT,
+        daily_limit: int = DAILY_LIMIT, requests_only: bool = False,
         positions_dir: str = None, ledger_dir: str = None, log=print, record: bool = True) -> dict:
     """One night: the waiting requests, oldest first, then the due watches,
     one gated call each, until both are done, the budget or the day's limit
-    is spent, off-peak ends, or a read fails."""
+    is spent, off-peak ends, or a read fails. `requests_only` (the day's runs, 10 December 2026): the waiting requests
+    alone, in the backfill's hours (ruling 187), so a report's companies are answered the same day; no watch, no
+    change search."""
     from support import jobrun
     T = Tables(schema, shared)
     now = now or now_nz
     started, t0 = jobrun.now(), time.monotonic()
     version = profile_version()
-    change_search = change_search or CHANGE_SEARCH
+    change_search = None if requests_only else (change_search or CHANGE_SEARCH)   # the day's runs make no search
     if change_search:
         conn.execute(SEARCH_DDL.format(t=T.change_searches))
     counts = {"requests": 0, "answered": 0, "from_today": 0, "set_aside": 0, "watches": 0, "calls": 0,
@@ -999,7 +1004,7 @@ def run(conn, schema: str = "companies", shared: bool = False, *, budget_s: floa
 
     def stop_why(more: int = 0):
         """`more`: the calls of tonight's search, not yet in its row."""
-        if not anytime and not off_peak(now()):
+        if not anytime and not (history_off_peak if requests_only else off_peak)(now()):
             return "off-peak ended"
         if time.monotonic() - t0 >= budget_s:
             return "budget spent"
@@ -1070,7 +1075,7 @@ def run(conn, schema: str = "companies", shared: bool = False, *, budget_s: floa
         conn.commit()
         if stopped:
             break
-    if not stopped:
+    if not stopped and not requests_only:
         due = due_watches(conn, T, now())
         if change_search:
             due = [n for n in due if not today(n)]
@@ -1242,6 +1247,9 @@ def main(argv=None) -> int:
         budget = float(argv[argv.index("--budget-s") + 1]) if "--budget-s" in argv else DEFAULT_BUDGET_S
         with db.connect(db.OWNER_KEY, "querynz_v4") as conn:
             conn.execute("SET statement_timeout = '60s'")
+            if "--requests" in argv:       # the day's runs: the products' requests alone (10 December 2026)
+                return 0 if run(conn, budget_s=budget, anytime="--anytime" in argv, requests_only=True,
+                                daily_limit=REQUESTS_DAILY_LIMIT)["ok"] else 1
             return 0 if run(conn, budget_s=budget, anytime="--anytime" in argv)["ok"] else 1
     if "--rebuild" in argv:
         with db.connect(db.OWNER_KEY, "querynz_v4") as conn:
