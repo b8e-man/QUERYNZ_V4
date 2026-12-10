@@ -975,7 +975,15 @@ def test_a_name_search_keeps_the_entries_that_are_not_companies(night):
              {"classificationCode": "A014110", "classificationDescription": "Sheep farming"}],
          "tradingNames": [{"name": "Happer Station"}]},
         {"nzbn": "9429000000003", "entityName": "HAPPER FAMILY TRUST", "entityTypeCode": "Trading_Trust"}]}
-    conn.execute(M.name_ddl(T, live=False))
+    # the standing file's tables, in the test's schema as the lane's load names them
+    import os
+    from support import schema as SC
+    from registers.companies import load as CL
+    with open(os.path.join(os.path.dirname(CL.__file__), "standing.sql"), encoding="utf-8") as f:
+        text = f.read().replace("companies.", f"{night['T'].name_searches.rsplit('name_searches', 1)[0]}")
+    for st in SC.statements(text):
+        if st.upper().startswith("CREATE TABLE"):
+            conn.execute(st)
     sid = conn.execute(f"INSERT INTO {T.name_searches} (term, product, asked_by) VALUES (%s, 'test', session_user) "
                        f"RETURNING id", (term,)).fetchone()[0]
     out = night["go"](requests_only=True, anytime=True)

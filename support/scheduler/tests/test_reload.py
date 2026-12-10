@@ -126,5 +126,5 @@ def test_release_state_asks_git_whether_the_commit_is_on_origin_main(tmp_path):
     assert "edited" in wk.release_state(cat)
     assert "git cannot say" in wk.release_state(tmp_path / "nowhere")
     copy = tmp_path / "release"
-    rel.release(str(copy), repo=str(work), log_path=str(tmp_path / "log"), venv=False, log=lambda m: None)
+    rel.release(str(copy), repo=str(work), log_path=str(tmp_path / "log"), venv=False, log=lambda m: None, schema=False)
     assert wk.release_state(copy / "support" / "scheduler") is None, "the release copy always passes"

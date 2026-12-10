@@ -346,52 +346,6 @@ COMPANY_KINDS = frozenset({"LTD", "ULTD", "UNLTD", "COOP", "ASIC", "NON_ASIC"})
 NAME_PAGE = 100
 
 
-def name_ddl(T, live: bool) -> str:
-    """The search's two tables (a product's request, and each entry an answer lists that is not a company of the monthly
-    files: no address is in an entry), made by the monitor itself; and, in the lane's own schema, the product's one way
-    in (pub.request_name_search) and the published view of each term's newest answer (pub.business_name_hits)."""
-    out = f"""
-CREATE TABLE IF NOT EXISTS {T.name_searches} (
-    id bigserial PRIMARY KEY,
-    term text NOT NULL CHECK (length(term) BETWEEN 3 AND 200),
-    product text NOT NULL CHECK (product ~ '^[a-z0-9][a-z0-9_/-]{{0,63}}$'),
-    asked_by text NOT NULL,
-    asked_at timestamptz NOT NULL DEFAULT now(),
-    state text NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'answered', 'set_aside')),
-    answered_at timestamptz,
-    document text CHECK (document ~ '^[0-9a-f]{{64}}$'),
-    total integer,
-    reason text,
-    attempts integer NOT NULL DEFAULT 0);
-CREATE TABLE IF NOT EXISTS {T.name_hits} (
-    search_id bigint NOT NULL REFERENCES {T.name_searches} (id),
-    nzbn text NOT NULL, name text NOT NULL, entity_type text, type_description text, status text, registered_on date,
-    industry text, trading_names text,
-    PRIMARY KEY (search_id, nzbn));
-"""
-    if not live:
-        return out
-    return out + f"""
-CREATE OR REPLACE FUNCTION pub.request_name_search(p_term text, p_product text) RETURNS bigint
-LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-    WITH had AS (SELECT id FROM {T.name_searches} WHERE lower(term) = lower(btrim(p_term))
-                 AND (state = 'waiting' OR asked_at > now() - interval '1 day') ORDER BY asked_at DESC LIMIT 1),
-         made AS (INSERT INTO {T.name_searches} (term, product, asked_by)
-                  SELECT btrim(p_term), p_product, session_user WHERE NOT EXISTS (SELECT 1 FROM had) RETURNING id)
-    SELECT id FROM had UNION ALL SELECT id FROM made
-$$;
-REVOKE ALL ON FUNCTION pub.request_name_search(text, text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION pub.request_name_search(text, text) TO qv4_product;
-CREATE OR REPLACE VIEW pub.business_name_hits AS
-SELECT s.term, s.answered_at, s.total, s.document, h.nzbn, h.name, h.entity_type, h.type_description, h.status,
-       h.registered_on, h.industry, h.trading_names
-FROM (SELECT DISTINCT ON (lower(term)) * FROM {T.name_searches} WHERE state = 'answered'
-      ORDER BY lower(term), answered_at DESC) s
-JOIN {T.name_hits} h ON h.search_id = s.id;
-GRANT SELECT ON pub.business_name_hits TO qv4_read, qv4_product;
-"""
-
-
 def name_search_url(term: str) -> str:
     return f"{BASE}/entities?" + urllib.parse.urlencode({"search-term": term, "page-size": NAME_PAGE})
 
@@ -1092,8 +1046,9 @@ def run(conn, schema: str = "companies", shared: bool = False, *, budget_s: floa
         day = nz_day(now())
         made = more + conn.execute(f"SELECT count(*) FROM {T.calls} WHERE day = %s AND why <> %s",
                                    (day, HISTORY_WHY)).fetchone()[0]
-        made += conn.execute(f"SELECT count(*) FROM {T.name_searches} WHERE answered_at >= %s::date AND "
-                             f"answered_at < %s::date + 1", (day, day)).fetchone()[0]
+        if conn.execute("SELECT to_regclass(%s) IS NOT NULL", (T.name_searches,)).fetchone()[0]:
+            made += conn.execute(f"SELECT count(*) FROM {T.name_searches} WHERE answered_at >= %s::date AND "
+                                 f"answered_at < %s::date + 1", (day, day)).fetchone()[0]
         if change_search:
             made += conn.execute(f"SELECT coalesce(sum(pages), 0) FROM {T.change_searches} WHERE day = %s",
                                  (day,)).fetchone()[0]
@@ -1119,10 +1074,10 @@ def run(conn, schema: str = "companies", shared: bool = False, *, budget_s: floa
         return got, ref, cid
 
     counts["name searches"] = 0
-    conn.execute(name_ddl(T, live=schema == "companies" and not shared))
-    conn.commit()
+    # the search's tables are standing (registers/companies/standing.sql, made by the release): none yet, none asked
+    searching = conn.execute("SELECT to_regclass(%s) IS NOT NULL", (T.name_searches,)).fetchone()[0]
     for sid, term in conn.execute(f"SELECT id, term FROM {T.name_searches} WHERE state = 'waiting' ORDER BY asked_at, id"
-                                  ).fetchall():
+                                  ).fetchall() if searching else ():
         if (stopped := stop_why()):
             break
         got = _gated(name_search_url(term), key=key, fetch=fetch, pacer=pacer, positions_dir=positions_dir,

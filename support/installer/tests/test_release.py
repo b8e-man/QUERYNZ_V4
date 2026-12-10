@@ -43,7 +43,7 @@ def estate(tmp_path):
 
 def go(e, sha=None, **k):
     lines = []
-    rec = rel.release(str(e["copy"]), sha, repo=str(e["work"]), log_path=str(e["log"]), venv=False, log=lines.append, **k)
+    rec = rel.release(str(e["copy"]), sha, repo=str(e["work"]), log_path=str(e["log"]), venv=False, log=lines.append, **{"schema": False, **k})
     return rec, lines
 
 
@@ -165,3 +165,22 @@ def test_the_cli_refuses_with_exit_1(estate, capsys):
     assert cli.main(["release", "--copy", str(estate["copy"]), "--repo", str(estate["work"])]) == 1
     assert "release refused" in capsys.readouterr().err
     assert json.loads(json.dumps(rel.record(str(estate["copy"]))))["commit"] == estate["first"]
+
+
+def test_a_commit_whose_database_setup_is_refused_is_not_moved_to(estate):
+    # support/schema (Arthur, 10 December 2026): the code never runs without its tables
+    from support import schema as S
+    go(estate)
+    new = commit(estate["work"], "registers/x/standing.sql", "CREATE SCHEMA IF NOT EXISTS x;\n", "a standing file")
+
+    def refuse(copy, sha, log=print):
+        assert sha == new
+        raise S.Refused("registers/x/standing.sql: 'CREATE …' failed: boom")
+    with pytest.raises(rel.Refused, match="nothing was moved: registers/x/standing.sql"):
+        go(estate, schema=refuse)
+    assert head(estate) == estate["first"]
+    seen = []
+    rec, lines = go(estate, schema=lambda copy, sha, log=print: seen.append(sha) or {"action": "applied",
+                                                                                 "applied": ["registers/x/standing.sql"]})
+    assert head(estate) == new and seen == [new] and rec["database_setup"] == "applied"
+    assert "database setup applied (registers/x/standing.sql)" in lines[0]

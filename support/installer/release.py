@@ -143,7 +143,7 @@ def _restart_owed(copy: str, prev: str | None, sha: str) -> tuple[bool, list[str
 
 
 def release(copy: str = RELEASE, commit: str = None, *, origin: str = None, repo: str = None, log_path: str = None,
-            venv: bool = True, sh=None, log=print, now=None) -> dict:
+            venv: bool = True, sh=None, log=print, now=None, schema=True) -> dict:
     """Create or move the release copy to `commit` (default: origin/main
     after a fetch). Raises Refused, with the copy untouched, on a dirty
     copy, a branch, or a commit not on origin/main."""
@@ -181,6 +181,20 @@ def release(copy: str = RELEASE, commit: str = None, *, origin: str = None, repo
         raise Refused(f"{target} is not a commit the copy can see after the fetch")
     if _git(copy, "merge-base", "--is-ancestor", sha, ORIGIN_MAIN)[0] != 0:
         raise Refused(f"{sha[:12]} is not on origin/main: only a pushed commit of main is released")
+    # the commit's standing tables and views first (support/schema, 10 December 2026): a file not applied leaves the
+    # copy where it is, so the code never runs without its tables
+    if schema:
+        from support import schema as standing
+        apply_commit = schema if callable(schema) else standing.apply_commit
+        try:
+            db_setup = apply_commit(copy, sha, log=log)
+        except standing.Refused as exc:
+            raise Refused(f"the database setup of {sha[:12]} was not applied, so nothing was moved: {exc}") from None
+        except Exception as exc:                # noqa: BLE001: no primary reachable, a credential missing
+            raise Refused(f"the database setup of {sha[:12]} could not run, so nothing was moved: "
+                          f"{type(exc).__name__}: {str(exc)[:200]}") from None
+    else:
+        db_setup = {"action": "skipped"}
     old = record(copy)
     rc, head = _git(copy, "rev-parse", "--verify", "--quiet", "HEAD")
     prev = None if created else ((old or {}).get("commit") or (head if rc == 0 else None))
@@ -197,7 +211,8 @@ def release(copy: str = RELEASE, commit: str = None, *, origin: str = None, repo
     owed, why = _restart_owed(copy, prev if not created else None, sha)
     rec = {"commit": sha, "previous": prev, "at": now.astimezone(dt.timezone.utc).isoformat(timespec="seconds"),
            "by": os.environ.get("USER") or "?", "created": created, "venv": env["action"],
-           "worker_restart": "owed" if owed else "not needed", "worker_code_changed": why[:20]}
+           "worker_restart": "owed" if owed else "not needed", "worker_code_changed": why[:20],
+           "database_setup": db_setup.get("action"), "database_applied": db_setup.get("applied") or []}
     tmp = os.path.join(copy, ".git", RECORD + ".tmp")
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(rec, f, indent=1)
@@ -205,7 +220,8 @@ def release(copy: str = RELEASE, commit: str = None, *, origin: str = None, repo
     verb = "created at" if created else "stays at" if prev == sha else "moved to"
     line = (f"{rec['at']} {os.uname().nodename} release {copy} {verb} {sha[:12]}"
             f"{f' (was {prev[:12]})' if verb == 'moved to' and prev else ''} by {rec['by']}; venv {env['action']}; "
-            f"worker restart {rec['worker_restart']}")
+            f"worker restart {rec['worker_restart']}; database setup {rec['database_setup']}"
+            + (f" ({', '.join(rec['database_applied'])})" if rec["database_applied"] else ""))
     log_path = log_path or os.path.join(inst.LIVE, "installer", "release.log")
     os.makedirs(os.path.dirname(log_path), exist_ok=True)
     appendline.append(log_path, line)
