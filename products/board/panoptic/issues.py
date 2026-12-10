@@ -198,8 +198,8 @@ REMEDY = {"provider": "asked of the provider", "rerun": "our job queued again", 
           "listed": "listed only: no automatic remedy"}
 
 
-def page_body(seen: list, actions: list, today: dt.date) -> str:
-    """The tab's body from today's issues and the ledger's recent rows (dicts)."""
+def page_body(seen: list, actions: list, today: dt.date, gaps: list = None) -> str:
+    """The tab's body from today's issues, the ledger's recent rows (dicts) and the reports' gaps (`gaps_part`)."""
     by_issue = {}
     for a in actions:
         by_issue.setdefault(a["issue_id"], []).append(a)
@@ -225,6 +225,8 @@ def page_body(seen: list, actions: list, today: dt.date) -> str:
             for i in you) + "</ul>")
     else:
         out.append('<p class="iss-none">Nothing needs you today.</p>')
+    if gaps is not None:
+        out.append(gaps_part(gaps))
 
     def row(i):
         acts = by_issue.get(i["issue_id"]) or []
@@ -245,6 +247,39 @@ def page_body(seen: list, actions: list, today: dt.date) -> str:
     return "".join(out)
 
 
+GAP_DAYS = 7
+
+
+def gaps_of(conn, days: int = GAP_DAYS) -> list:
+    """The reports' gaps of the last `days` days (board.report_gaps, the Deep Search plan's step 0), one row a check:
+    how many companies' reports it met, how many times, when last, and the newest report's own words."""
+    from products.board import db
+    if not db.has_relation(conn, "board", "report_gaps"):
+        return []
+    return db.rows(conn, """SELECT rule, status, count(DISTINCT subject_ref) AS subjects, count(*) AS times,
+                                   max(made_at) AS last, (array_agg(detail ORDER BY made_at DESC))[1] AS said
+                            FROM board.report_gaps WHERE made_at > now() - make_interval(days => %s)
+                            GROUP BY rule, status ORDER BY 3 DESC, 4 DESC, rule""", (days,))
+
+
+def gaps_part(gaps: list) -> str:
+    """What the reports could not check this week, the check that met the most companies first (Arthur, 10 December
+    2026: "as long as the checks are being run that's fine we need to work on completeness, fidelity, and matching on
+    our end")."""
+    from products.board.panoptic import summary
+    out = [f'<h3>What reports could not check, last {GAP_DAYS} days <span class="n">{len(gaps)}</span></h3>']
+    if not gaps:
+        return out[0] + '<p class="iss-none">No report has met a gap this week, or none has been run.</p>'
+    rows = []
+    for g in gaps:
+        label = summary.PLAIN.get(g["rule"], g["rule"].replace("-", " ").capitalize())
+        why = summary.unknown_why(g["said"]) if g["status"] == "blocked" else summary.reach({"rule": g["rule"], "text": g["said"]})
+        kind = "could not run" if g["status"] == "blocked" else "reach" if g["rule"] == "walk-coverage" else "same name"
+        rows.append(f'<tr class="iss-gap"><td>{esc(label)}</td><td>{esc(kind)}</td><td>{g["subjects"]:,}</td>'
+                    f'<td>{g["last"]:%-d %b %H:%M}</td><td class="iss-detail">{esc(why)}</td></tr>')
+    return (out[0] + '<table class="iss-t"><tr><th>Check</th><th>Gap</th><th>Companies</th><th>Last met</th>'
+            '<th>Why</th></tr>' + "".join(rows) + "</table>")
+
 CSS = """
 .iss{max-width:80rem;margin:1rem auto;padding:0 1rem}
 .iss h2{margin:.2rem 0}.iss h3{margin:1.2rem 0 .4rem}.iss .n{color:#888;font-weight:400;font-size:.85em}
@@ -264,12 +299,13 @@ def render(conn, today: dt.date = None) -> str:
     from products.board import db
     today = today or dt.date.today()
     if not db.has_relation(conn, SCHEMA, "seen"):
-        return '<section class="iss"><h2>Panoptic issues</h2><p class="iss-none">The daily run has not run yet.</p></section>'
+        return ('<section class="iss"><h2>Panoptic issues</h2><p class="iss-none">The daily run has not run yet.</p>'
+                + gaps_part(gaps_of(conn)) + "</section>")
     day = conn.execute(f"SELECT max(day) FROM {SCHEMA}.seen").fetchone()[0]
     seen = db.rows(conn, f"SELECT * FROM {SCHEMA}.seen WHERE day = %s", (day,)) if day else []
     acts = db.rows(conn, f"SELECT * FROM {SCHEMA}.actions WHERE day > %s ORDER BY at DESC",
                    ((day or today) - dt.timedelta(days=60),))
-    return f"<style>{CSS}</style>" + page_body(seen, acts, day or today)
+    return f"<style>{CSS}</style>" + page_body(seen, acts, day or today, gaps_of(conn))
 
 
 def main(argv=None) -> int:

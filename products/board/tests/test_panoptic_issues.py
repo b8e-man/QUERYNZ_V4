@@ -63,3 +63,20 @@ def test_the_report_no_longer_lists_registers_behind():
     class T:
         reads = ()
     assert "Registers whose copy is behind" not in S.html(report(), "legal", T(), {"companies": ("red", "x")}, {})
+
+
+def test_the_reports_gaps_are_ranked_by_how_many_companies_each_met():
+    # the Deep Search plan, step 0 (Arthur, 10 December 2026)
+    import datetime as dt
+    from products.board.panoptic import issues as I
+    at = dt.datetime(2026, 12, 10, 14, 5)
+    gaps = [{"rule": "repeat-insolvency", "status": "blocked", "subjects": 12, "times": 15, "last": at,
+             "said": "the past officers are not held"},
+            {"rule": "walk-coverage", "status": "fired", "subjects": 3, "times": 3, "last": at,
+             "said": "the walk left 157 past this report's limit"}]
+    h = I.gaps_part(gaps)
+    assert "What reports could not check" in h and h.index(">12<") < h.index(">3<")
+    assert "could not run" in h and "reach" in h and "10 Dec 14:05" in h
+    assert "No report has met a gap" in I.gaps_part([])
+    body = I.page_body([], [], dt.date(2026, 12, 10), gaps)
+    assert body.index("Needs you") < body.index("What reports could not check") < body.index("Acted on today")
