@@ -66,7 +66,10 @@ def name_forms(filed) -> list:
 SQL = """
 with want_ref(k, ref) as (
     select k, g.row_key from unnest(%(gk)s::text[], %(gid)s::text[]) as w(k, gid) join pub.groups g on g.group_id = w.gid
-    union select * from unnest(%(rk)s::text[], %(ref)s::text[])),
+    union select * from unnest(%(rk)s::text[], %(ref)s::text[])
+    -- a tie names a group, not a row: a row's group found (11 December 2026: a company's own row matched no tie)
+    union select w.k, g.group_id::text from unnest(%(rk)s::text[], %(ref)s::text[]) as w(k, ref)
+      join pub.groups g on g.row_key = w.ref),
   want_name(k, name) as (select * from unnest(%(nk)s::text[], %(name)s::text[])),
   arts as (select url_key from pub.news_read where published_at >= %(since)s and published_at < %(until)s),
   pairs as (
