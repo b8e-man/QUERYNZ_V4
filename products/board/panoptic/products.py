@@ -82,6 +82,8 @@ CSS = """
 .paper.civic .pr-subj h2{font:700 28px var(--head,Georgia,serif);margin:.2rem 0 .3rem}
 .paper.civic .pr-subj .pr-meta{font-size:14px;color:var(--mute);margin:0}
 .paper.civic .pr-pending{display:flex;flex-wrap:wrap;gap:.5rem;align-items:flex-start;margin:.7rem 0 0}
+.paper.civic .pr-media{margin:.6rem 0}.paper.civic .pr-media summary{cursor:pointer;font-weight:600}
+.paper.civic .pr-media ul{margin:.4rem 0 0 1.1rem;padding:0}
 .paper.civic .pr-csv{font-size:13.5px;margin:.2rem 0 .8rem}
 .paper.civic .pr-history{font-size:13px;color:var(--mute);border-left:3px solid var(--line);padding:.3rem .7rem;margin:0 0 1rem}
 .paper.civic .pr-ppsr{margin:0}
@@ -231,6 +233,36 @@ def build_for(conn, key: str, ref: str):
     return report
 
 
+def media(conn, report: dict) -> str:
+    """Media mentions of the party, folded, under its registered office (Arthur, 11 December 2026): the dossier's news
+    search (in_news): a company's name alone; a person's name beside one of their companies."""
+    from products.board import panoptic
+    from products.board.panoptic import in_news
+    subj = report.get("subject") or {}
+    name = (subj.get("title") or "").strip()
+    if not name or subj.get("suppressed"):
+        return ""
+    person = subj.get("kind") == "person"
+    also = ()
+    if person:
+        also = tuple(dict.fromkeys(it.get("entity_title") for sec in report.get("sections") or ()
+                                   for it in sec.get("items") or () if it.get("entity_title")))[:20]
+    try:
+        lines, why = in_news.find(conn, [(name, "person" if person else "organisation")], also=also)
+    except Exception as e:                      # the section is said, never the report lost
+        lines, why = [], f"the news search could not be read ({type(e).__name__})"
+    try:                                        # the tone toward it, between the title and the list (11 December 2026)
+        from products.board.panoptic import tones
+        c = tones.counted(conn, {"me": ("", [subj.get("ref")] if subj.get("ref") else [], [name])}, None, None)["me"]
+        tone = tones.bar(c) if sum((c.get("tones") or {}).values()) else ""
+    except Exception:                           # a tone that cannot be read never stops the report
+        tone = ""
+    items = "".join(f'<li><a href="{esc(panoptic.href("news", {}, open=ln.ref))}">{esc(ln.text)}</a> '
+                    f'<span class="small">{esc(ln.note)}</span></li>' for ln in lines)
+    return (f'<details class="pr-media"><summary>Media mentions <span class="small">{len(lines)}</span></summary>'
+            + tone + (f"<ul>{items}</ul>" if lines else f'<p class="small">{esc(why)}</p>') + "</details>")
+
+
 def ownership_graph(report: dict) -> str:
     """A company's graph, opened on its beneficial ownership, under its directors' and shareholders' other companies
     (Arthur, 10 December 2026); nothing for a person. It reads nothing until the page loads (graph.json)."""
@@ -372,6 +404,7 @@ def page(conn, key: str, qs: dict) -> str:
             from products.board import lights
             from products.board.panoptic import summary
             from products.board import catalogue
+            report["media_html"] = media(conn, report)
             top = summary.html(report, key, t, lights.current(), dict(catalogue.REGISTERS), lead=report_sections.about(report) + report_sections.others(report) + ownership_graph(report), conn=conn)
             csv_link = (f'<p class="pr-csv"><a href="{esc(CSV_PATH + "?" + urllib.parse.urlencode({"p": key, "ref": ref}))}" '
                         f'download>Download the connected parties (CSV)</a> for your conflict check: every person and '

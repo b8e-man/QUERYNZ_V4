@@ -293,6 +293,7 @@ def about(report: dict) -> str:
     inner = roles(items) if person else officers(items, (subj.get("title") or "").strip())
     if not inner:
         return ""
+    inner += report.get("media_html") or ""    # media mentions, under the registered office (11 December 2026)
     return ('<section class="rs-found"><h2 class="rs-h">' + ("Roles" if person else "Who runs and owns it")
             + '</h2><div class="rs-sec">' + inner + "</div></section>")
 

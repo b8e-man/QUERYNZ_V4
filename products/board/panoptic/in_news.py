@@ -25,8 +25,8 @@ HEADING = "In the news"
 BEFORE, AFTER = 365, 730
 ASK, EACH, MOST, NAMES = 10, 3, 10, 4
 MIN_NAME = 6
-_LEGAL = re.compile(r"\((?:[^)]*)\)|\b(limited|ltd|incorporated|inc|trust board|co-operative|cooperative|company|nz ltd)\b\.?",
-                    re.I)
+_BRACKET = re.compile(r"\((?:[^)]*)\)")
+_ENDING = re.compile(r"[\s,]+(limited|ltd|incorporated|inc|trust board|co-operative|cooperative|company|nz)\.?$", re.I)
 #: a name's search hits, kept an hour in this board's memory (an agency recurs across its notices): keys only, no text
 _CACHE: dict = {}
 CACHE_SECONDS, CACHE_MOST = 3600, 2000
@@ -36,7 +36,12 @@ _SUPPRESSED = re.compile(r"suppress|name not published|withheld", re.I)
 def core(name: str) -> str:
     """An organisation's name as the news writes it: no bracketed year, no legal ending ("JONES & COOPER (1995) LIMITED"
     → "JONES & COOPER")."""
-    return " ".join(_LEGAL.sub(" ", name or "").replace(" ,", ",").split()).strip(" ,&-")
+    n = " ".join(_BRACKET.sub(" ", name or "").replace(" ,", ",").split()).strip(" ,&-")
+    while True:                         # only a trailing ending: "FONTERRA CO-OPERATIVE GROUP" keeps its middle (11 Dec 2026)
+        m = _ENDING.search(n)
+        if not m or m.start() == 0:
+            return n
+        n = n[:m.start()].strip(" ,&-")
 
 
 def person_form(name: str) -> str:

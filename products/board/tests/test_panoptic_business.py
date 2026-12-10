@@ -52,3 +52,10 @@ def test_the_section_lists_what_was_found_and_says_what_is_still_asked():
     h = B.html(f)
     assert "T A &amp; P M JOHNSON" in h and "Sheep farming" in h and "2015" in h and "same name only" in h
     assert "answers arrive within about three hours" in h
+
+
+def test_a_company_name_keeps_its_middle_and_loses_only_its_ending():
+    from products.board.panoptic import in_news, tones
+    assert in_news.core("FONTERRA CO-OPERATIVE GROUP LIMITED") == "FONTERRA CO-OPERATIVE GROUP"
+    assert in_news.core("JONES & COOPER (1995) LIMITED") == "JONES & COOPER"
+    assert "fonterra co-operative group" in tones.name_forms(["FONTERRA CO-OPERATIVE GROUP LIMITED"])

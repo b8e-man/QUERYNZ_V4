@@ -35,6 +35,9 @@ def fold(name: str) -> str:
     return " ".join((name or "").lower().split())
 
 
+COMPANY_END = re.compile(r"[\s,]+(limited|ltd|incorporated|inc)\.?$", re.I)
+
+
 def name_forms(filed) -> list:
     """The folded names a tone's name is matched against, from the names the entity's records file: each folded, and
     with a leading honorific dropped and "Surname, Given" turned round; an office, or a name under five letters, never."""
@@ -52,6 +55,10 @@ def name_forms(filed) -> list:
             while HONORIFIC.match(g):
                 g = g[HONORIFIC.match(g).end():]
             forms.add(g)
+        for f in list(forms):          # the news prints "Fonterra Co-operative Group", not "… LIMITED" (11 December 2026)
+            bare = COMPANY_END.sub("", f).strip()
+            if bare != f:
+                forms.add(bare)
         out |= {fold(f) for f in forms if len(fold(f)) >= 5}
     return sorted(out)
 
