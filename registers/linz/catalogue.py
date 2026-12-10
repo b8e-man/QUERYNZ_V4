@@ -201,14 +201,14 @@ ENTRIES = (
     ('layer-50835', 'spi_adjustments', 'NZ SPI Adjustments', 'cc', 396, 'shape', ('id',), 4, '', ''),
     ('layer-50780', 'strata_parcels', 'NZ Strata Parcels', 'cc', 742, 'shape', ('id',), None, 'a subset of the rows of layer 51571, held whole', ''),
     ('layer-113764', 'suburbs_and_localities', 'NZ Suburbs and Localities', 'cc', 6563, 'shape', ('id',), 2, '', ''),
-    ('table-51568', 'survey_affected_parcels_list', 'NZ Survey Affected Parcels List', 'cc', 5326645, None, ('id',), 2, '', ''),
+    ('table-51568', 'survey_affected_parcels_list', 'NZ Survey Affected Parcels List', 'cc', 5326645, None, ('id',), 4, '', ''),   # quarterly with the other survey layers (Arthur, 10 December 2026)
     ('layer-50778', 'survey_arc_chords', 'NZ Survey Arc Chords', 'cc', 385876, 'shape', ('id',), 4, '', ''),
     ('layer-50774', 'survey_boundary_marks', 'NZ Survey Boundary Marks', 'cc', 14963237, 'shape', ('id',), 4, '', ''),
     ('layer-50820', 'survey_boundary_vectors', 'NZ Survey Boundary Vectors', 'cc', 10502769, 'shape', ('id',), 4, '', ''),
     ('layer-50840', 'survey_capture_areas', 'NZ Survey Capture Areas (SCA)', 'cc', 84, 'GEOMETRY', ('id',), 2, '', ''),
     ('layer-50776', 'survey_non_boundary_marks', 'NZ Survey Non-Boundary Marks', 'cc', 3113214, 'shape', ('id',), 4, '', ''),
     ('layer-51694', 'survey_observations', 'NZ Survey Observations (Cadastral)', 'cc', 59757451, 'shape', ('id',), 4, '', ''),
-    ('layer-50794', 'survey_plans', 'NZ Survey Plans', 'cc', 1208452, 'shape', ('id',), 2, '', ''),
+    ('layer-50794', 'survey_plans', 'NZ Survey Plans', 'cc', 1208452, 'shape', ('id',), 4, '', ''),   # quarterly with the other survey layers (Arthur, 10 December 2026)
     ('table-51696', 'title_memorials_additional_text_list', 'NZ Title Memorials Additional Text List', 'personal', 1792710, None, ('id',), 2, '', ''),
     ('table-51695', 'title_memorials_list', 'NZ Title Memorials List (including Mortgages, Leases, Easements)', 'personal', 33006737, None, ('id',), 2, '', ''),
     ('table-51569', 'title_parcel_association_list', 'NZ Title Parcel Association List', 'cc', 3000734, None, ('id',), 1, '', ''),

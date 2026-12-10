@@ -1,0 +1,5 @@
+A source whose service keeps a changeset is read whole once (and yearly, as the check), and every refresh between asks only its changes since the last pull.
+
+10 December 2026. Koordinates, which runs the LINZ Data Service, wrote to Arthur: our key had pulled about 191 GB uncompressed in three weeks, one of the service's heaviest clients. Most of it was whole layers read again every week to stay fresh (title memorials 33 million rows, parcels with their shapes, property addresses), while a week's changeset of titles is 7,320 rows of 2.46 million (0.3%). Two fixes: `Accept-Encoding: gzip` on every request (the fetch gate already decoded gzip; the lane never asked for it), and `registers/linz/capture.py` pulls `<type>-changeset` with `viewparams=from:…;to:…` from where the last pull ended, the load applying each change by the row's id to the whole pull's rows.
+
+Before a refresh of anything large: does the source keep a changeset, an updated-since filter or an ETag? A weekly whole re-read is a cost the publisher pays, and polite (hard limit 7) means not fetching what has not changed.

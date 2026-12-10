@@ -198,6 +198,12 @@ def _copy(conn, name: str, cols: tuple, rows) -> int:
 GEOMETRY_SOURCES = frozenset({"titles", ASSOCIATION, PARCELS}) | capture.SPINE
 
 
+def change_id(source: str) -> str:
+    """The column a changeset's row is matched on: the service's feature id of a source read whole, else the typed
+    source's own id column (read.KEEP)."""
+    return "fid" if source in capture.WHOLE else read.KEEP[source][0]
+
+
 def staging_plan(newest: dict, published: dict, full: bool = False) -> set:
     """The sources to stage: each whose newest finished pull (`newest`: source → pull id) is not the one published
     (`published`: source → pull id), or every one with `full`; and the three spine sources together when any one is,
@@ -224,7 +230,7 @@ def build(conn, schema: str, read_bytes=read_bytes, version: int = None, sources
             latest[source] = pages
         else:
             counts[f"{source}.pull"] = "none finished"
-    plan = staging_plan({s: p[0][3] for s, p in latest.items()}, {s: published_pull(conn, s) for s in latest}, full)
+    plan = staging_plan({s: p[-1][3] for s, p in latest.items()}, {s: published_pull(conn, s) for s in latest}, full)
     # a whole source's staging copy an earlier load left and this one does not stage: regenerable, and it holds the disk
     for w in WHOLE:
         if w not in plan:
@@ -233,7 +239,7 @@ def build(conn, schema: str, read_bytes=read_bytes, version: int = None, sources
         if source not in latest:
             continue
         pages = latest[source]
-        pull_id = pages[0][3]
+        pull_id = pages[-1][3]                  # the newest pull; the pages are its chain, whole first (capture.chain)
         if source not in plan:
             counts[f"{source}.pull"] = "published"
             continue
@@ -246,18 +252,37 @@ def build(conn, schema: str, read_bytes=read_bytes, version: int = None, sources
             conn.execute(whole_sql(table_of(schema, source), unlogged=True))
         stated = conn.execute(f"SELECT stated FROM {capture.SCHEMA}.pulls WHERE pull_id = %s", (pull_id,)).fetchone()[0]
         landed = read_n = aside_n = 0
-        for document, start_index, n_rows, _ in pages:
+        table, indexed, changed = table_of(schema, source), False, 0
+        for document, start_index, n_rows, _, kind in pages:
             rows, aside = read.read_page(read_bytes(document), source, document, version, start_index)
             landed += n_rows
             if rows or not aside:
                 read_pages.append((document, source))
-            read_n += _copy(conn, table_of(schema, source), COLUMNS[source], rows)
+            if kind == "changes":
+                # a changeset's page (10 December 2026): every row it names is taken out, and the rows inserted or
+                # updated put back as they now stand; a row is named once in a changeset
+                if source in capture.WHOLE and not indexed:
+                    conn.execute(f"CREATE INDEX ON {table} (fid)")
+                    indexed = True
+                idcol = change_id(source)
+                ids = [str(r[idcol]) for r in rows if r.get(idcol) is not None]
+                if ids:
+                    conn.execute(f"DELETE FROM {table} WHERE {idcol}::text = ANY(%s)", (ids,))
+                changed += len(rows)
+                rows = [r for r in rows if r.get("change") in ("INSERT", "UPDATE")]
+            read_n += _copy(conn, table, COLUMNS[source], rows)
             aside_n += _copy(conn, f"{schema}.read_set_aside", ("source", "document", "place", "stage", "reason"),
                              [dict(a, source=source) for a in aside])
+        if any(p[4] == "changes" for p in pages):
+            # the source as it now stands is the whole pull with every change made: its rows are held to the count the
+            # service states for the source now (check.count_problem), not to the pages landed
+            read_n = conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+            landed = read_n + aside_n
+            counts[f"{source}.changed"] = changed
         conn.execute(f"INSERT INTO {schema}.loaded_pulls VALUES (%s, %s, %s, %s, %s, %s)",
                      (source, pull_id, stated, landed, read_n, aside_n))
-        if source in capture.WHOLE:
-            conn.execute(f"CREATE INDEX ON {table_of(schema, source)} (fid)")
+        if source in capture.WHOLE and not indexed:
+            conn.execute(f"CREATE INDEX ON {table} (fid)")
         counts.update({f"{source}.pull": pull_id, f"{source}.stated": stated, f"{source}.landed": landed,
                        f"{source}.read": read_n, f"{source}.set_aside": aside_n})
         log(f"{SCHEMA}: {source}: {read_n:,} read, {aside_n} set aside of {landed:,} landed ({pull_id})")

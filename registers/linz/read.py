@@ -78,6 +78,9 @@ def recognises(body: bytes, source: str) -> bool:
 def whole_of(feature: dict, sort_cols: tuple = ()) -> dict:
     """A feature read whole: its id (the number of the service's feature id, else the one sort column's value), every attribute as JSON, and its geometry with its type and box; None for a row with no id at all."""
     p = feature.get("properties") or {}
+    change = p.get("__change__")            # a changeset's row (10 December 2026): the change is not an attribute
+    if change is not None:
+        p = {k: v for k, v in p.items() if k != "__change__"}
     # the service's own feature id first: its row key, one a row (for a layer with an `id` column it is that id); a
     # sort column is not always one a row (the Tangata Whenua names are sorted on their map, 3 maps for 1,748 rows)
     fid = None
@@ -87,7 +90,7 @@ def whole_of(feature: dict, sort_cols: tuple = ()) -> dict:
         fid = str(p[sort_cols[0]])
     g = feature.get("geometry")
     box = geo.bbox(g) if g else None
-    return {"fid": fid, "props": json.dumps(p, ensure_ascii=False, sort_keys=True),
+    return {"fid": fid, "change": change, "props": json.dumps(p, ensure_ascii=False, sort_keys=True),
             "geom_type": (g or {}).get("type"), "geom": json.dumps(g, separators=(",", ":")) if g else None,
             "west": box[0] if box else None, "south": box[1] if box else None,
             "east": box[2] if box else None, "north": box[3] if box else None}
@@ -141,9 +144,10 @@ def read_page(body: bytes, source: str, document: str, version: int, start_index
             aside.append({"document": document, "place": place, "stage": "read", "reason": f"no {lacking[0]}"})
             continue
         row = {c: p.get(c) for c in cols}
+        row["change"] = p.get("__change__")     # INSERT, UPDATE or DELETE on a changeset's page; None on a whole one
         if source in capture.ASKED_WHOLE:
             # asked whole: every attribute and the point beside the typed columns
-            row.update({k: v for k, v in whole_of(f, (key_col,)).items() if k != "fid"})
+            row.update({k: v for k, v in whole_of(f, (key_col,)).items() if k not in ("fid", "change")})
         row["key"] = f"linz/{source}/{p[key_col]}"
         if source == "owners":
             row["name"] = owner_name(p)

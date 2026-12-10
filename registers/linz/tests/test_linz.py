@@ -165,16 +165,33 @@ class FakeDB:
     def execute(self, sql, params=()):
         s = " ".join(sql.split())
         res = []
-        if s.startswith("SELECT pull_id, stated FROM linz.pulls WHERE source"):
-            res = [(k, v["stated"]) for k, v in self.pulls.items() if v["source"] == params[0] and not v["finished"]]
+        if s.startswith("SELECT pull_id, stated, kind, from_at, to_at FROM linz.pulls WHERE source"):
+            res = [(k, v["stated"], v.get("kind", "whole"), v.get("from_at"), v.get("to_at"))
+                   for k, v in self.pulls.items() if v["source"] == params[0] and not v["finished"]]
+        elif s.startswith("SELECT pull_id, coalesce(to_at, started_at) FROM linz.pulls WHERE source"):
+            done = [(k, v) for k, v in self.pulls.items() if v["source"] == params[0] and v["finished"]]
+            res = [(k, v.get("to_at") or v.get("started_at")) for k, v in done[-1:]]
+        elif s.startswith("SELECT kind, base_pull, finished_at FROM linz.pulls WHERE pull_id"):
+            v = self.pulls.get(params[0])
+            res = [(v.get("kind", "whole"), v.get("base_pull"), v.get("finished_at") if v["finished"] else None)] if v else []
+        elif s.startswith("SELECT started_at FROM linz.pulls WHERE pull_id"):
+            v = self.pulls.get(params[0])
+            res = [(v.get("started_at"),)] if v else []
         elif s.startswith("SELECT coalesce(max(start_index + rows), 0)"):
             res = [(max([st + n for (pid, st), (n, _) in self.pages.items() if pid == params[0]] or [0]),)]
         elif s.startswith("INSERT INTO linz.pulls"):
-            self.pulls[params[0]] = {"source": params[1], "stated": params[2], "finished": False}
+            changes = "'changes'" in s
+            self.pulls[params[0]] = {"source": params[1], "stated": params[2], "finished": False,
+                                     "kind": "changes" if changes else "whole",
+                                     "base_pull": params[4] if changes else None,
+                                     "from_at": params[5] if changes else None,
+                                     "to_at": params[6] if changes else params[4],
+                                     "started_at": params[6] if changes else params[4]}
         elif s.startswith("INSERT INTO linz.pages"):
             self.pages.setdefault((params[0], params[1]), (params[2], params[3]))
         elif s.startswith("UPDATE linz.pulls SET finished_at"):
             self.pulls[params[0]]["finished"] = True
+            self.pulls[params[0]]["finished_at"] = self.pulls[params[0]]["started_at"]
         elif s.startswith("UPDATE linz.pulls SET stated_end"):
             self.pulls[params[1]]["stated_end"] = params[0]
         elif s.startswith("INSERT INTO linz.surveys"):
@@ -766,3 +783,96 @@ def test_every_request_asks_for_a_compressed_answer():
     # Koordinates (the LINZ Data Service), 10 December 2026: send Accept-Encoding: gzip
     from registers.linz import capture as C
     assert C.headers("k")["Accept-Encoding"] == "gzip"
+
+
+# ── the changesets (Koordinates, 10 December 2026: 191 GB in three weeks, mostly whole layers read again) ─────────
+
+class ChangeService(FakeService):
+    """A source of `total` rows whole; its changeset answers `changes` (a list of (id, change)), or refuses with 400."""
+
+    def __init__(self, total, changes=(), refuse=False):
+        super().__init__(total)
+        self.changes, self.refuse = list(changes), refuse
+
+    def __call__(self, url, timeout=300, headers=None, pacer=None):
+        if "-changeset" not in url:
+            return super().__call__(url, timeout, headers, pacer)
+        self.asked.append(url)
+        if self.refuse:
+            return Fetched(400, b"", "HTTP 400")
+        if "resultType=hits" in url:
+            return Fetched(200, f'<x numberMatched="{len(self.changes)}"/>'.encode())
+        return Fetched(200, page("owners", [dict(owner(i), __change__=c) for i, c in self.changes]))
+
+
+def test_a_source_pulled_whole_is_then_asked_only_its_changes_since_and_read_whole_again_after_a_year(monkeypatch):
+    monkeypatch.setattr(C, "PAGE", 4)
+    db, landed = FakeDB(), []
+    svc = ChangeService(10, [(3, "UPDATE"), (11, "INSERT"), (5, "DELETE")])
+    first = puller(db, svc, landed).pull("owners")
+    assert first["finished"] and not first["changes"] and first["rows"] == 10
+    second = puller(db, svc, landed).pull("owners")
+    assert second["finished"] and second["changes"] and second["rows"] == 3
+    asked = [u for u in svc.asked if "-changeset" in u and "resultType" not in u]
+    assert asked and "viewparams=from%3A" in asked[0] and "__change__" in asked[0]
+    pid = second["pull"]
+    assert db.pulls[pid]["kind"] == "changes" and db.pulls[pid]["base_pull"] == first["pull"]
+    assert db.pulls[pid]["from_at"] == db.pulls[first["pull"]]["to_at"], "each changeset starts where the last pull ended"
+    # a year on from the whole pull: whole again
+    late = C.Puller(db, key=KEY, opener=svc, land_fn=puller(db, svc, landed).land_fn,
+                    now=lambda: dt.datetime.now(C.NZ) + dt.timedelta(days=C.WHOLE_EVERY_DAYS + 1), log=lambda *a: None)
+    assert late.changes_base("owners") is None
+
+
+def test_a_source_the_service_keeps_no_changeset_of_is_read_whole(monkeypatch):
+    monkeypatch.setattr(C, "PAGE", 4)
+    db, landed = FakeDB(), []
+    svc = ChangeService(6, refuse=True)
+    puller(db, svc, landed).pull("owners")
+    again = puller(db, svc, landed).pull("owners")
+    assert again["finished"] and not again["changes"] and again["rows"] == 6
+
+
+def test_a_changeset_row_carries_its_change_and_keeps_it_out_of_the_attributes():
+    rows, _ = R.read_page(page("owners", [dict(owner(1), __change__="DELETE")]), "owners", "a" * 64, 1)
+    assert rows[0]["change"] == "DELETE" and "__change__" not in rows[0]
+    w = R.whole_of({"id": "layer-1-changeset.9", "properties": {"id": 9, "a": 1, "__change__": "UPDATE"}})
+    assert w["fid"] == "9" and w["change"] == "UPDATE" and "__change__" not in w["props"]
+
+
+def test_the_load_makes_the_whole_pull_with_each_change_made(monkeypatch):
+    """On the sample database, in a scratch schema rolled back: a whole pull of three owners, then a changeset that
+    updates one, deletes one and inserts one; and a whole source the same way by its feature id."""
+    import support.db as db
+    from registers.linz import load as L
+    if not os.path.exists(os.path.join(db.CRED_DIR, "v4.env")):
+        pytest.skip("no credential file on this box")
+    whole_body = page("owners", [owner(1), owner(2), owner(3)])
+    change_body = page("owners", [dict(owner(2), prime_surname="CHANGED", __change__="UPDATE"),
+                                  dict(owner(3), __change__="DELETE"), dict(owner(4), __change__="INSERT")])
+    feats = lambda xs: json.dumps({"type": "FeatureCollection", "features": [  # noqa: E731
+        {"type": "Feature", "id": f"table-51742{'-changeset' if c else ''}.{i}", "geometry": None,
+         "properties": dict({"id": i, "v": v}, **({"__change__": c} if c else {}))} for i, v, c in xs]}).encode()
+    bodies = {"w" * 64: whole_body, "c" * 64: change_body,
+              "x" * 64: feats([(1, "a", None), (2, "b", None)]), "y" * 64: feats([(1, "a2", "UPDATE"), (2, "b", "DELETE")])}
+    chains = {"owners": [("w" * 64, 0, 3, "o1", "whole"), ("c" * 64, 0, 3, "o2", "changes")],
+              "lol_setup": [("x" * 64, 0, 2, "s1", "whole"), ("y" * 64, 0, 2, "s2", "changes")]}
+    monkeypatch.setattr(C, "latest_pages", lambda conn, s: chains.get(s, []))
+    monkeypatch.setattr(L, "published_pull", lambda conn, s: None)
+    stage = "scratch_linz_changes"
+    with db.connect(db.OWNER_KEY, "querynz_v4_sample") as conn:
+        try:
+            conn.execute(C.capture_sql())
+            for pid, src, n in (("o1", "owners", 3), ("o2", "owners", 3), ("s1", "lol_setup", 2), ("s2", "lol_setup", 1)):
+                conn.execute("INSERT INTO linz.pulls (pull_id, source, stated, licence) VALUES (%s, %s, %s, 'x') "
+                             "ON CONFLICT DO NOTHING", (pid, src, n))
+            out = L.build(conn, stage, read_bytes=lambda d: bodies[d], sources=("owners", "lol_setup"), log=lambda *a: None)
+            got = conn.execute(f"SELECT id, prime_surname FROM {stage}.owners ORDER BY id").fetchall()
+            assert [r[0] for r in got] == [1, 2, 4] and got[1][1] == "CHANGED"
+            assert out["owners.read"] == 3 and out["owners.changed"] == 3 and out["owners.pull"] == "o2"
+            setup = conn.execute(f"SELECT fid, props->>'v' FROM {L.table_of(stage, 'lol_setup')} ORDER BY fid").fetchall()
+            assert setup == [("1", "a2")]
+            from registers.linz import check
+            assert not [p for p in check.reading(conn, stage) if p.startswith(("owners:", "lol_setup:"))]
+        finally:
+            conn.rollback()

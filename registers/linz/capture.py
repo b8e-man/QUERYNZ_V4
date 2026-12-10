@@ -141,17 +141,27 @@ def columns(source: str) -> tuple:
     return cols
 
 
-def wfs_url(source: str, start: int = 0, count: int = PAGE, hits: bool = False, cols: tuple = None) -> str:
-    """The WFS GetFeature URL for one page of a source (or its count with `hits`); never carries the key."""
+def _stamp(t: dt.datetime) -> str:
+    return t.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def wfs_url(source: str, start: int = 0, count: int = PAGE, hits: bool = False, cols: tuple = None,
+            since: dt.datetime = None, until: dt.datetime = None) -> str:
+    """The WFS GetFeature URL for one page of a source (or its count with `hits`); never carries the key. With `since`
+    and `until`, the source's changeset over that window: each row the source as it now stands, with `__change__`
+    (INSERT, UPDATE or DELETE)."""
     type_name, sort_col, _, _ = SOURCES[source]
-    q = {"service": "WFS", "version": "2.0.0", "request": "GetFeature", "typeNames": type_name}
+    q = {"service": "WFS", "version": "2.0.0", "request": "GetFeature",
+         "typeNames": type_name + ("-changeset" if since else "")}
+    if since:
+        q["viewparams"] = f"from:{_stamp(since)};to:{_stamp(until)}"
     if hits:
         q["resultType"] = "hits"
     else:
         q.update({"outputFormat": "json", "startIndex": str(start), "count": str(count), "sortBy": sort_col})
         cols = columns(source) if cols is None else cols
         if cols:
-            q["propertyName"] = ",".join(cols)
+            q["propertyName"] = ",".join(tuple(cols) + (("__change__",) if since else ()))
     return WFS + "?" + urllib.parse.urlencode(q)
 
 
@@ -217,6 +227,12 @@ CREATE TABLE IF NOT EXISTS {schema}.pulls (
 -- source grows under it (lol_title_memorial_text, 21 November to 2 December 2026: 49,596,236 stated at the start,
 -- 49,657,579 landed), so the check holds the rows landed to the count at either end (check.count_problem)
 ALTER TABLE {schema}.pulls ADD COLUMN IF NOT EXISTS stated_end integer;
+-- a pull of the source's changes since the pull before it (the service's changeset, 10 December 2026), or of it whole:
+-- `base_pull` the pull it changes, `from_at` and `to_at` the changeset's window; a whole pull's `to_at` is its start
+ALTER TABLE {schema}.pulls ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'whole';
+ALTER TABLE {schema}.pulls ADD COLUMN IF NOT EXISTS base_pull text;
+ALTER TABLE {schema}.pulls ADD COLUMN IF NOT EXISTS from_at timestamptz;
+ALTER TABLE {schema}.pulls ADD COLUMN IF NOT EXISTS to_at timestamptz;
 -- one row per page landed: its place in the pull and its hash
 CREATE TABLE IF NOT EXISTS {schema}.pages (
     pull_id      text NOT NULL REFERENCES {schema}.pulls (pull_id),
@@ -286,20 +302,51 @@ class Puller:
                           f"VALUES (%(source)s, %(stated)s, %(sample_rows)s, %(sample_bytes)s, %(projected)s)", out)
         return out
 
+    def changes_base(self, source: str):
+        """(pull_id, to_at) of the newest finished pull a changes pull may follow, or None: the source must have a
+        finished pull whose chain reaches a whole pull within WHOLE_EVERY_DAYS (a yearly whole read is the check)."""
+        r = self.conn.execute(f"SELECT pull_id, coalesce(to_at, started_at) FROM {SCHEMA}.pulls WHERE source = %s AND "
+                              f"finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT 1", (source,)).fetchone()
+        if not r:
+            return None
+        whole = chain_whole(self.conn, r[0])
+        if whole is None or whole[1] is None or self.now() - whole[1] > dt.timedelta(days=WHOLE_EVERY_DAYS):
+            return None
+        return r[0], r[1]
+
     def open_pull(self, source: str) -> tuple:
-        """The unfinished pull of the source to resume, or a new one: (pull_id, next start index, stated)."""
-        r = self.conn.execute(f"SELECT pull_id, stated FROM {SCHEMA}.pulls WHERE source = %s AND finished_at IS NULL "
-                              f"ORDER BY started_at DESC LIMIT 1", (source,)).fetchone()
+        """The unfinished pull of the source to resume, or a new one: (pull_id, next start index, stated, window). A new
+        pull asks only the changes since the source's last pull where the service has a changeset for it and a whole
+        pull stands within WHOLE_EVERY_DAYS (Koordinates, 10 December 2026: 191 GB in three weeks, mostly whole layers
+        read again each week); else the source whole. `window` is (since, until) for a changes pull, else None."""
+        r = self.conn.execute(f"SELECT pull_id, stated, kind, from_at, to_at FROM {SCHEMA}.pulls WHERE source = %s AND "
+                              f"finished_at IS NULL ORDER BY started_at DESC LIMIT 1", (source,)).fetchone()
         if r:
             nxt = self.conn.execute(f"SELECT coalesce(max(start_index + rows), 0) FROM {SCHEMA}.pages WHERE pull_id = %s",
                                     (r[0],)).fetchone()[0]
-            return r[0], nxt, r[1]
+            return r[0], nxt, r[1], ((r[3], r[4]) if r[2] == "changes" else None)
+        now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+        stamp = now.strftime('%Y%m%dT%H%M%SZ')
         stated = number_matched(self.get(wfs_url(source, hits=True)).body)
-        pull_id = f"{source}-{dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
-        self.conn.execute(f"INSERT INTO {SCHEMA}.pulls (pull_id, source, stated, licence) VALUES (%s, %s, %s, %s)",
-                          (pull_id, source, stated, SOURCES[source][3]))
+        base = self.changes_base(source)
+        if base is not None:
+            try:
+                self.get(wfs_url(source, hits=True, since=base[1], until=now))
+            except Blocked as exc:          # the service keeps no changeset of this source: read it whole
+                self.log(f"linz: {source}: no changeset ({str(exc)[:120]}); read whole")
+                base = None
+        if base is not None:
+            pull_id = f"{source}-changes-{stamp}"
+            self.conn.execute(f"INSERT INTO {SCHEMA}.pulls (pull_id, source, stated, licence, kind, base_pull, from_at, "
+                              f"to_at) VALUES (%s, %s, %s, %s, 'changes', %s, %s, %s)",
+                              (pull_id, source, stated, SOURCES[source][3], base[0], base[1], now))
+            self.conn.commit()
+            return pull_id, 0, stated, (base[1], now)
+        pull_id = f"{source}-{stamp}"
+        self.conn.execute(f"INSERT INTO {SCHEMA}.pulls (pull_id, source, stated, licence, to_at) VALUES (%s, %s, %s, %s, %s)",
+                          (pull_id, source, stated, SOURCES[source][3], now))
         self.conn.commit()
-        return pull_id, 0, stated
+        return pull_id, 0, stated, None
 
     def stated_end(self, source: str, pull_id: str):
         """The service's count as the pull finished, recorded beside the count at its start; a failed read in transport
@@ -315,8 +362,10 @@ class Puller:
 
     def pull(self, source: str, *, budget_s: float = DEFAULT_BUDGET_S, anytime: bool = False) -> dict:
         t0 = time.monotonic()
-        pull_id, start, stated = self.open_pull(source)
-        counts = {"pull": pull_id, "stated": stated, "pages": 0, "rows": 0, "finished": False, "stopped": ""}
+        pull_id, start, stated, window = self.open_pull(source)
+        since, until = window or (None, None)
+        counts = {"pull": pull_id, "stated": stated, "pages": 0, "rows": 0, "finished": False, "stopped": "",
+                  "changes": bool(window)}
         while True:
             if not anytime and not off_peak(self.now()):
                 counts["stopped"] = "off-peak ended"
@@ -327,7 +376,7 @@ class Puller:
             if self.free_fn() < STORE_FLOOR_BYTES:
                 counts["stopped"] = f"the document store has under {STORE_FLOOR_BYTES / 1e9:.0f} GB free"
                 break
-            url = wfs_url(source, start, PAGE)
+            url = wfs_url(source, start, PAGE, since=since, until=until)
             try:
                 f = self.get(url)
             except (Transient, OSError) as exc:   # 13 Nov an HTTP 502, 14 Nov "no route to host", hours into a pull
@@ -355,6 +404,8 @@ class Puller:
 #: a source is pulled again when its newest finished pull is older than this (the personal-data licence's regular refresh);
 #: a catalogue source by its tranche's (catalogue.REFRESH_DAYS)
 REFRESH_DAYS = 7
+#: a source is read whole again after this many days; between, only its changes (10 December 2026)
+WHOLE_EVERY_DAYS = 365
 #: the order a night takes the due sources in: the five typed sources small first, so a night cut short still finishes
 #: something, then the catalogue's by tranche and, within one, by size
 TYPED_ORDER = ("place_names", "property_titles", "addresses", "titles", "property_addresses", "owners")
@@ -387,14 +438,44 @@ def reported(source: str) -> bool:
     return source in WHOLE
 
 
+def chain(conn, pull_id: str) -> list:
+    """The pulls that make a source as `pull_id` left it, oldest first: [(pull_id, kind)]: a whole pull, then each
+    changes pull after it; [] when the chain does not reach a finished whole pull."""
+    out, seen = [], set()
+    while pull_id and pull_id not in seen:
+        seen.add(pull_id)
+        r = conn.execute(f"SELECT kind, base_pull, finished_at FROM {SCHEMA}.pulls WHERE pull_id = %s",
+                         (pull_id,)).fetchone()
+        if not r or r[2] is None:
+            return []
+        out.append((pull_id, r[0] or "whole"))
+        if (r[0] or "whole") == "whole":
+            return out[::-1]
+        pull_id = r[1]
+    return []
+
+
+def chain_whole(conn, pull_id: str):
+    """(pull_id, started_at) of the whole pull `pull_id`'s chain starts from, or None."""
+    c = chain(conn, pull_id)
+    if not c:
+        return None
+    r = conn.execute(f"SELECT started_at FROM {SCHEMA}.pulls WHERE pull_id = %s", (c[0][0],)).fetchone()
+    return c[0][0], r[0] if r else None
+
+
 def latest_pages(conn, source: str) -> list:
-    """The pages of the newest finished pull of a source, in order: [(document, start_index, rows, pull_id)]."""
+    """The pages that make the source as its newest finished pull left it, in order: the whole pull's, then each changes
+    pull's after it: [(document, start_index, rows, pull_id, kind)]; the newest pull is the last page's."""
     r = conn.execute(f"SELECT pull_id FROM {SCHEMA}.pulls WHERE source = %s AND finished_at IS NOT NULL "
                      f"ORDER BY finished_at DESC LIMIT 1", (source,)).fetchone()
     if not r:
         return []
-    return [tuple(x) + (r[0],) for x in conn.execute(
-        f"SELECT document, start_index, rows FROM {SCHEMA}.pages WHERE pull_id = %s ORDER BY start_index", (r[0],))]
+    out = []
+    for pull_id, kind in chain(conn, r[0]):
+        out += [tuple(x) + (pull_id, kind) for x in conn.execute(
+            f"SELECT document, start_index, rows FROM {SCHEMA}.pages WHERE pull_id = %s ORDER BY start_index", (pull_id,))]
+    return out
 
 
 def main(argv=None) -> int:
@@ -445,7 +526,8 @@ def main(argv=None) -> int:
                         lines.append(f"{s}: stopped: {e}")
                         ok = False
                         break
-                    lines.append(f"{s}: {out['pages']} pages, {out['rows']:,} rows of {out['stated'] or 0:,} stated"
+                    lines.append(f"{s}: {out['pages']} pages, {out['rows']:,} "
+                                 + ("changed rows" if out.get("changes") else f"rows of {out['stated'] or 0:,} stated")
                                  + ("; finished" if out["finished"] else f"; stopped: {out['stopped']}"))
                     if not out["finished"]:
                         break
