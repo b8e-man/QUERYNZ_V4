@@ -338,6 +338,85 @@ def fetch_entity(nzbn: str, conn, **kw):
     return got, ref
 
 
+# --- the search by name (10 December 2026; docs/legal/positions/nzbn-name-search.md) ---------------------------------
+
+#: the kinds a monthly file of the Companies Office holds; every other kind a search lists is kept (a sole trader, a
+#: partnership, a trust and the rest)
+COMPANY_KINDS = frozenset({"LTD", "ULTD", "UNLTD", "COOP", "ASIC", "NON_ASIC"})
+NAME_PAGE = 100
+
+
+def name_ddl(T, live: bool) -> str:
+    """The search's two tables (a product's request, and each entry an answer lists that is not a company of the monthly
+    files: no address is in an entry), made by the monitor itself; and, in the lane's own schema, the product's one way
+    in (pub.request_name_search) and the published view of each term's newest answer (pub.business_name_hits)."""
+    out = f"""
+CREATE TABLE IF NOT EXISTS {T.name_searches} (
+    id bigserial PRIMARY KEY,
+    term text NOT NULL CHECK (length(term) BETWEEN 3 AND 200),
+    product text NOT NULL CHECK (product ~ '^[a-z0-9][a-z0-9_/-]{{0,63}}$'),
+    asked_by text NOT NULL,
+    asked_at timestamptz NOT NULL DEFAULT now(),
+    state text NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'answered', 'set_aside')),
+    answered_at timestamptz,
+    document text CHECK (document ~ '^[0-9a-f]{{64}}$'),
+    total integer,
+    reason text,
+    attempts integer NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS {T.name_hits} (
+    search_id bigint NOT NULL REFERENCES {T.name_searches} (id),
+    nzbn text NOT NULL, name text NOT NULL, entity_type text, type_description text, status text, registered_on date,
+    industry text, trading_names text,
+    PRIMARY KEY (search_id, nzbn));
+"""
+    if not live:
+        return out
+    return out + f"""
+CREATE OR REPLACE FUNCTION pub.request_name_search(p_term text, p_product text) RETURNS bigint
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    WITH had AS (SELECT id FROM {T.name_searches} WHERE lower(term) = lower(btrim(p_term))
+                 AND (state = 'waiting' OR asked_at > now() - interval '1 day') ORDER BY asked_at DESC LIMIT 1),
+         made AS (INSERT INTO {T.name_searches} (term, product, asked_by)
+                  SELECT btrim(p_term), p_product, session_user WHERE NOT EXISTS (SELECT 1 FROM had) RETURNING id)
+    SELECT id FROM had UNION ALL SELECT id FROM made
+$$;
+REVOKE ALL ON FUNCTION pub.request_name_search(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION pub.request_name_search(text, text) TO qv4_product;
+CREATE OR REPLACE VIEW pub.business_name_hits AS
+SELECT s.term, s.answered_at, s.total, s.document, h.nzbn, h.name, h.entity_type, h.type_description, h.status,
+       h.registered_on, h.industry, h.trading_names
+FROM (SELECT DISTINCT ON (lower(term)) * FROM {T.name_searches} WHERE state = 'answered'
+      ORDER BY lower(term), answered_at DESC) s
+JOIN {T.name_hits} h ON h.search_id = s.id;
+GRANT SELECT ON pub.business_name_hits TO qv4_read, qv4_product;
+"""
+
+
+def name_search_url(term: str) -> str:
+    return f"{BASE}/entities?" + urllib.parse.urlencode({"search-term": term, "page-size": NAME_PAGE})
+
+
+def name_hits(body: bytes) -> tuple:
+    """(the register's count, [entry]) of a search's answer: the entries that are not companies of the monthly files."""
+    doc = json.loads(body)
+    if not isinstance(doc, dict) or not isinstance(doc.get("items"), list):
+        raise ValueError("no items")
+    out = []
+    for e in doc["items"]:
+        kind = (e.get("entityTypeCode") or "").strip()
+        if not e.get("nzbn") or not e.get("entityName") or kind.upper() in COMPANY_KINDS:
+            continue
+        cls = [f'{c.get("classificationCode") or ""} {c.get("classificationDescription") or ""}'.strip()
+               for c in e.get("classifications") or () if isinstance(c, dict)]
+        trading = [t.get("name") for t in e.get("tradingNames") or () if isinstance(t, dict) and t.get("name")]
+        reg = (e.get("registrationDate") or "")[:10] or None
+        out.append({"nzbn": str(e["nzbn"]), "name": e["entityName"], "entity_type": kind,
+                    "type_description": e.get("entityTypeDescription"), "status": e.get("entityStatusDescription")
+                    or e.get("entityStatusCode"), "registered_on": reg, "industry": "; ".join(c for c in cls if c) or None,
+                    "trading_names": "; ".join(trading) or None})
+    return doc.get("totalItems"), out
+
+
 # --- the change search (off) -----------------------------------------------------------------------------------
 
 def search_url(cs: ChangeSearch, start: dt.datetime, end: dt.datetime, page: int) -> str:
@@ -1013,6 +1092,8 @@ def run(conn, schema: str = "companies", shared: bool = False, *, budget_s: floa
         day = nz_day(now())
         made = more + conn.execute(f"SELECT count(*) FROM {T.calls} WHERE day = %s AND why <> %s",
                                    (day, HISTORY_WHY)).fetchone()[0]
+        made += conn.execute(f"SELECT count(*) FROM {T.name_searches} WHERE answered_at >= %s::date AND "
+                             f"answered_at < %s::date + 1", (day, day)).fetchone()[0]
         if change_search:
             made += conn.execute(f"SELECT coalesce(sum(pages), 0) FROM {T.change_searches} WHERE day = %s",
                                  (day,)).fetchone()[0]
@@ -1036,6 +1117,40 @@ def run(conn, schema: str = "companies", shared: bool = False, *, budget_s: floa
             counts["changes"] += apply_answer(conn, T, cid, ref.sha256, at, version)
         conn.commit()
         return got, ref, cid
+
+    counts["name searches"] = 0
+    conn.execute(name_ddl(T, live=schema == "companies" and not shared))
+    conn.commit()
+    for sid, term in conn.execute(f"SELECT id, term FROM {T.name_searches} WHERE state = 'waiting' ORDER BY asked_at, id"
+                                  ).fetchall():
+        if (stopped := stop_why()):
+            break
+        got = _gated(name_search_url(term), key=key, fetch=fetch, pacer=pacer, positions_dir=positions_dir,
+                     ledger_dir=ledger_dir)
+        counts["calls"] += 1
+        if got.blocked or got.status != 200:
+            conn.execute(f"UPDATE {T.name_searches} SET attempts = attempts + 1 WHERE id = %s", (sid,))
+            conn.commit()
+            stopped = f"a failed read searching a name: {got.blocked or f'HTTP {got.status}'}"
+            break
+        try:
+            total, hits = name_hits(got.body)
+        except ValueError as exc:
+            conn.execute(f"UPDATE {T.name_searches} SET state = 'set_aside', reason = %s, answered_at = %s WHERE id = %s",
+                         (f"an answer in another shape: {exc}"[:300], now(), sid))
+            conn.commit()
+            continue
+        ref, _ = land(got.body, name=name_search_url(term), source=SOURCE, conn=conn, name_kind="url",
+                      fetched_at=now_nz().isoformat(timespec="seconds"), content_type="application/json")
+        for h in hits:
+            conn.execute(f"INSERT INTO {T.name_hits} (search_id, nzbn, name, entity_type, type_description, status, "
+                         f"registered_on, industry, trading_names) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) "
+                         f"ON CONFLICT DO NOTHING", (sid, h["nzbn"], h["name"], h["entity_type"], h["type_description"],
+                                                     h["status"], h["registered_on"], h["industry"], h["trading_names"]))
+        conn.execute(f"UPDATE {T.name_searches} SET state = 'answered', answered_at = %s, document = %s, total = %s "
+                     f"WHERE id = %s", (now(), ref.sha256 if ref else None, total, sid))
+        conn.commit()
+        counts["name searches"] += 1
 
     waiting = conn.execute(f"SELECT id, nzbn, name FROM {T.requests} WHERE state = 'waiting' "
                            f"ORDER BY asked_at, id").fetchall()

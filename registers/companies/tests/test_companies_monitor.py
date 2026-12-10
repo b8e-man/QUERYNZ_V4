@@ -960,3 +960,29 @@ def test_the_day_s_run_answers_the_requests_alone_in_the_backfill_s_hours(night)
     assert night["go"]()["stopped"] == "off-peak ended"                   # the night run waits for its hours
     out = night["go"](requests_only=True)
     assert out["answered"] == 1 and out["watches"] == 0
+
+
+def test_a_name_search_keeps_the_entries_that_are_not_companies(night):
+    # 10 December 2026: the sole traders, partnerships and trusts behind a business that is not a company
+    conn, T = night["conn"], night["T"]
+    term = "Happer"
+    url = M.name_search_url(term)
+    night["answers"][url.rsplit("/", 1)[1]] = {"totalItems": 3, "items": [
+        {"nzbn": "9429000000001", "entityName": "HAPPER MOTORCYCLES LIMITED", "entityTypeCode": "LTD"},
+        {"nzbn": "9429000000002", "entityName": "B T & D L HAPPER", "entityTypeCode": "Partnership",
+         "entityTypeDescription": "Partnership", "entityStatusDescription": "Registered",
+         "registrationDate": "2015-03-01T00:00:00", "classifications": [
+             {"classificationCode": "A014110", "classificationDescription": "Sheep farming"}],
+         "tradingNames": [{"name": "Happer Station"}]},
+        {"nzbn": "9429000000003", "entityName": "HAPPER FAMILY TRUST", "entityTypeCode": "Trading_Trust"}]}
+    conn.execute(M.name_ddl(T, live=False))
+    sid = conn.execute(f"INSERT INTO {T.name_searches} (term, product, asked_by) VALUES (%s, 'test', session_user) "
+                       f"RETURNING id", (term,)).fetchone()[0]
+    out = night["go"](requests_only=True, anytime=True)
+    assert out["name searches"] == 1
+    state, total = conn.execute(f"SELECT state, total FROM {T.name_searches} WHERE id = %s", (sid,)).fetchone()
+    assert state == "answered" and total == 3
+    hits = conn.execute(f"SELECT name, entity_type, industry, trading_names FROM {T.name_hits} WHERE search_id = %s "
+                        f"ORDER BY name", (sid,)).fetchall()
+    assert hits == [("B T & D L HAPPER", "Partnership", "A014110 Sheep farming", "Happer Station"),
+                    ("HAPPER FAMILY TRUST", "Trading_Trust", None, None)]
